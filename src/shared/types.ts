@@ -56,6 +56,33 @@ export interface ScreenDisplayConfig {
   showQr: boolean;
 }
 
+export type ScreenSlotId = 'main' | 'topRight' | 'bottomLeft' | 'bottomRight';
+
+export type ScreenWidgetType = 'player' | 'lyrics' | 'queue' | 'qr' | 'none';
+
+export type ScreenThemeId =
+  | 'midnight-teal'
+  | 'amber-vinyl'
+  | 'crimson-velvet'
+  | 'cobalt-stage'
+  | 'emerald-forest'
+  | 'violet-dusk'
+  | 'sunset-coral'
+  | 'monochrome-studio';
+
+export type ScreenSlotThemeId = 'inherit' | ScreenThemeId;
+
+export interface ScreenLayoutConfig {
+  globalTheme: ScreenThemeId;
+  slots: Record<ScreenSlotId, ScreenWidgetType>;
+  slotThemes: Record<ScreenSlotId, ScreenSlotThemeId>;
+}
+
+export interface CrossfadeSettings {
+  enabled: boolean;
+  durationSec: number;
+}
+
 export interface CustomLyricsPayload {
   trackId: string | null;
   title: string;
@@ -70,6 +97,7 @@ export interface RoomSettings {
   allowGuestNotes: boolean;
   maxPendingPerGuest: number;
   guestTimeoutSec: number;
+  crossfade: CrossfadeSettings;
 }
 
 export interface PlaybackTelemetry {
@@ -81,6 +109,7 @@ export interface PlaybackTelemetry {
   volume: number;
   muted: boolean;
   preloadedTrackId: string | null;
+  isCrossfading?: boolean;
   autoplayBlocked: boolean;
   updatedAt: number;
 }
@@ -101,6 +130,7 @@ export interface PublicRoomState {
   name: string;
   settings: RoomSettings;
   screenDisplay: ScreenDisplayConfig;
+  screenLayout: ScreenLayoutConfig;
   customLyrics: CustomLyricsPayload | null;
   lyricsOffsetSec: number;
   nowPlaying: TrackItem | null;
@@ -128,6 +158,37 @@ export interface JoinCodeLookupResponse {
 export const DEFAULT_GUEST_TIMEOUT_SEC = 120;
 export const MIN_GUEST_TIMEOUT_SEC = 30;
 export const MAX_GUEST_TIMEOUT_SEC = 1800;
+
+export const DEFAULT_CROSSFADE_ENABLED = true;
+export const DEFAULT_CROSSFADE_SEC = 6;
+export const MIN_CROSSFADE_SEC = 2;
+export const MAX_CROSSFADE_SEC = 12;
+
+export const SCREEN_SLOT_IDS: readonly ScreenSlotId[] = [
+  'main',
+  'topRight',
+  'bottomLeft',
+  'bottomRight',
+];
+
+export const SCREEN_WIDGET_TYPES: readonly ScreenWidgetType[] = [
+  'player',
+  'lyrics',
+  'queue',
+  'qr',
+  'none',
+];
+
+export const SCREEN_THEME_IDS: readonly ScreenThemeId[] = [
+  'midnight-teal',
+  'amber-vinyl',
+  'crimson-velvet',
+  'cobalt-stage',
+  'emerald-forest',
+  'violet-dusk',
+  'sunset-coral',
+  'monochrome-studio',
+];
 
 export type ServerWsMessage =
   | { type: 'room:state'; room: PublicRoomState }

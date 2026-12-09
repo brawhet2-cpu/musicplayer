@@ -35,6 +35,10 @@ interface KaraokeInsertProps {
   onOffsetChange?: (nextOffset: number) => void;
   /** 'inline' = card insert inside player, 'screen' = embedded cinema column on ScreenView */
   variant?: 'inline' | 'screen';
+  /** Compact density when placed inside a small square tile on ScreenView */
+  compact?: boolean;
+  accentColor?: string;
+  accentSoftColor?: string;
   onSeek: (seconds: number) => void;
   onTogglePlay: () => void;
   onSkipNext: () => void;
@@ -96,6 +100,9 @@ export function KaraokeInsert({
   syncedOffsetSec,
   onOffsetChange,
   variant = 'inline',
+  compact = false,
+  accentColor,
+  accentSoftColor,
   onSeek,
   onTogglePlay,
   onSkipNext,
@@ -434,7 +441,9 @@ export function KaraokeInsert({
               mode === 'stage'
                 ? 'h-[calc(100vh-230px)] px-4 sm:px-10 py-24 space-y-5 text-center'
                 : mode === 'screen'
-                  ? 'flex-1 min-h-0 px-3 sm:px-6 py-20 space-y-4 text-left'
+                  ? compact
+                    ? 'flex-1 min-h-0 px-2 py-10 space-y-2 text-left'
+                    : 'flex-1 min-h-0 px-3 sm:px-6 py-16 space-y-4 text-left'
                   : 'h-60 sm:h-64 px-2 sm:px-4 py-20 space-y-3'
             }`}
           >
@@ -444,7 +453,11 @@ export function KaraokeInsert({
               const isNext = idx === activeLineIndex + 1;
 
               const sweepStyle = isActive
-                ? ({ '--karaoke-pct': `${activeLineProgressPct}%` } as CSSProperties)
+                ? ({
+                    '--karaoke-pct': `${activeLineProgressPct}%`,
+                    ...(accentColor ? { '--karaoke-accent': accentColor } : {}),
+                    ...(accentSoftColor ? { '--karaoke-accent-soft': accentSoftColor } : {}),
+                  } as CSSProperties)
                 : undefined;
 
               return (
@@ -467,7 +480,7 @@ export function KaraokeInsert({
                   <span
                     style={sweepStyle}
                     className={`block font-[var(--font-display)] leading-snug transition-transform duration-200 ${
-                      isLarge
+                      isLarge && !compact
                         ? isActive
                           ? mode === 'stage'
                             ? 'text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight karaoke-active-sweep scale-[1.02]'
@@ -480,12 +493,14 @@ export function KaraokeInsert({
                               ? 'text-base sm:text-lg font-medium text-slate-500/55'
                               : 'text-base sm:text-lg font-medium text-slate-400/70'
                         : isActive
-                          ? 'text-lg sm:text-xl font-bold tracking-tight karaoke-active-sweep'
+                          ? compact
+                            ? 'text-base sm:text-lg font-bold tracking-tight karaoke-active-sweep'
+                            : 'text-lg sm:text-xl font-bold tracking-tight karaoke-active-sweep'
                           : isNext
-                            ? 'text-sm sm:text-base font-medium text-slate-200/85'
+                            ? 'text-sm font-medium text-slate-200/85'
                             : isPast
-                              ? 'text-sm font-normal text-slate-500/55'
-                              : 'text-sm sm:text-[15px] font-normal text-slate-400/75'
+                              ? 'text-xs sm:text-sm font-normal text-slate-500/55'
+                              : 'text-xs sm:text-sm font-normal text-slate-400/75'
                     }`}
                   >
                     {line.text}
@@ -541,33 +556,40 @@ export function KaraokeInsert({
     );
   };
 
-  // Dedicated ScreenView embedded column variant (clean, zero chrome clutter)
+  // Dedicated ScreenView embedded column variant (clean, zero chrome clutter, respects window theme)
   if (variant === 'screen') {
     return (
       <div className="h-full flex flex-col min-h-0">
-        <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/[0.07] shrink-0">
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <Mic className="w-4 h-4 text-teal-400" />
-            <span className="font-semibold text-slate-100">Караоке-текст</span>
-            <span aria-hidden="true">·</span>
-            <span>
-              {activeCustomLyrics
-                ? 'Выведен модератором'
-                : lyrics?.synced
-                  ? 'Синхронизирован'
-                  : lyrics?.found
-                    ? 'Текст песни'
-                    : 'Ожидание'}
-            </span>
+        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.07] shrink-0">
+          <div className="flex items-center gap-2 text-xs text-slate-400 min-w-0">
+            <Mic className="w-3.5 h-3.5 shrink-0" style={{ color: accentColor || '#2DD4BF' }} />
+            <span className="font-semibold text-slate-100 whitespace-nowrap">Караоке-текст</span>
+            {!compact ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="truncate">
+                  {activeCustomLyrics
+                    ? 'Выведен модератором'
+                    : lyrics?.synced
+                      ? 'Синхронизирован'
+                      : lyrics?.found
+                        ? 'Текст песни'
+                        : 'Ожидание'}
+                </span>
+              </>
+            ) : null}
           </div>
           {offsetSec !== 0 && lyrics?.synced ? (
-            <span className="text-xs font-mono tabular-nums text-teal-300">
-              Сдвиг {offsetSec > 0 ? '+' : ''}
+            <span
+              className="text-xs font-mono tabular-nums whitespace-nowrap shrink-0"
+              style={{ color: accentSoftColor || '#5EEAD4' }}
+            >
+              {offsetSec > 0 ? '+' : ''}
               {offsetSec.toFixed(1)}с
             </span>
           ) : null}
         </div>
-        <div className="flex-1 min-h-0 pt-2">{renderLyricsBody('screen')}</div>
+        <div className="flex-1 min-h-0 pt-1.5">{renderLyricsBody('screen')}</div>
       </div>
     );
   }

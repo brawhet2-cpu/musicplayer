@@ -173,9 +173,9 @@ input[type="range"].console-range-overlay::-moz-range-track {
 .karaoke-active-sweep {
   background-image: linear-gradient(
     90deg,
-    #2DD4BF 0%,
-    #99F6E4 calc(var(--karaoke-pct, 0%) - 3%),
-    #14B8A6 var(--karaoke-pct, 0%),
+    var(--karaoke-accent, #2DD4BF) 0%,
+    var(--karaoke-accent-soft, #99F6E4) calc(var(--karaoke-pct, 0%) - 3%),
+    var(--karaoke-accent, #14B8A6) var(--karaoke-pct, 0%),
     rgba(238, 242, 246, 0.42) calc(var(--karaoke-pct, 0%) + 4%),
     rgba(238, 242, 246, 0.42) 100%
   );

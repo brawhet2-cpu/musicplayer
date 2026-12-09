@@ -20,6 +20,7 @@ import { useEffect, useState } from 'react';
 import { useGaplessPlayer } from '../hooks/useGaplessPlayer';
 import { formatTime, isSafeHttpUrl, searchTracks } from '../lib/api';
 import type {
+  CrossfadeSettings,
   CustomLyricsPayload,
   PlaybackTelemetry,
   RemotePlaybackCommand,
@@ -37,6 +38,7 @@ interface HostPlayerProps {
   /** When true, an external Screen device owns audio playback and HostPlayer acts as a live remote controller */
   remoteScreenActive: boolean;
   remoteTelemetry: PlaybackTelemetry | null;
+  crossfade: CrossfadeSettings;
   customLyrics: CustomLyricsPayload | null;
   lyricsOffsetSec: number;
   onLyricsOffsetChange: (offsetSec: number) => void;
@@ -55,6 +57,7 @@ export function HostPlayer({
   hasPreviousTrack,
   remoteScreenActive,
   remoteTelemetry,
+  crossfade,
   customLyrics,
   lyricsOffsetSec,
   onLyricsOffsetChange,
@@ -80,6 +83,7 @@ export function HostPlayer({
     track,
     nextTrack,
     enabled: !remoteScreenActive,
+    crossfade,
     onTrackEnded,
   });
 
@@ -119,6 +123,9 @@ export function HostPlayer({
   const preloadedTrackId = remoteScreenActive
     ? remoteTelemetry?.preloadedTrackId ?? null
     : localPlayer.preloadedTrackId;
+  const isCrossfading = remoteScreenActive
+    ? Boolean(remoteTelemetry?.isCrossfading)
+    : localPlayer.isCrossfading;
 
   const hasNativeControls = remoteScreenActive ? Boolean(track) : localPlayer.hasNativeControls;
   const isNextPreloaded = Boolean(nextTrack && preloadedTrackId === nextTrack.id);
@@ -284,6 +291,7 @@ export function HostPlayer({
 
         {nextTrack?.audioUrl && isSafeHttpUrl(nextTrack.audioUrl) ? (
           <audio
+            ref={localPlayer.audioPreloadRef}
             key={`preload-${nextTrack.id}`}
             src={nextTrack.audioUrl}
             preload="auto"
@@ -427,12 +435,22 @@ export function HostPlayer({
               )}
               <span aria-hidden="true">·</span>
               <span>{track.providerLabel}</span>
-              {isNextPreloaded ? (
+              {isCrossfading ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 text-teal-300 font-medium">
+                    <Zap className="w-3 h-3" />
+                    Плавное сведение...
+                  </span>
+                </>
+              ) : isNextPreloaded ? (
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1 text-emerald-400/95">
                     <Zap className="w-3 h-3" />
-                    Следующий предзагружен
+                    {crossfade.enabled
+                      ? `Готов · сведение ${crossfade.durationSec}с`
+                      : 'Готов без паузы'}
                   </span>
                 </>
               ) : null}

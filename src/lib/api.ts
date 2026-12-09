@@ -1,9 +1,14 @@
 import type {
   CreateRoomResponse,
+  CrossfadeSettings,
   JoinCodeLookupResponse,
   PublicRoomState,
   ResolvedTrackMeta,
   ScreenDisplayConfig,
+  ScreenSlotId,
+  ScreenSlotThemeId,
+  ScreenThemeId,
+  ScreenWidgetType,
   TrackItem,
   TrackLyricsResponse,
 } from '../shared/types';
@@ -284,7 +289,13 @@ export async function updateRoomSettings(
     moderationEnabled?: boolean;
     allowGuestNotes?: boolean;
     guestTimeoutSec?: number;
+    crossfade?: Partial<CrossfadeSettings>;
     screenDisplay?: Partial<ScreenDisplayConfig>;
+    screenLayout?: {
+      globalTheme?: ScreenThemeId;
+      slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
+      slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
+    };
     lyricsOffsetSec?: number;
   },
   hostToken: string

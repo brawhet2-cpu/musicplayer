@@ -2,15 +2,28 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  DEFAULT_CROSSFADE_ENABLED,
+  DEFAULT_CROSSFADE_SEC,
   DEFAULT_GUEST_TIMEOUT_SEC,
+  MAX_CROSSFADE_SEC,
   MAX_GUEST_TIMEOUT_SEC,
+  MIN_CROSSFADE_SEC,
   MIN_GUEST_TIMEOUT_SEC,
+  SCREEN_SLOT_IDS,
+  SCREEN_THEME_IDS,
+  SCREEN_WIDGET_TYPES,
+  type CrossfadeSettings,
   type CustomLyricsPayload,
   type LyricLine,
   type PublicRoomState,
   type ResolvedTrackMeta,
   type RoomSettings,
   type ScreenDisplayConfig,
+  type ScreenLayoutConfig,
+  type ScreenSlotId,
+  type ScreenSlotThemeId,
+  type ScreenThemeId,
+  type ScreenWidgetType,
   type TrackItem,
 } from '../src/shared/types.ts';
 
@@ -21,6 +34,7 @@ interface StoredRoom {
   hostToken: string;
   settings: RoomSettings;
   screenDisplay: ScreenDisplayConfig;
+  screenLayout: ScreenLayoutConfig;
   customLyrics: CustomLyricsPayload | null;
   lyricsOffsetSec: number;
   nowPlaying: TrackItem | null;
@@ -46,9 +60,111 @@ const DEFAULT_SCREEN_DISPLAY: ScreenDisplayConfig = {
   showQr: true,
 };
 
+function makeDefaultScreenLayout(): ScreenLayoutConfig {
+  return {
+    globalTheme: 'midnight-teal',
+    slots: {
+      main: 'player',
+      topRight: 'lyrics',
+      bottomLeft: 'queue',
+      bottomRight: 'qr',
+    },
+    slotThemes: {
+      main: 'inherit',
+      topRight: 'inherit',
+      bottomLeft: 'inherit',
+      bottomRight: 'inherit',
+    },
+  };
+}
+
+function isValidThemeId(v: unknown): v is ScreenThemeId {
+  return typeof v === 'string' && (SCREEN_THEME_IDS as readonly string[]).includes(v);
+}
+
+function isValidSlotThemeId(v: unknown): v is ScreenSlotThemeId {
+  return v === 'inherit' || isValidThemeId(v);
+}
+
+function isValidWidgetType(v: unknown): v is ScreenWidgetType {
+  return typeof v === 'string' && (SCREEN_WIDGET_TYPES as readonly string[]).includes(v);
+}
+
 function clampGuestTimeout(sec: number): number {
   if (!Number.isFinite(sec)) return DEFAULT_GUEST_TIMEOUT_SEC;
   return Math.max(MIN_GUEST_TIMEOUT_SEC, Math.min(MAX_GUEST_TIMEOUT_SEC, Math.round(sec)));
+}
+
+function clampCrossfadeSec(sec: number): number {
+  if (!Number.isFinite(sec)) return DEFAULT_CROSSFADE_SEC;
+  return Math.max(MIN_CROSSFADE_SEC, Math.min(MAX_CROSSFADE_SEC, Math.round(sec)));
+}
+
+function sanitizeScreenLayout(raw: unknown): ScreenLayoutConfig {
+  const base = makeDefaultScreenLayout();
+  if (!raw || typeof raw !== 'object') return base;
+  const obj = raw as Partial<ScreenLayoutConfig>;
+  if (isValidThemeId(obj.globalTheme)) {
+    base.globalTheme = obj.globalTheme;
+  }
+  if (obj.slots && typeof obj.slots === 'object') {
+    for (const slotId of SCREEN_SLOT_IDS) {
+      const candidate = (obj.slots as Record<string, unknown>)[slotId];
+      if (isValidWidgetType(candidate)) {
+        base.slots[slotId] = candidate;
+      }
+    }
+  }
+  if (obj.slotThemes && typeof obj.slotThemes === 'object') {
+    for (const slotId of SCREEN_SLOT_IDS) {
+      const candidate = (obj.slotThemes as Record<string, unknown>)[slotId];
+      if (isValidSlotThemeId(candidate)) {
+        base.slotThemes[slotId] = candidate;
+      }
+    }
+  }
+  return base;
+}
+
+function deriveDisplayFromLayout(layout: ScreenLayoutConfig): ScreenDisplayConfig {
+  const vals = Object.values(layout.slots);
+  return {
+    showLyrics: vals.includes('lyrics'),
+    showQueue: vals.includes('queue'),
+    showQr: vals.includes('qr'),
+  };
+}
+
+function syncWidgetPresenceInLayout(
+  layout: ScreenLayoutConfig,
+  widget: 'lyrics' | 'queue' | 'qr',
+  visible: boolean
+): void {
+  const preferredOrder: Record<'lyrics' | 'queue' | 'qr', ScreenSlotId[]> = {
+    lyrics: ['topRight', 'bottomLeft', 'bottomRight', 'main'],
+    queue: ['bottomLeft', 'bottomRight', 'topRight', 'main'],
+    qr: ['bottomRight', 'bottomLeft', 'topRight', 'main'],
+  };
+
+  if (!visible) {
+    for (const slotId of SCREEN_SLOT_IDS) {
+      if (layout.slots[slotId] === widget) {
+        layout.slots[slotId] = 'none';
+      }
+    }
+    return;
+  }
+
+  // Already present? Keep current slot placement.
+  if (Object.values(layout.slots).includes(widget)) return;
+
+  // Put into first empty preferred slot
+  for (const slotId of preferredOrder[widget]) {
+    if (layout.slots[slotId] === 'none') {
+      layout.slots[slotId] = widget;
+      return;
+    }
+  }
 }
 
 export class RoomStore {
@@ -79,6 +195,20 @@ export class RoomStore {
               ? this.normalizeCode(rawRoom.screenCode)
               : this.generateUniqueCode('E');
 
+          const loadedLayout = sanitizeScreenLayout(rawRoom.screenLayout);
+          const loadedDisplay = rawRoom.screenLayout
+            ? deriveDisplayFromLayout(loadedLayout)
+            : {
+                showLyrics: rawRoom.screenDisplay?.showLyrics ?? true,
+                showQueue: rawRoom.screenDisplay?.showQueue ?? true,
+                showQr: rawRoom.screenDisplay?.showQr ?? true,
+              };
+          if (!rawRoom.screenLayout) {
+            syncWidgetPresenceInLayout(loadedLayout, 'lyrics', loadedDisplay.showLyrics);
+            syncWidgetPresenceInLayout(loadedLayout, 'queue', loadedDisplay.showQueue);
+            syncWidgetPresenceInLayout(loadedLayout, 'qr', loadedDisplay.showQr);
+          }
+
           const room: StoredRoom = {
             code: this.normalizeCode(rawRoom.code),
             screenCode,
@@ -91,12 +221,15 @@ export class RoomStore {
               guestTimeoutSec: clampGuestTimeout(
                 rawRoom.settings?.guestTimeoutSec ?? DEFAULT_GUEST_TIMEOUT_SEC
               ),
+              crossfade: {
+                enabled: rawRoom.settings?.crossfade?.enabled ?? DEFAULT_CROSSFADE_ENABLED,
+                durationSec: clampCrossfadeSec(
+                  rawRoom.settings?.crossfade?.durationSec ?? DEFAULT_CROSSFADE_SEC
+                ),
+              },
             },
-            screenDisplay: {
-              showLyrics: rawRoom.screenDisplay?.showLyrics ?? true,
-              showQueue: rawRoom.screenDisplay?.showQueue ?? true,
-              showQr: rawRoom.screenDisplay?.showQr ?? true,
-            },
+            screenDisplay: loadedDisplay,
+            screenLayout: loadedLayout,
             customLyrics: rawRoom.customLyrics ?? null,
             lyricsOffsetSec:
               typeof rawRoom.lyricsOffsetSec === 'number' && Number.isFinite(rawRoom.lyricsOffsetSec)
@@ -213,8 +346,16 @@ export class RoomStore {
     const base: PublicRoomState = {
       code: room.code,
       name: room.name,
-      settings: { ...room.settings },
+      settings: {
+        ...room.settings,
+        crossfade: { ...room.settings.crossfade },
+      },
       screenDisplay: { ...room.screenDisplay },
+      screenLayout: {
+        globalTheme: room.screenLayout.globalTheme,
+        slots: { ...room.screenLayout.slots },
+        slotThemes: { ...room.screenLayout.slotThemes },
+      },
       customLyrics: room.customLyrics,
       lyricsOffsetSec: room.lyricsOffsetSec,
       nowPlaying: room.nowPlaying,
@@ -252,8 +393,13 @@ export class RoomStore {
         allowGuestNotes: true,
         maxPendingPerGuest: 5,
         guestTimeoutSec: DEFAULT_GUEST_TIMEOUT_SEC,
+        crossfade: {
+          enabled: DEFAULT_CROSSFADE_ENABLED,
+          durationSec: DEFAULT_CROSSFADE_SEC,
+        },
       },
       screenDisplay: { ...DEFAULT_SCREEN_DISPLAY },
+      screenLayout: makeDefaultScreenLayout(),
       customLyrics: null,
       lyricsOffsetSec: 0,
       nowPlaying: null,
@@ -569,7 +715,13 @@ export class RoomStore {
       moderationEnabled?: boolean;
       allowGuestNotes?: boolean;
       guestTimeoutSec?: number;
+      crossfade?: Partial<CrossfadeSettings>;
       screenDisplay?: Partial<ScreenDisplayConfig>;
+      screenLayout?: {
+        globalTheme?: ScreenThemeId;
+        slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
+        slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
+      };
       lyricsOffsetSec?: number;
     }
   ): { guestTimeoutChanged: boolean } {
@@ -594,15 +746,51 @@ export class RoomStore {
         guestTimeoutChanged = true;
       }
     }
+    if (patch.crossfade && typeof patch.crossfade === 'object') {
+      if (typeof patch.crossfade.enabled === 'boolean') {
+        room.settings.crossfade.enabled = patch.crossfade.enabled;
+      }
+      if (
+        typeof patch.crossfade.durationSec === 'number' &&
+        Number.isFinite(patch.crossfade.durationSec)
+      ) {
+        room.settings.crossfade.durationSec = clampCrossfadeSec(patch.crossfade.durationSec);
+      }
+    }
     if (patch.screenDisplay && typeof patch.screenDisplay === 'object') {
       if (typeof patch.screenDisplay.showLyrics === 'boolean') {
         room.screenDisplay.showLyrics = patch.screenDisplay.showLyrics;
+        syncWidgetPresenceInLayout(room.screenLayout, 'lyrics', patch.screenDisplay.showLyrics);
       }
       if (typeof patch.screenDisplay.showQueue === 'boolean') {
         room.screenDisplay.showQueue = patch.screenDisplay.showQueue;
+        syncWidgetPresenceInLayout(room.screenLayout, 'queue', patch.screenDisplay.showQueue);
       }
       if (typeof patch.screenDisplay.showQr === 'boolean') {
         room.screenDisplay.showQr = patch.screenDisplay.showQr;
+        syncWidgetPresenceInLayout(room.screenLayout, 'qr', patch.screenDisplay.showQr);
+      }
+    }
+    if (patch.screenLayout && typeof patch.screenLayout === 'object') {
+      if (isValidThemeId(patch.screenLayout.globalTheme)) {
+        room.screenLayout.globalTheme = patch.screenLayout.globalTheme;
+      }
+      if (patch.screenLayout.slots && typeof patch.screenLayout.slots === 'object') {
+        for (const slotId of SCREEN_SLOT_IDS) {
+          const widget = patch.screenLayout.slots[slotId];
+          if (isValidWidgetType(widget)) {
+            room.screenLayout.slots[slotId] = widget;
+          }
+        }
+        room.screenDisplay = deriveDisplayFromLayout(room.screenLayout);
+      }
+      if (patch.screenLayout.slotThemes && typeof patch.screenLayout.slotThemes === 'object') {
+        for (const slotId of SCREEN_SLOT_IDS) {
+          const themeId = patch.screenLayout.slotThemes[slotId];
+          if (isValidSlotThemeId(themeId)) {
+            room.screenLayout.slotThemes[slotId] = themeId;
+          }
+        }
       }
     }
     if (typeof patch.lyricsOffsetSec === 'number' && Number.isFinite(patch.lyricsOffsetSec)) {
@@ -683,6 +871,7 @@ export class RoomStore {
       updatedAt: Date.now(),
     };
     room.screenDisplay.showLyrics = true;
+    syncWidgetPresenceInLayout(room.screenLayout, 'lyrics', true);
     room.updatedAt = Date.now();
     this.schedulePersist();
   }

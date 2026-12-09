@@ -241,6 +241,7 @@ function sanitizeTelemetry(raw: unknown): PlaybackTelemetry | null {
         : 85,
     muted: Boolean(t.muted),
     preloadedTrackId: typeof t.preloadedTrackId === 'string' ? t.preloadedTrackId.slice(0, 48) : null,
+    isCrossfading: Boolean(t.isCrossfading),
     autoplayBlocked: Boolean(t.autoplayBlocked),
     updatedAt: Date.now(),
   };
@@ -651,6 +652,19 @@ async function startServer(): Promise<void> {
           typeof req.body?.allowGuestNotes === 'boolean' ? req.body.allowGuestNotes : undefined,
         guestTimeoutSec:
           typeof req.body?.guestTimeoutSec === 'number' ? req.body.guestTimeoutSec : undefined,
+        crossfade:
+          req.body?.crossfade && typeof req.body.crossfade === 'object'
+            ? {
+                enabled:
+                  typeof req.body.crossfade.enabled === 'boolean'
+                    ? req.body.crossfade.enabled
+                    : undefined,
+                durationSec:
+                  typeof req.body.crossfade.durationSec === 'number'
+                    ? req.body.crossfade.durationSec
+                    : undefined,
+              }
+            : undefined,
         screenDisplay:
           req.body?.screenDisplay && typeof req.body.screenDisplay === 'object'
             ? {
@@ -666,6 +680,14 @@ async function startServer(): Promise<void> {
                   typeof req.body.screenDisplay.showQr === 'boolean'
                     ? req.body.screenDisplay.showQr
                     : undefined,
+              }
+            : undefined,
+        screenLayout:
+          req.body?.screenLayout && typeof req.body.screenLayout === 'object'
+            ? {
+                globalTheme: req.body.screenLayout.globalTheme,
+                slots: req.body.screenLayout.slots,
+                slotThemes: req.body.screenLayout.slotThemes,
               }
             : undefined,
         lyricsOffsetSec:

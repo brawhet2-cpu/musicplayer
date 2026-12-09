@@ -22,6 +22,7 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
+  Waves,
   X,
 } from 'lucide-react';
 import { useCallback, useState } from 'react';
@@ -43,16 +44,23 @@ import {
   updateRoomSettings,
 } from '../lib/api';
 import type {
+  CrossfadeSettings,
   PlaybackTelemetry,
   PublicRoomState,
   RemotePlaybackCommand,
   ScreenDisplayConfig,
+  ScreenSlotId,
+  ScreenSlotThemeId,
+  ScreenThemeId,
+  ScreenWidgetType,
   TrackItem,
 } from '../shared/types';
+import { DEFAULT_SCREEN_LAYOUT } from '../shared/screenThemes';
 import { AddTrackModal } from './AddTrackModal';
 import { HostPlayer } from './HostPlayer';
 import { QrCodeCanvas } from './QrCodeCanvas';
 import { QrModal } from './QrModal';
+import { ScreenLayoutStudio } from './ScreenLayoutStudio';
 import { TrackCover } from './TrackCover';
 
 type ModeratorTab = 'moderation' | 'queue' | 'screen' | 'history';
@@ -194,6 +202,22 @@ export function HostView({
   const handleUpdateScreenDisplay = (patch: Partial<ScreenDisplayConfig>) => {
     runHostAction('screen-display', () =>
       updateRoomSettings(room.code, { screenDisplay: patch }, hostToken)
+    );
+  };
+
+  const handleUpdateScreenLayout = (patch: {
+    globalTheme?: ScreenThemeId;
+    slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
+    slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
+  }) => {
+    runHostAction('screen-layout', () =>
+      updateRoomSettings(room.code, { screenLayout: patch }, hostToken)
+    );
+  };
+
+  const handleUpdateCrossfade = (patch: Partial<CrossfadeSettings>) => {
+    runHostAction('crossfade', () =>
+      updateRoomSettings(room.code, { crossfade: patch }, hostToken)
     );
   };
 
@@ -549,6 +573,7 @@ export function HostView({
               hasPreviousTrack={room.history.some((t) => t.status === 'played')}
               remoteScreenActive={room.screenOnline}
               remoteTelemetry={screenTelemetry}
+              crossfade={room.settings.crossfade}
               customLyrics={room.customLyrics}
               lyricsOffsetSec={room.lyricsOffsetSec}
               onLyricsOffsetChange={handleLyricsOffsetChange}
@@ -565,6 +590,15 @@ export function HostView({
               <div className="flex items-center gap-2 text-xs text-slate-300">
                 <Monitor className="w-4 h-4 text-sky-400 shrink-0" />
                 <span className="font-semibold text-slate-100">На Экране:</span>
+                {activeTab !== 'screen' ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('screen')}
+                    className="text-xs text-teal-300 hover:text-teal-200 underline underline-offset-2 whitespace-nowrap ml-1"
+                  >
+                    Сетка и темы
+                  </button>
+                ) : null}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -609,6 +643,23 @@ export function HostView({
                 >
                   <QrCode className="w-3.5 h-3.5" />
                   QR-код
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleUpdateCrossfade({ enabled: !room.settings.crossfade.enabled })
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                    room.settings.crossfade.enabled
+                      ? 'bg-teal-500/15 border-teal-400/40 text-teal-200'
+                      : 'bg-white/[0.04] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Waves className="w-3.5 h-3.5" />
+                  {room.settings.crossfade.enabled
+                    ? `Сведение ${room.settings.crossfade.durationSec}с`
+                    : 'Без сведения'}
                 </button>
 
                 <button
@@ -759,11 +810,18 @@ export function HostView({
                 )
               ) : null}
 
-              {/* TAB 3: SCREEN & CUSTOM LYRICS STUDIO */}
+              {/* TAB 3: SCREEN LAYOUT, THEMES, CROSSFADE & CUSTOM LYRICS STUDIO */}
               {activeTab === 'screen' ? (
                 <div className="p-5 sm:p-6 space-y-6">
+                  <ScreenLayoutStudio
+                    layout={room.screenLayout ?? DEFAULT_SCREEN_LAYOUT}
+                    crossfade={room.settings.crossfade}
+                    onUpdateLayout={handleUpdateScreenLayout}
+                    onUpdateCrossfade={handleUpdateCrossfade}
+                  />
+
                   {/* Custom Lyrics Composer -> Push to Screen */}
-                  <div className="space-y-4">
+                  <div className="pt-6 border-t border-white/[0.07] space-y-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-1">
                         <h3 className="text-sm font-bold text-slate-100">

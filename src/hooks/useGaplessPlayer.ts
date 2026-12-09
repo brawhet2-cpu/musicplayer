@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isSafeHttpUrl, prefetchTrackLyrics, searchTracks } from '../lib/api';
-import type { PlaybackTelemetry, RemotePlaybackCommand, TrackItem } from '../shared/types';
+import {
+  DEFAULT_CROSSFADE_ENABLED,
+  DEFAULT_CROSSFADE_SEC,
+  type CrossfadeSettings,
+  type PlaybackTelemetry,
+  type RemotePlaybackCommand,
+  type TrackItem,
+} from '../shared/types';
 
 export interface YtPlayerInstance {
   loadVideoById: (videoId: string, startSeconds?: number) => void;
@@ -111,20 +118,43 @@ interface DeckSlot {
   ready: boolean;
   videoId: string | null;
   trackId: string | null;
+  warming: boolean;
+  warmed: boolean;
+  warmTimer: ReturnType<typeof setTimeout> | null;
+}
+
+interface ActiveCrossfade {
+  kind: 'youtube' | 'audio';
+  fromDeck: DeckKey;
+  toDeck: DeckKey;
+  fromTrackId: string;
+  toTrackId: string;
+  toVideoId: string | null;
+  startedAt: number;
+  durationMs: number;
+  handoffDone: boolean;
+  timer: ReturnType<typeof setInterval>;
 }
 
 interface UseGaplessPlayerOptions {
   track: TrackItem | null;
   nextTrack: TrackItem | null;
   enabled: boolean;
+  crossfade?: CrossfadeSettings;
   onTrackEnded: (trackId: string) => void;
   onTelemetryChange?: (telemetry: PlaybackTelemetry) => void;
 }
+
+const DEFAULT_CROSSFADE: CrossfadeSettings = {
+  enabled: DEFAULT_CROSSFADE_ENABLED,
+  durationSec: DEFAULT_CROSSFADE_SEC,
+};
 
 export function useGaplessPlayer({
   track,
   nextTrack,
   enabled,
+  crossfade = DEFAULT_CROSSFADE,
   onTrackEnded,
   onTelemetryChange,
 }: UseGaplessPlayerOptions) {
@@ -139,6 +169,7 @@ export function useGaplessPlayer({
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [activeDeck, setActiveDeck] = useState<DeckKey>('A');
   const [preloadedTrackId, setPreloadedTrackId] = useState<string | null>(null);
+  const [isCrossfading, setIsCrossfading] = useState(false);
 
   const [videoCandidateList, setVideoCandidateList] = useState<string[]>([]);
   const [videoCandidateIdx, setVideoCandidateIdx] = useState(0);
@@ -148,12 +179,13 @@ export function useGaplessPlayer({
   const deckAMountRef = useRef<HTMLDivElement | null>(null);
   const deckBMountRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioPreloadRef = useRef<HTMLAudioElement | null>(null);
   const scIframeRef = useRef<HTMLIFrameElement | null>(null);
   const scWidgetRef = useRef<ScWidgetInstance | null>(null);
 
   const decksRef = useRef<Record<DeckKey, DeckSlot>>({
-    A: { player: null, ready: false, videoId: null, trackId: null },
-    B: { player: null, ready: false, videoId: null, trackId: null },
+    A: { player: null, ready: false, videoId: null, trackId: null, warming: false, warmed: false, warmTimer: null },
+    B: { player: null, ready: false, videoId: null, trackId: null, warming: false, warmed: false, warmTimer: null },
   });
 
   const activeDeckRef = useRef<DeckKey>('A');
@@ -166,12 +198,17 @@ export function useGaplessPlayer({
   repeatOneRef.current = repeatOne;
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
+  const crossfadeRef = useRef<CrossfadeSettings>(crossfade);
+  crossfadeRef.current = crossfade;
   const onEndedRef = useRef(onTrackEnded);
   onEndedRef.current = onTrackEnded;
   const onTelemetryRef = useRef(onTelemetryChange);
   onTelemetryRef.current = onTelemetryChange;
   const latestTrackRef = useRef<TrackItem | null>(track);
   latestTrackRef.current = track;
+  const nextTrackRef = useRef<TrackItem | null>(nextTrack);
+  nextTrackRef.current = nextTrack;
+
   const endedTriggeredForRef = useRef<string | null>(null);
   const searchedExtraBackupsRef = useRef(false);
   const candidateListRef = useRef<string[]>([]);
@@ -179,13 +216,55 @@ export function useGaplessPlayer({
   const candidateIdxRef = useRef<number>(0);
   candidateIdxRef.current = videoCandidateIdx;
 
+  // Tracks seamless handoff: when a pre-started deck is ALREADY playing track.id!
+  const seamlesslyPlayingTrackIdRef = useRef<string | null>(null);
+  const crossfadeJobRef = useRef<ActiveCrossfade | null>(null);
+
+  const cancelCrossfade = useCallback((stopOutgoing = true) => {
+    const job = crossfadeJobRef.current;
+    if (!job) return;
+    clearInterval(job.timer);
+    crossfadeJobRef.current = null;
+    setIsCrossfading(false);
+
+    if (stopOutgoing && job.kind === 'youtube') {
+      const fromSlot = decksRef.current[job.fromDeck];
+      try {
+        fromSlot.player?.mute();
+        fromSlot.player?.pauseVideo();
+      } catch {
+        // ignore
+      }
+    } else if (stopOutgoing && job.kind === 'audio') {
+      try {
+        if (audioPreloadRef.current) {
+          audioPreloadRef.current.pause();
+          audioPreloadRef.current.muted = true;
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
   // Reset per-track metadata strictly when track.id changes
   useEffect(() => {
     const current = latestTrackRef.current;
-    setCurrentTime(0);
-    setDuration(0);
-    setIsPlaying(false);
-    setIsBuffering(Boolean(current && enabledRef.current));
+    const isSeamless = Boolean(current && seamlesslyPlayingTrackIdRef.current === current.id);
+
+    if (!isSeamless) {
+      // Manual skip or fresh start -> abort any running crossfade cleanly
+      cancelCrossfade(true);
+      setCurrentTime(0);
+      setDuration(0);
+      setIsPlaying(false);
+      setIsBuffering(Boolean(current && enabledRef.current));
+    } else {
+      // Deck is ALREADY playing smoothly! Keep isPlaying true and zero spinner!
+      setIsPlaying(true);
+      setIsBuffering(false);
+    }
+
     setAutoplayBlocked(false);
     setPreferWidget(false);
     setOverrideAudioUrl(null);
@@ -204,7 +283,7 @@ export function useGaplessPlayer({
       setVideoCandidateList([]);
       setVideoCandidateIdx(0);
     }
-  }, [track?.id]);
+  }, [track?.id, cancelCrossfade]);
 
   // Prefetch next track's lyrics as soon as queue[0] appears
   useEffect(() => {
@@ -239,6 +318,21 @@ export function useGaplessPlayer({
 
   const handleEngineFinished = useCallback(
     (trackId: string) => {
+      // If a crossfade is already carrying us into the next track, do not double-trigger
+      if (crossfadeJobRef.current && crossfadeJobRef.current.fromTrackId === trackId) {
+        if (!crossfadeJobRef.current.handoffDone) {
+          crossfadeJobRef.current.handoffDone = true;
+          const toDeck = crossfadeJobRef.current.toDeck;
+          const toTrackId = crossfadeJobRef.current.toTrackId;
+          activeDeckRef.current = toDeck;
+          setActiveDeck(toDeck);
+          seamlesslyPlayingTrackIdRef.current = toTrackId;
+          endedTriggeredForRef.current = trackId;
+          onEndedRef.current(trackId);
+        }
+        return;
+      }
+
       if (repeatOneRef.current) {
         setCurrentTime(0);
         const yt = getActiveYtPlayer();
@@ -257,12 +351,199 @@ export function useGaplessPlayer({
 
       if (endedTriggeredForRef.current === trackId) return;
       endedTriggeredForRef.current = trackId;
+
+      // ZERO-PAUSE INSTANT CUT: if nextTrack is already warm on standby YouTube deck, start it RIGHT NOW before server round-trip!
+      const next = nextTrackRef.current;
+      if (next?.videoId) {
+        const curKey = activeDeckRef.current;
+        const otherKey: DeckKey = curKey === 'A' ? 'B' : 'A';
+        const otherSlot = decksRef.current[otherKey];
+        if (otherSlot.player && otherSlot.ready && otherSlot.videoId === next.videoId) {
+          try {
+            if (otherSlot.warmTimer) {
+              clearTimeout(otherSlot.warmTimer);
+              otherSlot.warmTimer = null;
+            }
+            otherSlot.warming = false;
+            decksRef.current[curKey].player?.pauseVideo();
+            decksRef.current[curKey].player?.mute();
+            if (mutedRef.current) otherSlot.player.mute();
+            else otherSlot.player.unMute();
+            otherSlot.player.setVolume(volumeRef.current);
+            otherSlot.player.seekTo(0, true);
+            otherSlot.player.playVideo();
+            activeDeckRef.current = otherKey;
+            setActiveDeck(otherKey);
+            otherSlot.trackId = next.id;
+            seamlesslyPlayingTrackIdRef.current = next.id;
+            setPreloadedTrackId(null);
+          } catch {
+            // fallback to normal track change
+          }
+        }
+      }
+
       onEndedRef.current(trackId);
     },
     [getActiveYtPlayer]
   );
 
-  // Helper to create a persistent YT deck slot (A or B)
+  // Start a real equal-power dual-deck YouTube crossfade (or ultra-tight zero-gap overlap when fade is short)
+  const triggerYoutubeTransition = useCallback(
+    (
+      fromDeck: DeckKey,
+      toDeck: DeckKey,
+      fromTrackId: string,
+      toTrack: TrackItem,
+      durationMs: number
+    ) => {
+      if (crossfadeJobRef.current) return;
+      const fromSlot = decksRef.current[fromDeck];
+      const toSlot = decksRef.current[toDeck];
+      if (!fromSlot.player || !toSlot.player || !toSlot.ready || !toTrack.videoId) return;
+
+      if (toSlot.warmTimer) {
+        clearTimeout(toSlot.warmTimer);
+        toSlot.warmTimer = null;
+      }
+      toSlot.warming = false;
+      toSlot.trackId = toTrack.id;
+
+      // Start incoming deck smoothly from 0:00
+      try {
+        if (toSlot.videoId !== toTrack.videoId) {
+          toSlot.videoId = toTrack.videoId;
+          toSlot.player.mute();
+          toSlot.player.setVolume(0);
+          toSlot.player.loadVideoById(toTrack.videoId, 0);
+        } else {
+          toSlot.player.seekTo(0, true);
+          toSlot.player.playVideo();
+        }
+
+        if (durationMs <= 650) {
+          // Zero-gap hard cut mode (crossfade OFF): start incoming at full volume immediately
+          if (mutedRef.current) toSlot.player.mute();
+          else toSlot.player.unMute();
+          toSlot.player.setVolume(volumeRef.current);
+        } else {
+          // Crossfade ON: start incoming at 1% so audio decoder wakes instantly, then ramp up
+          if (mutedRef.current) toSlot.player.mute();
+          else toSlot.player.unMute();
+          toSlot.player.setVolume(1);
+        }
+      } catch {
+        return;
+      }
+
+      const startedAt = Date.now();
+      setIsCrossfading(durationMs > 650);
+
+      const finishHandoff = () => {
+        const job = crossfadeJobRef.current;
+        if (!job || job.handoffDone) return;
+        job.handoffDone = true;
+        activeDeckRef.current = toDeck;
+        setActiveDeck(toDeck);
+        seamlesslyPlayingTrackIdRef.current = toTrack.id;
+        endedTriggeredForRef.current = fromTrackId;
+        setPreloadedTrackId(null);
+        onEndedRef.current(fromTrackId);
+      };
+
+      const timer = setInterval(() => {
+        const job = crossfadeJobRef.current;
+        if (!job) {
+          clearInterval(timer);
+          return;
+        }
+
+        const elapsed = Date.now() - startedAt;
+        const p = Math.min(1, elapsed / Math.max(180, durationMs));
+        const targetVol = mutedRef.current ? 0 : volumeRef.current;
+
+        if (durationMs <= 650) {
+          // Zero-gap instant swap once incoming deck has begun outputting frames (~160ms)
+          if (p >= 0.45 && !job.handoffDone) {
+            try {
+              fromSlot.player?.setVolume(0);
+              fromSlot.player?.mute();
+              fromSlot.player?.pauseVideo();
+              if (!mutedRef.current) toSlot.player?.unMute();
+              toSlot.player?.setVolume(targetVol);
+            } catch {
+              // ignore
+            }
+            finishHandoff();
+            clearInterval(timer);
+            crossfadeJobRef.current = null;
+            setIsCrossfading(false);
+          }
+          return;
+        }
+
+        // Equal-power DJ crossfade curve: outgoing smoothly drops toward ~1% -> 0%, incoming rises smoothly 0% -> targetVol
+        const outGain = Math.cos(p * Math.PI * 0.5);
+        const inGain = Math.sin(p * Math.PI * 0.5);
+        const outVol = Math.max(0, Math.round(targetVol * outGain));
+        const inVol = Math.max(0, Math.round(targetVol * inGain));
+
+        try {
+          if (mutedRef.current) {
+            fromSlot.player?.mute();
+            toSlot.player?.mute();
+          } else {
+            toSlot.player?.unMute();
+            fromSlot.player?.setVolume(outVol);
+            toSlot.player?.setVolume(inVol);
+          }
+        } catch {
+          // ignore
+        }
+
+        // Switch UI & room state smoothly right at the midpoint (incoming is dominant & already playing!)
+        if (p >= 0.5 && !job.handoffDone) {
+          finishHandoff();
+        }
+
+        if (p >= 1) {
+          try {
+            fromSlot.player?.setVolume(0);
+            fromSlot.player?.mute();
+            fromSlot.player?.pauseVideo();
+            if (!mutedRef.current) {
+              toSlot.player?.unMute();
+              toSlot.player?.setVolume(targetVol);
+            }
+          } catch {
+            // ignore
+          }
+          finishHandoff();
+          clearInterval(timer);
+          crossfadeJobRef.current = null;
+          setIsCrossfading(false);
+        }
+      }, 50);
+
+      crossfadeJobRef.current = {
+        kind: 'youtube',
+        fromDeck,
+        toDeck,
+        fromTrackId,
+        toTrackId: toTrack.id,
+        toVideoId: toTrack.videoId,
+        startedAt,
+        durationMs,
+        handoffDone: false,
+        timer,
+      };
+    },
+    []
+  );
+
+  // Helper to create or reuse a persistent YT deck slot (A or B)
+  // For standby preloading (`autoplay === false`), performs TRUE WARM PRE-BUFFERING:
+  // loads muted at vol 0 until PLAYING fires, then pauses at 0:00 so media chunks stay hot in RAM!
   const ensureYtDeck = useCallback(
     async (deckKey: DeckKey, initialVideoId: string, autoplay: boolean, trackId: string) => {
       await loadYouTubeApi();
@@ -270,17 +551,28 @@ export function useGaplessPlayer({
       if (!mountEl || !window.YT?.Player) return;
 
       const slot = decksRef.current[deckKey];
+      if (slot.warmTimer) {
+        clearTimeout(slot.warmTimer);
+        slot.warmTimer = null;
+      }
+
       if (slot.player && slot.ready) {
         slot.videoId = initialVideoId;
         slot.trackId = trackId;
         if (autoplay) {
+          slot.warming = false;
+          slot.warmed = true;
           if (mutedRef.current) slot.player.mute();
           else slot.player.unMute();
           slot.player.setVolume(volumeRef.current);
           slot.player.loadVideoById(initialVideoId, 0);
         } else {
+          // TRUE WARM PRELOAD: load muted at volume 0 so YouTube actually downloads & decodes audio segments!
+          slot.warming = true;
+          slot.warmed = false;
           slot.player.mute();
-          slot.player.cueVideoById(initialVideoId, 0);
+          slot.player.setVolume(0);
+          slot.player.loadVideoById(initialVideoId, 0);
         }
         return;
       }
@@ -302,13 +594,16 @@ export function useGaplessPlayer({
 
       slot.videoId = initialVideoId;
       slot.trackId = trackId;
+      slot.warming = !autoplay;
+      slot.warmed = false;
 
       const player = new window.YT.Player(targetDiv, {
         videoId: initialVideoId,
         width: '100%',
         height: '100%',
         playerVars: {
-          autoplay: autoplay ? 1 : 0,
+          autoplay: 1, // Always autoplay (muted when standby) so media buffer warms immediately!
+          mute: autoplay ? (mutedRef.current ? 1 : 0) : 1,
           controls: 1,
           rel: 0,
           modestbranding: 1,
@@ -319,6 +614,7 @@ export function useGaplessPlayer({
           onReady: (e) => {
             slot.ready = true;
             if (activeDeckRef.current === deckKey && enabledRef.current) {
+              slot.warming = false;
               e.target.setVolume(volumeRef.current);
               if (mutedRef.current) e.target.mute();
               else e.target.unMute();
@@ -338,23 +634,54 @@ export function useGaplessPlayer({
                 }, 1800);
               }
             } else {
-              // Standby preloaded deck: keep silent & cued at 0:00
+              // Standby deck: warm buffer silently at volume 0
+              slot.warming = true;
               e.target.mute();
-              e.target.cueVideoById(slot.videoId || initialVideoId, 0);
-              if (slot.trackId) {
-                setPreloadedTrackId(slot.trackId);
-              }
+              e.target.setVolume(0);
+              e.target.playVideo();
             }
           },
           onStateChange: (e) => {
             if (!enabledRef.current) return;
-            // Standby deck finished cueing -> ready for instant swap!
+
+            // Standby deck handling (warm-buffering OR crossfade incoming/outgoing!)
             if (activeDeckRef.current !== deckKey) {
-              if (e.data === 5 && slot.trackId) {
+              const job = crossfadeJobRef.current;
+              const isIncomingCrossfadeDeck = job && job.toDeck === deckKey;
+              const isOutgoingCrossfadeDeck = job && job.fromDeck === deckKey;
+
+              if (isIncomingCrossfadeDeck || isOutgoingCrossfadeDeck) {
+                return;
+              }
+
+              // Warm buffer locked in! Wait 220ms so first seconds of DASH audio are buffered, then pause cleanly at 0:00
+              if (e.data === 1 && slot.warming) {
+                if (slot.warmTimer) clearTimeout(slot.warmTimer);
+                slot.warmTimer = setTimeout(() => {
+                  slot.warmTimer = null;
+                  if (activeDeckRef.current === deckKey) return;
+                  if (crossfadeJobRef.current?.toDeck === deckKey) return;
+                  try {
+                    e.target.pauseVideo();
+                    e.target.seekTo(0, true);
+                    e.target.mute();
+                    e.target.setVolume(0);
+                  } catch {
+                    // ignore
+                  }
+                  slot.warming = false;
+                  slot.warmed = true;
+                  if (slot.trackId) {
+                    setPreloadedTrackId(slot.trackId);
+                  }
+                }, 220);
+              } else if (e.data === 5 && slot.trackId) {
+                // Fallback if muted autoplay was paused -> still mark cued
                 setPreloadedTrackId(slot.trackId);
               }
               return;
             }
+
             const curTrack = latestTrackRef.current;
             if (!curTrack) return;
 
@@ -416,10 +743,10 @@ export function useGaplessPlayer({
     [handleEngineFinished]
   );
 
-  // 1. Activate current track on A/B YouTube decks (instant swap if already preloaded on standby!)
+  // 1. Activate current track on A/B YouTube decks (seamless no-op if crossfade ALREADY started it!)
   useEffect(() => {
     if (!enabled || !track || engineMode !== 'youtube' || !activeVideoId) {
-      // Pause both decks if disabled or non-YouTube mode
+      cancelCrossfade(true);
       (['A', 'B'] as DeckKey[]).forEach((k) => {
         try {
           decksRef.current[k].player?.pauseVideo();
@@ -430,12 +757,36 @@ export function useGaplessPlayer({
       return;
     }
 
+    // SEAMLESS HANDOFF CHECK: Crossfade or zero-gap cut ALREADY started this exact track on activeDeck!
+    if (seamlesslyPlayingTrackIdRef.current === track.id) {
+      seamlesslyPlayingTrackIdRef.current = null;
+      const curSlot = decksRef.current[activeDeckRef.current];
+      if (curSlot.player && curSlot.videoId === activeVideoId) {
+        curSlot.trackId = track.id;
+        setIsPlaying(true);
+        setIsBuffering(false);
+        try {
+          const d = curSlot.player.getDuration();
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+        } catch {
+          // ignore
+        }
+        return;
+      }
+    }
+
     const curKey = activeDeckRef.current;
     const otherKey: DeckKey = curKey === 'A' ? 'B' : 'A';
     const otherSlot = decksRef.current[otherKey];
 
-    // GAPLESS INSTANT SWAP: standby deck already preloaded this exact videoId!
+    // GAPLESS INSTANT SWAP: standby deck already warm-preloaded this exact videoId (e.g. Moderator clicked Next)!
     if (otherSlot.player && otherSlot.ready && otherSlot.videoId === activeVideoId) {
+      if (otherSlot.warmTimer) {
+        clearTimeout(otherSlot.warmTimer);
+        otherSlot.warmTimer = null;
+      }
+      otherSlot.warming = false;
+
       try {
         decksRef.current[curKey].player?.pauseVideo();
         decksRef.current[curKey].player?.mute();
@@ -455,13 +806,12 @@ export function useGaplessPlayer({
         otherSlot.player.seekTo(0, true);
         otherSlot.player.playVideo();
       } catch {
-        // fallback to loadVideoById
         otherSlot.player.loadVideoById(activeVideoId, 0);
       }
       return;
     }
 
-    // Standard load into active deck (reuses existing iframe!)
+    // Standard load into active deck (reuses persistent iframe!)
     try {
       decksRef.current[otherKey].player?.pauseVideo();
       decksRef.current[otherKey].player?.mute();
@@ -470,32 +820,44 @@ export function useGaplessPlayer({
     }
     setIsBuffering(true);
     ensureYtDeck(curKey, activeVideoId, true, track.id);
-  }, [enabled, track?.id, activeVideoId, engineMode, ensureYtDeck]);
+  }, [enabled, track?.id, activeVideoId, engineMode, ensureYtDeck, cancelCrossfade]);
 
-  // 2. Background Preload of nextTrack (queue[0]) on the standby YouTube deck!
+  // 2. TRUE WARM PRE-BUFFERING of nextTrack (queue[0]) on the standby YouTube deck!
   useEffect(() => {
     if (!enabled || !nextTrack?.videoId || engineMode !== 'youtube') {
       if (!nextTrack?.audioUrl) setPreloadedTrackId(null);
       return;
     }
 
+    // Do not disturb standby deck while it is fading out the previous track!
+    if (isCrossfading) return;
+
     const standbyKey: DeckKey = activeDeck === 'A' ? 'B' : 'A';
     const standbySlot = decksRef.current[standbyKey];
-    if (standbySlot.ready && standbySlot.videoId === nextTrack.videoId) {
+    if (standbySlot.ready && standbySlot.videoId === nextTrack.videoId && standbySlot.warmed) {
       setPreloadedTrackId(nextTrack.id);
       return;
     }
 
-    // Small 900ms delay after track switch so active playback claims full bandwidth first
+    // Brief 650ms grace window after track switch, then warm-buffer nextTrack into RAM
     const timer = setTimeout(() => {
-      if (!enabledRef.current) return;
+      if (!enabledRef.current || crossfadeJobRef.current) return;
       ensureYtDeck(standbyKey, nextTrack.videoId!, false, nextTrack.id);
-    }, 900);
+    }, 650);
 
     return () => clearTimeout(timer);
-  }, [enabled, activeDeck, nextTrack?.id, nextTrack?.videoId, nextTrack?.audioUrl, engineMode, ensureYtDeck]);
+  }, [
+    enabled,
+    activeDeck,
+    isCrossfading,
+    nextTrack?.id,
+    nextTrack?.videoId,
+    nextTrack?.audioUrl,
+    engineMode,
+    ensureYtDeck,
+  ]);
 
-  // Poll active YouTube deck playback clock at 120ms for smooth karaoke sync
+  // Precision 80ms clock + Smart Early-Trigger Crossfade / Zero-Gap Engine!
   useEffect(() => {
     if (!enabled || engineMode !== 'youtube') return;
     const interval = setInterval(() => {
@@ -504,28 +866,83 @@ export function useGaplessPlayer({
       try {
         const ct = yt.getCurrentTime();
         const dur = yt.getDuration();
+        const st = yt.getPlayerState();
         if (Number.isFinite(ct)) setCurrentTime(ct);
         if (Number.isFinite(dur) && dur > 0) setDuration(dur);
+
+        const curTrack = latestTrackRef.current;
+        const next = nextTrackRef.current;
+        if (
+          st === 1 &&
+          curTrack &&
+          next?.videoId &&
+          !repeatOneRef.current &&
+          !crossfadeJobRef.current &&
+          endedTriggeredForRef.current !== curTrack.id &&
+          Number.isFinite(dur) &&
+          dur > 14 &&
+          Number.isFinite(ct) &&
+          ct > 3
+        ) {
+          const remaining = dur - ct;
+          const curKey = activeDeckRef.current;
+          const otherKey: DeckKey = curKey === 'A' ? 'B' : 'A';
+          const otherSlot = decksRef.current[otherKey];
+
+          // Make sure standby deck is ready (warm-buffered or ready to play)
+          if (otherSlot.player && otherSlot.ready) {
+            const cf = crossfadeRef.current;
+            if (cf.enabled) {
+              // Smooth DJ crossfade: start mixing `cf.durationSec` before the end (capped at 25% of track length)
+              const effectiveFadeSec = Math.max(2, Math.min(cf.durationSec, dur * 0.25));
+              if (remaining <= effectiveFadeSec && remaining > 0.15) {
+                triggerYoutubeTransition(
+                  curKey,
+                  otherKey,
+                  curTrack.id,
+                  next,
+                  Math.round(Math.min(effectiveFadeSec, remaining) * 1000)
+                );
+              }
+            } else {
+              // Crossfade OFF -> Strict Zero-Gap Cut: start warm-buffered next track 0.45s before trailing silence!
+              if (remaining <= 0.45 && remaining > 0.05) {
+                triggerYoutubeTransition(curKey, otherKey, curTrack.id, next, 380);
+              }
+            }
+          }
+        }
       } catch {
         // ignore
       }
-    }, 120);
+    }, 80);
     return () => clearInterval(interval);
-  }, [enabled, engineMode, getActiveYtPlayer]);
+  }, [enabled, engineMode, getActiveYtPlayer, triggerYoutubeTransition]);
 
-  // Destroy both persistent decks on unmount
+  // Destroy both persistent decks and timers on unmount
   useEffect(() => {
     return () => {
+      cancelCrossfade(false);
       (['A', 'B'] as DeckKey[]).forEach((k) => {
+        const slot = decksRef.current[k];
+        if (slot.warmTimer) clearTimeout(slot.warmTimer);
         try {
-          decksRef.current[k].player?.destroy();
+          slot.player?.destroy();
         } catch {
           // ignore
         }
-        decksRef.current[k] = { player: null, ready: false, videoId: null, trackId: null };
+        decksRef.current[k] = {
+          player: null,
+          ready: false,
+          videoId: null,
+          trackId: null,
+          warming: false,
+          warmed: false,
+          warmTimer: null,
+        };
       });
     };
-  }, []);
+  }, [cancelCrossfade]);
 
   // 3. SoundCloud Widget Engine
   useEffect(() => {
@@ -627,7 +1044,7 @@ export function useGaplessPlayer({
     };
   }, [enabled, track?.id, track?.embedUrl, engineMode, handleEngineFinished]);
 
-  // 4. Direct HTML5 Audio Engine
+  // 4. Direct HTML5 Audio Engine + Crossfade Ramp Support
   useEffect(() => {
     const audio = audioRef.current;
     if (!enabled || !audio || !track || engineMode !== 'audio' || !activeAudioUrl) return;
@@ -641,9 +1058,82 @@ export function useGaplessPlayer({
     }
   }, [enabled, track?.id, activeAudioUrl, engineMode]);
 
-  // Sync volume & mute to active engine
+  // HTML5 Audio crossfade/gapless lookahead when next track is also direct audio
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || engineMode !== 'audio') return;
+    const interval = setInterval(() => {
+      const audio = audioRef.current;
+      const preload = audioPreloadRef.current;
+      const curTrack = latestTrackRef.current;
+      const next = nextTrackRef.current;
+      if (
+        !audio ||
+        !preload ||
+        !curTrack ||
+        !next?.audioUrl ||
+        audio.paused ||
+        repeatOneRef.current ||
+        crossfadeJobRef.current ||
+        endedTriggeredForRef.current === curTrack.id
+      ) {
+        return;
+      }
+
+      const dur = audio.duration;
+      const ct = audio.currentTime;
+      if (!Number.isFinite(dur) || dur <= 12) return;
+      const remaining = dur - ct;
+      const cf = crossfadeRef.current;
+      const triggerSec = cf.enabled ? Math.min(cf.durationSec, dur * 0.25) : 0.35;
+
+      if (remaining <= triggerSec && remaining > 0.05) {
+        const durationMs = cf.enabled ? Math.round(Math.min(triggerSec, remaining) * 1000) : 250;
+        const startedAt = Date.now();
+        preload.currentTime = 0;
+        preload.muted = mutedRef.current;
+        preload.volume = cf.enabled ? 0.01 : mutedRef.current ? 0 : volumeRef.current / 100;
+        preload.play().catch(() => {
+          // ignore autoplay error
+        });
+        setIsCrossfading(cf.enabled);
+
+        const timer = setInterval(() => {
+          const p = Math.min(1, (Date.now() - startedAt) / Math.max(150, durationMs));
+          const maxVol = mutedRef.current ? 0 : volumeRef.current / 100;
+          audio.volume = Math.max(0, maxVol * Math.cos(p * Math.PI * 0.5));
+          preload.volume = Math.min(1, maxVol * Math.sin(p * Math.PI * 0.5));
+
+          if (p >= 1) {
+            clearInterval(timer);
+            crossfadeJobRef.current = null;
+            setIsCrossfading(false);
+            audio.pause();
+            preload.pause();
+            endedTriggeredForRef.current = curTrack.id;
+            onEndedRef.current(curTrack.id);
+          }
+        }, 50);
+
+        crossfadeJobRef.current = {
+          kind: 'audio',
+          fromDeck: 'A',
+          toDeck: 'B',
+          fromTrackId: curTrack.id,
+          toTrackId: next.id,
+          toVideoId: null,
+          startedAt,
+          durationMs,
+          handoffDone: false,
+          timer,
+        };
+      }
+    }, 100);
+    return () => clearInterval(interval);
+  }, [enabled, engineMode]);
+
+  // Sync volume & mute to active engine (skipped when crossfade timer owns per-frame volume)
+  useEffect(() => {
+    if (!enabled || crossfadeJobRef.current) return;
     const yt = getActiveYtPlayer();
     if (yt) {
       try {
@@ -677,17 +1167,17 @@ export function useGaplessPlayer({
     volume,
     muted,
     preloadedTrackId,
+    isCrossfading,
     autoplayBlocked,
     updatedAt: Date.now(),
   };
 
   useEffect(() => {
     if (!enabled || !onTelemetryRef.current) return;
-    // Emit immediately on key discrete state changes
     if (telemetrySnapshotRef.current) {
       onTelemetryRef.current(telemetrySnapshotRef.current);
     }
-  }, [enabled, track?.id, isPlaying, isBuffering, volume, muted, preloadedTrackId, autoplayBlocked]);
+  }, [enabled, track?.id, isPlaying, isBuffering, volume, muted, preloadedTrackId, isCrossfading, autoplayBlocked]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -730,6 +1220,7 @@ export function useGaplessPlayer({
 
   const seek = useCallback(
     (nextSec: number) => {
+      cancelCrossfade(true);
       setCurrentTime(nextSec);
       if (engineMode === 'youtube') {
         getActiveYtPlayer()?.seekTo(nextSec, true);
@@ -739,7 +1230,7 @@ export function useGaplessPlayer({
         scWidgetRef.current.seekTo(nextSec * 1000);
       }
     },
-    [engineMode, getActiveYtPlayer]
+    [engineMode, getActiveYtPlayer, cancelCrossfade]
   );
 
   const applyRemoteCommand = useCallback(
@@ -826,6 +1317,7 @@ export function useGaplessPlayer({
     autoplayBlocked,
     activeDeck,
     preloadedTrackId,
+    isCrossfading,
     engineMode,
     hasNativeControls,
     activeVideoId,
@@ -836,6 +1328,7 @@ export function useGaplessPlayer({
     deckAMountRef,
     deckBMountRef,
     audioRef,
+    audioPreloadRef,
     scIframeRef,
 
     // Setters & controls
