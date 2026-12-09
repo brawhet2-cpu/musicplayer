@@ -79,6 +79,12 @@ export async function resolveTrackUrl(url: string): Promise<{ meta: ResolvedTrac
   });
 }
 
+export async function searchTracks(query: string): Promise<{ tracks: ResolvedTrackMeta[] }> {
+  return requestJson<{ tracks: ResolvedTrackMeta[] }>(
+    `/api/search-tracks?q=${encodeURIComponent(query)}`
+  );
+}
+
 export async function submitTrack(
   code: string,
   payload: {
@@ -192,6 +198,17 @@ export async function advanceNextTrack(
       method: 'POST',
       body: JSON.stringify({ expectedCurrentId }),
     },
+    hostToken
+  );
+}
+
+export async function goPreviousTrack(
+  code: string,
+  hostToken: string
+): Promise<{ room: PublicRoomState }> {
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(code)}/prev`,
+    { method: 'POST' },
     hostToken
   );
 }

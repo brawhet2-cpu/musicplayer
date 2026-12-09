@@ -21,6 +21,7 @@ import {
   approveTrack,
   clearRoomQueue,
   formatRelativeTime,
+  goPreviousTrack,
   isSafeHttpUrl,
   moveQueuedTrack,
   playTrackNow,
@@ -99,6 +100,10 @@ export function HostView({
 
   const handleSkipNext = () => {
     runHostAction('next', () => advanceNextTrack(room.code, hostToken, room.nowPlaying?.id));
+  };
+
+  const handleSkipPrev = () => {
+    runHostAction('prev', () => goPreviousTrack(room.code, hostToken));
   };
 
   const handleApprove = (trackId: string) => {
@@ -371,8 +376,10 @@ export function HostView({
             <HostPlayer
               track={room.nowPlaying}
               queueLength={room.queue.length}
+              hasPreviousTrack={room.history.some((t) => t.status === 'played')}
               onTrackEnded={handleTrackEnded}
               onSkipNext={handleSkipNext}
+              onSkipPrev={handleSkipPrev}
               onOpenAddModal={() => setAddModalOpen(true)}
               onOpenQrModal={() => setQrModalOpen(true)}
             />

@@ -1,21 +1,23 @@
 import {
-  ExternalLink,
   Eye,
   EyeOff,
+  Loader2,
   Pause,
   Play,
   Plus,
   QrCode,
+  Repeat1,
+  Search,
+  SkipBack,
   SkipForward,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { formatTime, isSafeHttpUrl } from '../lib/api';
-import type { TrackItem } from '../shared/types';
+import { formatTime, isSafeHttpUrl, searchTracks } from '../lib/api';
+import type { ResolvedTrackMeta, TrackItem } from '../shared/types';
 import { FALLBACK_DECK_ART, TrackCover } from './TrackCover';
 
-// Minimal typings for YouTube IFrame API and SoundCloud Widget API
 interface YtPlayerInstance {
   playVideo: () => void;
   pauseVideo: () => void;
@@ -26,7 +28,6 @@ interface YtPlayerInstance {
   getCurrentTime: () => number;
   getDuration: () => number;
   getPlayerState: () => number;
-  loadVideoById: (videoId: string) => void;
   destroy: () => void;
 }
 
@@ -35,7 +36,10 @@ interface ScWidgetInstance {
   unbind: (event: string) => void;
   play: () => void;
   pause: () => void;
+  seekTo: (milliseconds: number) => void;
   setVolume: (vol: number) => void;
+  getDuration: (cb: (ms: number) => void) => void;
+  getPosition: (cb: (ms: number) => void) => void;
 }
 
 declare global {
@@ -55,13 +59,6 @@ declare global {
           };
         }
       ) => YtPlayerInstance;
-      PlayerState?: {
-        ENDED: number;
-        PLAYING: number;
-        PAUSED: number;
-        BUFFERING: number;
-        CUED: number;
-      };
     };
     onYouTubeIframeAPIReady?: () => void;
     SC?: {
@@ -119,11 +116,15 @@ function loadSoundCloudApi(): Promise<void> {
   return scApiPromise;
 }
 
+type EngineMode = 'youtube' | 'soundcloud' | 'audio' | 'embed' | 'unresolved';
+
 interface HostPlayerProps {
   track: TrackItem | null;
   queueLength: number;
+  hasPreviousTrack: boolean;
   onTrackEnded: (trackId: string) => void;
   onSkipNext: () => void;
+  onSkipPrev: () => void;
   onOpenAddModal: () => void;
   onOpenQrModal: () => void;
 }
@@ -131,8 +132,10 @@ interface HostPlayerProps {
 export function HostPlayer({
   track,
   queueLength,
+  hasPreviousTrack,
   onTrackEnded,
   onSkipNext,
+  onSkipPrev,
   onOpenAddModal,
   onOpenQrModal,
 }: HostPlayerProps) {
@@ -141,9 +144,17 @@ export function HostPlayer({
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(85);
   const [muted, setMuted] = useState(false);
+  const [repeatOne, setRepeatOne] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
+  const [preferWidget, setPreferWidget] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
-  const [ytError, setYtError] = useState(false);
+  const [fallbackAudioUrl, setFallbackAudioUrl] = useState<string | null>(null);
+  const [fallbackLoading, setFallbackLoading] = useState(false);
+
+  // Inline resolver when a bare link (e.g. VK without title) needs an in-player stream
+  const [inlineQuery, setInlineQuery] = useState('');
+  const [inlineResults, setInlineResults] = useState<ResolvedTrackMeta[]>([]);
+  const [inlineSearching, setInlineSearching] = useState(false);
 
   const ytMountRef = useRef<HTMLDivElement | null>(null);
   const ytPlayerRef = useRef<YtPlayerInstance | null>(null);
@@ -151,29 +162,76 @@ export function HostPlayer({
   const scIframeRef = useRef<HTMLIFrameElement | null>(null);
   const scWidgetRef = useRef<ScWidgetInstance | null>(null);
 
+  const repeatOneRef = useRef(repeatOne);
+  repeatOneRef.current = repeatOne;
   const onEndedRef = useRef(onTrackEnded);
   onEndedRef.current = onTrackEnded;
   const endedTriggeredForRef = useRef<string | null>(null);
 
-  const triggerEndedOnce = useCallback((trackId: string) => {
-    if (endedTriggeredForRef.current === trackId) return;
-    endedTriggeredForRef.current = trackId;
-    onEndedRef.current(trackId);
-  }, []);
+  const activeAudioUrl = fallbackAudioUrl ?? track?.audioUrl ?? null;
 
-  // Reset UI playback state whenever active track changes
+  const engineMode: EngineMode = (() => {
+    if (!track) return 'unresolved';
+    if (fallbackAudioUrl && isSafeHttpUrl(fallbackAudioUrl)) return 'audio';
+    if (track.provider === 'youtube' && track.videoId) return 'youtube';
+    if (track.provider === 'soundcloud' && track.embedUrl && isSafeHttpUrl(track.embedUrl)) {
+      return 'soundcloud';
+    }
+    if (preferWidget && track.embedUrl && isSafeHttpUrl(track.embedUrl)) return 'embed';
+    if (activeAudioUrl && isSafeHttpUrl(activeAudioUrl)) return 'audio';
+    if (track.embedUrl && isSafeHttpUrl(track.embedUrl)) return 'embed';
+    return 'unresolved';
+  })();
+
+  const hasBothAudioAndWidget = Boolean(
+    track &&
+      activeAudioUrl &&
+      track.embedUrl &&
+      track.provider !== 'youtube' &&
+      track.provider !== 'soundcloud'
+  );
+
+  // Reset per-track local playback state
   useEffect(() => {
     setCurrentTime(0);
     setDuration(0);
     setIsPlaying(false);
     setAutoplayBlocked(false);
-    setYtError(false);
+    setPreferWidget(false);
+    setFallbackAudioUrl(null);
+    setFallbackLoading(false);
+    setInlineResults([]);
+    setInlineQuery(track?.title && !track.title.startsWith('Трек') ? track.title : '');
     endedTriggeredForRef.current = null;
-  }, [track?.id]);
+  }, [track?.id, track?.title]);
 
-  // 1. YouTube IFrame Player API integration
+  const handleEngineFinished = useCallback(
+    (trackId: string) => {
+      if (repeatOneRef.current) {
+        setCurrentTime(0);
+        if (ytPlayerRef.current) {
+          ytPlayerRef.current.seekTo(0, true);
+          ytPlayerRef.current.playVideo();
+        } else if (audioRef.current) {
+          audioRef.current.currentTime = 0;
+          audioRef.current.play().catch(() => setAutoplayBlocked(true));
+        } else if (scWidgetRef.current) {
+          scWidgetRef.current.seekTo(0);
+          scWidgetRef.current.play();
+        }
+        return;
+      }
+
+      if (endedTriggeredForRef.current === trackId) return;
+      endedTriggeredForRef.current = trackId;
+      onEndedRef.current(trackId);
+    },
+    []
+  );
+
+  // 1. YouTube IFrame Player API engine
   useEffect(() => {
-    if (!track || track.provider !== 'youtube' || !track.videoId) {
+    if (!track || engineMode !== 'youtube' || !track.videoId) {
       if (ytPlayerRef.current) {
         try {
           ytPlayerRef.current.destroy();
@@ -190,11 +248,11 @@ export function HostPlayer({
     let autoplayCheckTimer: ReturnType<typeof setTimeout> | null = null;
     const activeTrackId = track.id;
     const videoId = track.videoId;
+    const trackTitle = track.title;
 
     loadYouTubeApi().then(() => {
       if (cancelled || !ytMountRef.current || !window.YT?.Player) return;
 
-      // Clear previous mount cleanly
       ytMountRef.current.replaceChildren();
       const targetDiv = document.createElement('div');
       targetDiv.className = 'w-full h-full';
@@ -230,7 +288,7 @@ export function HostPlayer({
               } catch {
                 // ignore
               }
-            }, 1800);
+            }, 1700);
           },
           onStateChange: (e) => {
             if (cancelled) return;
@@ -242,14 +300,28 @@ export function HostPlayer({
               setIsPlaying(false);
             } else if (e.data === 0) {
               setIsPlaying(false);
-              triggerEndedOnce(activeTrackId);
+              handleEngineFinished(activeTrackId);
             }
           },
           onError: () => {
-            if (!cancelled) {
-              setYtError(true);
-              setIsPlaying(false);
-            }
+            if (cancelled) return;
+            setIsPlaying(false);
+            // Seamlessly switch to built-in direct audio fallback if YouTube blocks embedding
+            setFallbackLoading(true);
+            searchTracks(trackTitle)
+              .then(({ tracks }) => {
+                if (cancelled) return;
+                const found = tracks.find((t) => t.audioUrl);
+                if (found?.audioUrl) {
+                  setFallbackAudioUrl(found.audioUrl);
+                }
+              })
+              .catch(() => {
+                // ignore
+              })
+              .finally(() => {
+                if (!cancelled) setFallbackLoading(false);
+              });
           },
         },
       });
@@ -266,7 +338,7 @@ export function HostPlayer({
         } catch {
           // ignore
         }
-      }, 500);
+      }, 450);
     });
 
     return () => {
@@ -283,16 +355,17 @@ export function HostPlayer({
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [track?.id, track?.provider, track?.videoId, triggerEndedOnce]);
+  }, [track?.id, track?.videoId, engineMode, handleEngineFinished]);
 
-  // 2. SoundCloud Widget API integration
+  // 2. SoundCloud Widget API engine (unified into our active deck!)
   useEffect(() => {
-    if (!track || track.provider !== 'soundcloud' || !track.embedUrl) {
+    if (!track || engineMode !== 'soundcloud' || !track.embedUrl) {
       scWidgetRef.current = null;
       return;
     }
 
     let cancelled = false;
+    let pollInterval: ReturnType<typeof setInterval> | null = null;
     const activeTrackId = track.id;
 
     loadSoundCloudApi().then(() => {
@@ -303,6 +376,9 @@ export function HostPlayer({
       widget.bind(window.SC.Widget.Events.READY, () => {
         if (cancelled) return;
         widget.setVolume(muted ? 0 : volume);
+        widget.getDuration((ms) => {
+          if (!cancelled && Number.isFinite(ms)) setDuration(ms / 1000);
+        });
         widget.play();
       });
       widget.bind(window.SC.Widget.Events.PLAY, () => {
@@ -317,13 +393,21 @@ export function HostPlayer({
       widget.bind(window.SC.Widget.Events.FINISH, () => {
         if (!cancelled) {
           setIsPlaying(false);
-          triggerEndedOnce(activeTrackId);
+          handleEngineFinished(activeTrackId);
         }
       });
+
+      pollInterval = setInterval(() => {
+        if (cancelled || !scWidgetRef.current) return;
+        scWidgetRef.current.getPosition((ms) => {
+          if (!cancelled && Number.isFinite(ms)) setCurrentTime(ms / 1000);
+        });
+      }, 500);
     });
 
     return () => {
       cancelled = true;
+      if (pollInterval) clearInterval(pollInterval);
       if (scWidgetRef.current && window.SC?.Widget) {
         try {
           scWidgetRef.current.unbind(window.SC.Widget.Events.READY);
@@ -337,12 +421,12 @@ export function HostPlayer({
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [track?.id, track?.provider, track?.embedUrl, triggerEndedOnce]);
+  }, [track?.id, track?.embedUrl, engineMode, handleEngineFinished]);
 
-  // 3. Direct HTML5 Audio element autoplay
+  // 3. Direct HTML5 Audio engine
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || !track || track.provider !== 'audio') return;
+    if (!audio || !track || engineMode !== 'audio' || !activeAudioUrl) return;
     audio.volume = muted ? 0 : volume / 100;
     const playPromise = audio.play();
     if (playPromise && typeof playPromise.catch === 'function') {
@@ -351,7 +435,7 @@ export function HostPlayer({
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [track?.id, track?.provider]);
+  }, [track?.id, activeAudioUrl, engineMode]);
 
   // Sync volume & mute across active engines
   useEffect(() => {
@@ -376,9 +460,9 @@ export function HostPlayer({
     }
   }, [volume, muted]);
 
-  const handleTogglePlay = () => {
+  const handleTogglePlay = useCallback(() => {
     if (!track) return;
-    if (track.provider === 'youtube' && ytPlayerRef.current) {
+    if (engineMode === 'youtube' && ytPlayerRef.current) {
       if (isPlaying) {
         ytPlayerRef.current.pauseVideo();
       } else {
@@ -387,7 +471,7 @@ export function HostPlayer({
       }
       return;
     }
-    if (track.provider === 'audio' && audioRef.current) {
+    if (engineMode === 'audio' && audioRef.current) {
       if (isPlaying) {
         audioRef.current.pause();
       } else {
@@ -396,67 +480,159 @@ export function HostPlayer({
       }
       return;
     }
-    if (track.provider === 'soundcloud' && scWidgetRef.current) {
+    if (engineMode === 'soundcloud' && scWidgetRef.current) {
       if (isPlaying) {
         scWidgetRef.current.pause();
       } else {
         scWidgetRef.current.play();
       }
     }
-  };
+  }, [track, engineMode, isPlaying]);
 
   const handleSeek = (nextSec: number) => {
     setCurrentTime(nextSec);
-    if (track?.provider === 'youtube' && ytPlayerRef.current) {
+    if (engineMode === 'youtube' && ytPlayerRef.current) {
       ytPlayerRef.current.seekTo(nextSec, true);
-    } else if (track?.provider === 'audio' && audioRef.current) {
+    } else if (engineMode === 'audio' && audioRef.current) {
       audioRef.current.currentTime = nextSec;
+    } else if (engineMode === 'soundcloud' && scWidgetRef.current) {
+      scWidgetRef.current.seekTo(nextSec * 1000);
     }
   };
 
-  const supportsTransport =
-    track?.provider === 'youtube' || track?.provider === 'audio' || track?.provider === 'soundcloud';
-  const supportsSeek = track?.provider === 'youtube' || track?.provider === 'audio';
+  const handlePrevOrRestart = () => {
+    if (!track) return;
+    if (currentTime > 3 && engineMode !== 'embed' && engineMode !== 'unresolved') {
+      handleSeek(0);
+      return;
+    }
+    if (hasPreviousTrack) {
+      onSkipPrev();
+    } else {
+      handleSeek(0);
+    }
+  };
 
-  // Idle deck state
+  // Spacebar play/pause shortcut for host desk
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || !track) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'BUTTON' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (engineMode === 'youtube' || engineMode === 'audio' || engineMode === 'soundcloud') {
+        e.preventDefault();
+        handleTogglePlay();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [track, engineMode, handleTogglePlay]);
+
+  const handleInlineSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = inlineQuery.trim();
+    if (q.length < 2) return;
+    setInlineSearching(true);
+    try {
+      const { tracks } = await searchTracks(q);
+      setInlineResults(tracks.slice(0, 4));
+    } catch {
+      setInlineResults([]);
+    } finally {
+      setInlineSearching(false);
+    }
+  };
+
+  const hasNativeControls =
+    engineMode === 'youtube' || engineMode === 'audio' || engineMode === 'soundcloud';
+
+  // Always-visible active player shell when queue is idle
   if (!track) {
     return (
       <section className="rounded-2xl bg-[#14161B] border border-white/[0.08] overflow-hidden">
-        <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
-          <div className="md:col-span-5 relative min-h-[220px] bg-[#0F1014]">
-            <img
-              src={FALLBACK_DECK_ART}
-              alt="Проигрыватель ожидает трек"
-              className="w-full h-full object-cover opacity-85"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#14161B] via-[#14161B]/25 to-transparent md:bg-gradient-to-r md:from-transparent md:to-[#14161B]" />
-          </div>
-          <div className="md:col-span-7 p-6 md:p-8 flex flex-col justify-center gap-5">
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-amber-400/90">Эфир свободен</p>
-              <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-[#F4F3EF]">
-                Пока ничего не играет
+        <div className="p-5 sm:p-6 md:p-7 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
+            <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden border border-white/10 shrink-0 bg-[#0F1014]">
+              <img
+                src={FALLBACK_DECK_ART}
+                alt="Активный музыкальный плеер хоста"
+                className="w-full h-full object-cover opacity-85"
+              />
+            </div>
+
+            <div className="min-w-0 flex-1 space-y-2">
+              <p className="text-xs font-medium text-amber-400">Активный плеер хоста · ожидание</p>
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#F4F3EF]">
+                Плеер готов к воспроизведению
               </h2>
-              <p className="text-sm text-[#9B9EA8] leading-relaxed max-w-md">
-                Покажите гостям QR-код, чтобы они присылали ссылки с любых музыкальных сервисов, или добавьте первый трек сами.
+              <p className="text-sm text-[#9B9EA8] leading-relaxed max-w-lg">
+                Добавьте трек прямо сюда или покажите QR-код гостям — одобренные песни автоматически включатся в этом плеере и пойдут по очереди.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
+          </div>
+
+          {/* Idle Timeline */}
+          <div className="space-y-1.5 opacity-55">
+            <div className="w-full h-1 rounded-full bg-white/[0.12]" />
+            <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#7F828E]">
+              <span>0:00</span>
+              <span>0:00</span>
+            </div>
+          </div>
+
+          {/* Active Deck Transport & Quick Launch */}
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-white/[0.07]">
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                disabled
+                aria-label="Предыдущий трек"
+                className="w-10 h-10 rounded-xl bg-white/[0.04] text-[#6B6E7A] flex items-center justify-center opacity-50"
+              >
+                <SkipBack className="w-4 h-4" />
+              </button>
               <button
                 type="button"
                 onClick={onOpenAddModal}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0C0D10] font-semibold text-sm transition-colors whitespace-nowrap shrink-0"
+                aria-label="Выбрать и включить первый трек"
+                className="w-12 h-12 rounded-full bg-amber-500 hover:bg-amber-400 text-[#0C0D10] flex items-center justify-center transition-colors shrink-0"
+              >
+                <Play className="w-5 h-5 fill-current ml-0.5" />
+              </button>
+              <button
+                type="button"
+                disabled
+                aria-label="Следующий трек"
+                className="w-10 h-10 rounded-xl bg-white/[0.04] text-[#6B6E7A] flex items-center justify-center opacity-50"
+              >
+                <SkipForward className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={onOpenAddModal}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0C0D10] font-semibold text-xs transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4" />
-                Добавить трек
+                Включить трек
               </button>
               <button
                 type="button"
                 onClick={onOpenQrModal}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-[#F4F3EF] border border-white/[0.08] font-medium text-sm transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] text-[#F4F3EF] font-medium text-xs transition-colors whitespace-nowrap shrink-0"
               >
                 <QrCode className="w-4 h-4" />
-                Крупный QR на экран
+                QR на экран
               </button>
             </div>
           </div>
@@ -466,27 +642,42 @@ export function HostPlayer({
   }
 
   return (
-    <section className="rounded-2xl bg-[#14161B] border border-white/[0.08] overflow-hidden">
-      <div className="p-5 sm:p-6 md:p-7 space-y-6">
-        {/* Track Identity Header */}
+    <section className="rounded-2xl bg-[#14161B] border border-white/[0.08] overflow-hidden relative">
+      <div className="p-5 sm:p-6 md:p-7 space-y-5">
+        {/* Track Identity Header with Animated EQ */}
         <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-          <TrackCover
-            src={track.thumbnailUrl}
-            alt={track.title}
-            className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl border border-white/10 shadow-lg shadow-black/40"
-          />
+          <div className="relative shrink-0">
+            <TrackCover
+              src={track.thumbnailUrl}
+              alt={track.title}
+              className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl border border-white/10 shadow-lg shadow-black/40"
+            />
+            {isPlaying ? (
+              <div
+                aria-hidden="true"
+                className="absolute bottom-2 right-2 px-2 py-1.5 rounded-lg bg-[#0C0D10]/85 backdrop-blur-sm flex items-end gap-[3px] h-7"
+              >
+                <span className="eq-bar w-[3px] h-3.5 rounded-full bg-amber-400" style={{ animationDelay: '0ms' }} />
+                <span className="eq-bar w-[3px] h-4 rounded-full bg-amber-400" style={{ animationDelay: '180ms' }} />
+                <span className="eq-bar w-[3px] h-3 rounded-full bg-amber-400" style={{ animationDelay: '340ms' }} />
+                <span className="eq-bar w-[3px] h-4 rounded-full bg-amber-400" style={{ animationDelay: '120ms' }} />
+              </div>
+            ) : null}
+          </div>
 
-          <div className="min-w-0 flex-1 space-y-2">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#9B9EA8]">
-              <span className="text-amber-400 font-medium">Сейчас играет</span>
+              <span className="text-amber-400 font-medium">
+                {isPlaying ? 'Играет на колонках' : 'На паузе'}
+              </span>
               <span aria-hidden="true">·</span>
               <span>{track.providerLabel}</span>
               <span aria-hidden="true">·</span>
               <span>от {track.submittedBy}</span>
-              {track.autoAdvanceSupported ? (
+              {hasNativeControls ? (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-emerald-400/90">Автопереход</span>
+                  <span className="text-emerald-400/90">Автоочередь</span>
                 </>
               ) : null}
             </div>
@@ -504,38 +695,49 @@ export function HostPlayer({
             ) : null}
           </div>
 
-          {/* Right Utility Actions */}
+          {/* Contextual In-Player Mode Controls (No external site redirects!) */}
           <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
-            {track.provider === 'youtube' ? (
+            {engineMode === 'youtube' ? (
               <button
                 type="button"
                 onClick={() => setShowVideo((v) => !v)}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-[#D6D8DF] transition-colors whitespace-nowrap shrink-0"
               >
                 {showVideo ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                {showVideo ? 'Скрыть видео' : 'Показать видео'}
+                {showVideo ? 'Скрыть клип' : 'Показать клип'}
               </button>
             ) : null}
 
-            {isSafeHttpUrl(track.url) ? (
-              <a
-                href={track.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-[#D6D8DF] transition-colors whitespace-nowrap shrink-0"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Источник
-              </a>
+            {hasBothAudioAndWidget ? (
+              <div className="inline-flex items-center p-0.5 rounded-lg bg-[#0C0D10] border border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => setPreferWidget(false)}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                    !preferWidget ? 'bg-[#1F222A] text-[#F4F3EF]' : 'text-[#8D909B] hover:text-[#F4F3EF]'
+                  }`}
+                >
+                  Аудиоплеер
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreferWidget(true)}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                    preferWidget ? 'bg-[#1F222A] text-[#F4F3EF]' : 'text-[#8D909B] hover:text-[#F4F3EF]'
+                  }`}
+                >
+                  Виджет
+                </button>
+              </div>
             ) : null}
           </div>
         </div>
 
-        {/* Autoplay blocked banner */}
-        {autoplayBlocked ? (
+        {/* Autoplay unlock prompt (only if browser policy pauses initial unclicked audio) */}
+        {autoplayBlocked && hasNativeControls ? (
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-sm">
             <span className="text-amber-100">
-              Браузер приостановил автозапуск звука — нажмите Play, чтобы включить колонки.
+              Нажмите «Включить звук» один раз — дальше очередь будет играть автоматически.
             </span>
             <button
               type="button"
@@ -547,40 +749,32 @@ export function HostPlayer({
           </div>
         ) : null}
 
-        {/* YouTube error notice */}
-        {ytError ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/30 text-sm">
-            <span className="text-red-200">
-              Владелец видео запретил встроенное воспроизведение. Откройте трек в источнике или переключите дальше.
-            </span>
-            <button
-              type="button"
-              onClick={onSkipNext}
-              className="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-[#F4F3EF] font-medium text-xs transition-colors whitespace-nowrap shrink-0"
-            >
-              Следующий трек
-            </button>
+        {fallbackLoading ? (
+          <div className="flex items-center gap-2 text-xs text-amber-300">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            Подбираем прямой аудиопоток для встроенного плеера...
           </div>
         ) : null}
 
-        {/* Hidden or visible YouTube player container */}
-        {track.provider === 'youtube' && track.videoId ? (
+        {/* Hidden or visible YouTube engine mount */}
+        {engineMode === 'youtube' && track.videoId ? (
           <div
             className={
               showVideo
                 ? 'w-full aspect-video rounded-xl overflow-hidden bg-black border border-white/10'
-                : 'w-px h-px overflow-hidden opacity-0 pointer-events-none absolute'
+                : 'w-px h-px overflow-hidden opacity-0 pointer-events-none absolute -z-10'
             }
           >
             <div ref={ytMountRef} className="w-full h-full" />
           </div>
         ) : null}
 
-        {/* Native Direct Audio element */}
-        {track.provider === 'audio' && track.audioUrl && isSafeHttpUrl(track.audioUrl) ? (
+        {/* Native HTML5 Audio engine */}
+        {engineMode === 'audio' && activeAudioUrl && isSafeHttpUrl(activeAudioUrl) ? (
           <audio
             ref={audioRef}
-            src={track.audioUrl}
+            key={activeAudioUrl}
+            src={activeAudioUrl}
             onPlay={() => {
               setIsPlaying(true);
               setAutoplayBlocked(false);
@@ -588,83 +782,109 @@ export function HostPlayer({
             onPause={() => setIsPlaying(false)}
             onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
             onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
-            onEnded={() => triggerEndedOnce(track.id)}
+            onEnded={() => handleEngineFinished(track.id)}
             className="hidden"
           />
         ) : null}
 
-        {/* SoundCloud Widget iframe */}
-        {track.provider === 'soundcloud' && track.embedUrl && isSafeHttpUrl(track.embedUrl) ? (
+        {/* Hidden SoundCloud Widget driven by our unified player controls */}
+        {engineMode === 'soundcloud' && track.embedUrl && isSafeHttpUrl(track.embedUrl) ? (
+          <iframe
+            ref={scIframeRef}
+            title={track.title}
+            src={track.embedUrl}
+            width="100%"
+            height="166"
+            allow="autoplay"
+            className="w-px h-px overflow-hidden opacity-0 pointer-events-none absolute -z-10 border-0"
+          />
+        ) : null}
+
+        {/* Embedded Service Player (e.g. Yandex Music iframe or toggled Spotify/Apple widget) */}
+        {engineMode === 'embed' && track.embedUrl && isSafeHttpUrl(track.embedUrl) ? (
           <div className="rounded-xl overflow-hidden border border-white/[0.08] bg-[#0F1014]">
             <iframe
-              ref={scIframeRef}
+              key={`${track.id}-${track.embedUrl}`}
               title={track.title}
               src={track.embedUrl}
               width="100%"
-              height="166"
-              allow="autoplay"
+              height={track.provider === 'vimeo' ? '260' : track.provider === 'apple' ? '175' : '152'}
+              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+              loading="lazy"
               className="block w-full border-0"
             />
           </div>
         ) : null}
 
-        {/* Spotify / Yandex / Apple / Vimeo Embeds */}
-        {(track.provider === 'spotify' ||
-          track.provider === 'yandex' ||
-          track.provider === 'apple' ||
-          track.provider === 'vimeo') &&
-        track.embedUrl &&
-        isSafeHttpUrl(track.embedUrl) ? (
-          <div className="space-y-2.5">
-            <div className="rounded-xl overflow-hidden border border-white/[0.08] bg-[#0F1014]">
-              <iframe
-                key={track.id}
-                title={track.title}
-                src={track.embedUrl}
-                width="100%"
-                height={track.provider === 'vimeo' ? '260' : track.provider === 'apple' ? '175' : '152'}
-                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                loading="lazy"
-                className="block w-full border-0"
-              />
-            </div>
-            <p className="text-xs text-[#8D909B]">
-              Плеер {track.providerLabel} не передаёт сигнал окончания трека в браузер — когда композиция закончится, нажмите «Следующий трек».
-            </p>
-          </div>
-        ) : null}
-
-        {/* External non-embeddable link guidance (VK, generic URL) */}
-        {(track.provider === 'vk' || track.provider === 'link' || (track.provider === 'yandex' && !track.embedUrl)) ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08]">
+        {/* In-Player Audio Matcher if a bare link without metadata couldn't auto-stream */}
+        {engineMode === 'unresolved' ? (
+          <div className="p-4 rounded-xl bg-[#0C0D10] border border-white/[0.08] space-y-3">
             <p className="text-xs text-[#B4B7C0]">
-              Сервис {track.providerLabel} не разрешает встроенный плеер. Запустите трек по ссылке на этом компьютере, затем переходите к следующему.
+              Сервис {track.providerLabel} скрывает аудиопоток по этой ссылке. Найдите трек по названию — и он сразу заиграет в этом плеере:
             </p>
-            {isSafeHttpUrl(track.url) ? (
-              <a
-                href={track.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#0C0D10] font-semibold text-xs transition-colors whitespace-nowrap shrink-0"
+            <form onSubmit={handleInlineSearch} className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-[#737682] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={inlineQuery}
+                  onChange={(e) => setInlineQuery(e.target.value)}
+                  placeholder="Исполнитель и название песни..."
+                  className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#14161B] border border-white/[0.1] focus:border-amber-500/70 focus:outline-none text-xs text-[#F4F3EF]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={inlineSearching || inlineQuery.trim().length < 2}
+                className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-[#0C0D10] font-semibold text-xs whitespace-nowrap"
               >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Открыть трек
-              </a>
+                {inlineSearching ? 'Поиск...' : 'Найти аудио'}
+              </button>
+            </form>
+            {inlineResults.length > 0 ? (
+              <ul className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.07] overflow-hidden">
+                {inlineResults.map((res) => (
+                  <li
+                    key={res.url}
+                    className="px-3 py-2 flex items-center justify-between gap-3 bg-[#14161B] hover:bg-[#1B1E26]"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <TrackCover src={res.thumbnailUrl} alt={res.title} className="w-8 h-8 rounded" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-[#F4F3EF] truncate">{res.title}</p>
+                        <p className="text-[11px] text-[#8D909B] truncate">{res.artist}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (res.audioUrl) {
+                          setFallbackAudioUrl(res.audioUrl);
+                          setInlineResults([]);
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded-md bg-amber-500 hover:bg-amber-400 text-[#0C0D10] font-semibold text-[11px] whitespace-nowrap shrink-0"
+                    >
+                      Включить
+                    </button>
+                  </li>
+                ))}
+              </ul>
             ) : null}
           </div>
         ) : null}
 
-        {/* Seek Bar (YouTube & Direct Audio) */}
-        {supportsSeek ? (
+        {/* Unified Interactive Seek Bar */}
+        {hasNativeControls ? (
           <div className="space-y-1.5">
             <input
               type="range"
               min={0}
               max={duration > 0 ? duration : 100}
-              step={1}
+              step={0.5}
               value={Math.min(currentTime, duration || 100)}
               onChange={(e) => handleSeek(Number(e.target.value))}
-              aria-label="Позиция воспроизведения"
+              aria-label="Перемотка трека"
               className="console-range w-full"
             />
             <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#8D909B]">
@@ -674,31 +894,61 @@ export function HostPlayer({
           </div>
         ) : null}
 
-        {/* Transport Deck Bar */}
+        {/* Unified Active Transport Deck */}
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-white/[0.07]">
-          <div className="flex items-center gap-3">
-            {supportsTransport ? (
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handlePrevOrRestart}
+              aria-label="Предыдущий трек или сначала"
+              title="Сначала / предыдущий трек"
+              className="w-10 h-10 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.08] text-[#D6D8DF] flex items-center justify-center transition-colors shrink-0"
+            >
+              <SkipBack className="w-4 h-4" />
+            </button>
+
+            {hasNativeControls ? (
               <button
                 type="button"
                 onClick={handleTogglePlay}
                 aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-                className="w-11 h-11 rounded-full bg-amber-500 hover:bg-amber-400 text-[#0C0D10] flex items-center justify-center transition-colors shrink-0"
+                className="w-12 h-12 rounded-full bg-amber-500 hover:bg-amber-400 text-[#0C0D10] flex items-center justify-center transition-colors shrink-0 shadow-lg shadow-amber-500/15"
               >
-                {isPlaying ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
+                {isPlaying ? (
+                  <Pause className="w-5 h-5 fill-current" />
+                ) : (
+                  <Play className="w-5 h-5 fill-current ml-0.5" />
+                )}
               </button>
             ) : null}
 
             <button
               type="button"
               onClick={onSkipNext}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] text-sm font-medium text-[#F4F3EF] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 h-10 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] text-xs font-medium text-[#F4F3EF] transition-colors whitespace-nowrap shrink-0"
             >
               <SkipForward className="w-4 h-4" />
-              {queueLength > 0 ? `Следующий трек (${queueLength})` : 'Завершить трек'}
+              {queueLength > 0 ? `Следующий (${queueLength})` : 'Завершить'}
             </button>
+
+            {hasNativeControls ? (
+              <button
+                type="button"
+                onClick={() => setRepeatOne((r) => !r)}
+                aria-label={repeatOne ? 'Выключить повтор трека' : 'Повторять текущий трек'}
+                title={repeatOne ? 'Повтор включён' : 'Повторять трек'}
+                className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
+                  repeatOne
+                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                    : 'bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.07] text-[#8D909B] hover:text-[#F4F3EF]'
+                }`}
+              >
+                <Repeat1 className="w-4 h-4" />
+              </button>
+            ) : null}
           </div>
 
-          {supportsTransport ? (
+          {hasNativeControls ? (
             <div className="flex items-center gap-2.5 w-44">
               <button
                 type="button"
@@ -706,7 +956,11 @@ export function HostPlayer({
                 aria-label={muted ? 'Включить звук' : 'Выключить звук'}
                 className="p-2 rounded-lg text-[#9B9EA8] hover:text-[#F4F3EF] hover:bg-white/[0.06] transition-colors"
               >
-                {muted || volume === 0 ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                {muted || volume === 0 ? (
+                  <VolumeX className="w-4 h-4" />
+                ) : (
+                  <Volume2 className="w-4 h-4" />
+                )}
               </button>
               <input
                 type="range"
@@ -718,7 +972,7 @@ export function HostPlayer({
                   setVolume(next);
                   if (next > 0 && muted) setMuted(false);
                 }}
-                aria-label="Громкость"
+                aria-label="Громкость колонок"
                 className="console-range flex-1"
               />
               <span className="text-xs font-mono tabular-nums text-[#8D909B] w-8 text-right">

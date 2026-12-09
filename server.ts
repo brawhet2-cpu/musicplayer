@@ -4,7 +4,11 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
-import { resolveTrackMetadata } from './server/linkResolver.ts';
+import {
+  findPlayableAudioFallback,
+  resolveTrackMetadata,
+  searchPlayableTracks,
+} from './server/linkResolver.ts';
 import { RoomStore } from './server/roomStore.ts';
 import type { ClientWsMessage, ServerWsMessage } from './src/shared/types.ts';
 
@@ -129,6 +133,26 @@ async function startServer(): Promise<void> {
     }
   });
 
+  // Search playable tracks by song title or artist
+  app.get('/api/search-tracks', async (req, res) => {
+    const ip = getClientIp(req);
+    if (isRateLimited(`search:${ip}`, 30, 60_000)) {
+      res.status(429).json({ error: 'Слишком много поисковых запросов. Подождите пару секунд.' });
+      return;
+    }
+    const q = typeof req.query?.q === 'string' ? req.query.q.trim() : '';
+    if (q.length < 2) {
+      res.json({ tracks: [] });
+      return;
+    }
+    try {
+      const tracks = await searchPlayableTracks(q);
+      res.json({ tracks });
+    } catch {
+      res.json({ tracks: [] });
+    }
+  });
+
   // Create a new Host room
   app.post('/api/rooms', (req, res) => {
     const ip = getClientIp(req);
@@ -182,6 +206,23 @@ async function startServer(): Promise<void> {
 
     try {
       const meta = await resolveTrackMetadata(rawUrl);
+
+      // If service doesn't provide direct playback (e.g. VK/Yandex) and a title/artist is given,
+      // resolve a playable audio stream so the host's built-in player can play it directly.
+      if (!meta.videoId && !meta.audioUrl && meta.provider !== 'soundcloud') {
+        const searchHint = [customArtist, customTitle].filter(Boolean).join(' ').trim();
+        if (searchHint.length >= 2) {
+          const fallbackMatch = await findPlayableAudioFallback(searchHint);
+          if (fallbackMatch) {
+            meta.audioUrl = fallbackMatch.audioUrl;
+            meta.autoAdvanceSupported = true;
+            if (!meta.thumbnailUrl && fallbackMatch.thumbnailUrl) {
+              meta.thumbnailUrl = fallbackMatch.thumbnailUrl;
+            }
+          }
+        }
+      }
+
       const { track, requiresModeration } = store.submitTrack({
         code,
         meta,
@@ -335,6 +376,19 @@ async function startServer(): Promise<void> {
       res.json({ room: store.toPublicState(code, getRoomPresence(code)) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка переключения.' });
+    }
+  });
+
+  // Go back to previous played track
+  app.post('/api/rooms/:code/prev', (req, res) => {
+    const code = requireHost(req, res);
+    if (!code) return;
+    try {
+      store.previousTrack(code);
+      broadcastRoom(code);
+      res.json({ room: store.toPublicState(code, getRoomPresence(code)) });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка возврата к треку.' });
     }
   });
 

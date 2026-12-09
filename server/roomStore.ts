@@ -308,6 +308,29 @@ export class RoomStore {
     return room.nowPlaying;
   }
 
+  public previousTrack(code: string): TrackItem | null {
+    const room = this.rooms.get(this.normalizeCode(code));
+    if (!room) throw new Error('Комната не найдена.');
+
+    const prevIdx = room.history.findIndex((t) => t.status === 'played');
+    if (prevIdx === -1) return room.nowPlaying;
+
+    const [prevTrack] = room.history.splice(prevIdx, 1);
+    if (room.nowPlaying) {
+      room.queue.unshift({
+        ...room.nowPlaying,
+        status: 'queued',
+      });
+    }
+
+    prevTrack.status = 'playing';
+    prevTrack.playedAt = Date.now();
+    room.nowPlaying = prevTrack;
+    room.updatedAt = Date.now();
+    this.schedulePersist();
+    return room.nowPlaying;
+  }
+
   public playNow(code: string, trackId: string): TrackItem {
     const room = this.rooms.get(this.normalizeCode(code));
     if (!room) throw new Error('Комната не найдена.');

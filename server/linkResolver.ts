@@ -1,6 +1,6 @@
 import type { ResolvedTrackMeta, TrackProvider } from '../src/shared/types.ts';
 
-const OEMBED_TIMEOUT_MS = 3500;
+const OEMBED_TIMEOUT_MS = 3800;
 
 const YOUTUBE_HOSTS = new Set([
   'youtube.com',
@@ -44,7 +44,6 @@ function isPrivateOrLocalHostname(hostname: string): boolean {
     return true;
   }
 
-  // IPv4 private / loopback / link-local ranges
   const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4Match) {
     const [a, b] = [Number(ipv4Match[1]), Number(ipv4Match[2])];
@@ -55,7 +54,6 @@ function isPrivateOrLocalHostname(hostname: string): boolean {
     if (a === 100 && b >= 64 && b <= 127) return true;
   }
 
-  // IPv6 private / link-local prefixes
   if (host.includes(':')) {
     if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80')) {
       return true;
@@ -71,7 +69,6 @@ export function validateExternalMusicUrl(rawInput: string): URL | null {
 
   let candidate = trimmed;
   if (!/^https?:\/\//i.test(candidate)) {
-    // Allow users pasting "youtu.be/..." or "open.spotify.com/..."
     if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(\/|$)/.test(candidate)) {
       candidate = `https://${candidate}`;
     } else {
@@ -93,8 +90,8 @@ export function validateExternalMusicUrl(rawInput: string): URL | null {
   }
 }
 
-function safeHttpsImageUrl(candidate: unknown): string | null {
-  if (typeof candidate !== 'string' || !candidate.trim() || candidate.length > 1000) {
+function safeHttpsUrl(candidate: unknown): string | null {
+  if (typeof candidate !== 'string' || !candidate.trim() || candidate.length > 1200) {
     return null;
   }
   try {
@@ -112,6 +109,31 @@ function sanitizeText(value: unknown, fallback: string, maxLen: number): string 
   const cleaned = value.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
   if (!cleaned) return fallback;
   return cleaned.slice(0, maxLen);
+}
+
+async function fetchJsonWithTimeout(url: string): Promise<Record<string, unknown> | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), OEMBED_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'EfirMusicHost/1.0',
+      },
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as unknown;
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+      return data as Record<string, unknown>;
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function extractYouTubeId(url: URL): string | null {
@@ -156,30 +178,142 @@ function readableTitleFromPath(url: URL, fallback: string): string {
   return fallback;
 }
 
-async function fetchAllowlistedOEmbed(endpointBase: string, targetUrl: string): Promise<Record<string, unknown> | null> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), OEMBED_TIMEOUT_MS);
-  try {
-    const apiUrl = `${endpointBase}?format=json&url=${encodeURIComponent(targetUrl)}`;
-    const response = await fetch(apiUrl, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': 'EfirMusicHost/1.0',
-      },
-      signal: controller.signal,
+interface CatalogMatch {
+  title: string;
+  artist: string;
+  thumbnailUrl: string | null;
+  audioUrl: string;
+  sourceUrl: string;
+}
+
+async function searchDeezerTracks(query: string, limit: number): Promise<CatalogMatch[]> {
+  const clean = query.trim().slice(0, 140);
+  if (clean.length < 2) return [];
+  const data = await fetchJsonWithTimeout(
+    `https://api.deezer.com/search?q=${encodeURIComponent(clean)}&limit=${limit}`
+  );
+  const items = Array.isArray(data?.data) ? data.data : [];
+  const results: CatalogMatch[] = [];
+
+  for (const raw of items) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const preview = safeHttpsUrl(item.preview);
+    if (!preview) continue;
+    const artistObj =
+      item.artist && typeof item.artist === 'object'
+        ? (item.artist as Record<string, unknown>)
+        : null;
+    const albumObj =
+      item.album && typeof item.album === 'object'
+        ? (item.album as Record<string, unknown>)
+        : null;
+
+    results.push({
+      title: sanitizeText(item.title, 'Без названия', 160),
+      artist: sanitizeText(artistObj?.name, 'Неизвестный исполнитель', 100),
+      thumbnailUrl:
+        safeHttpsUrl(albumObj?.cover_big) ??
+        safeHttpsUrl(albumObj?.cover_medium) ??
+        safeHttpsUrl(artistObj?.picture_medium),
+      audioUrl: preview,
+      sourceUrl: safeHttpsUrl(item.link) ?? preview,
     });
-    if (!response.ok) return null;
-    const data = (await response.json()) as unknown;
-    if (data && typeof data === 'object' && !Array.isArray(data)) {
-      return data as Record<string, unknown>;
-    }
-    return null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeout);
   }
+  return results;
+}
+
+async function searchItunesTracks(query: string, limit: number): Promise<CatalogMatch[]> {
+  const clean = query.trim().slice(0, 140);
+  if (clean.length < 2) return [];
+  const data = await fetchJsonWithTimeout(
+    `https://itunes.apple.com/search?term=${encodeURIComponent(clean)}&media=music&entity=song&limit=${limit}`
+  );
+  const items = Array.isArray(data?.results) ? data.results : [];
+  const results: CatalogMatch[] = [];
+
+  for (const raw of items) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const preview = safeHttpsUrl(item.previewUrl);
+    if (!preview) continue;
+    const rawArt = typeof item.artworkUrl100 === 'string' ? item.artworkUrl100.replace('100x100bb', '600x600bb') : null;
+
+    results.push({
+      title: sanitizeText(item.trackName, 'Без названия', 160),
+      artist: sanitizeText(item.artistName, 'Неизвестный исполнитель', 100),
+      thumbnailUrl: safeHttpsUrl(rawArt),
+      audioUrl: preview,
+      sourceUrl: safeHttpsUrl(item.trackViewUrl) ?? preview,
+    });
+  }
+  return results;
+}
+
+async function lookupItunesTrackById(trackId: string): Promise<CatalogMatch | null> {
+  if (!/^\d{4,15}$/.test(trackId)) return null;
+  const data = await fetchJsonWithTimeout(`https://itunes.apple.com/lookup?id=${trackId}&entity=song`);
+  const items = Array.isArray(data?.results) ? data.results : [];
+  for (const raw of items) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    if (item.wrapperType !== 'track') continue;
+    const preview = safeHttpsUrl(item.previewUrl);
+    if (!preview) continue;
+    const rawArt = typeof item.artworkUrl100 === 'string' ? item.artworkUrl100.replace('100x100bb', '600x600bb') : null;
+    return {
+      title: sanitizeText(item.trackName, 'Трек Apple Music', 160),
+      artist: sanitizeText(item.artistName, 'Apple Music', 100),
+      thumbnailUrl: safeHttpsUrl(rawArt),
+      audioUrl: preview,
+      sourceUrl: safeHttpsUrl(item.trackViewUrl) ?? preview,
+    };
+  }
+  return null;
+}
+
+export async function findPlayableAudioFallback(query: string): Promise<CatalogMatch | null> {
+  const cleaned = query.trim();
+  if (cleaned.length < 2) return null;
+
+  const deezer = await searchDeezerTracks(cleaned, 1);
+  if (deezer.length > 0) return deezer[0];
+
+  const itunes = await searchItunesTracks(cleaned, 1);
+  if (itunes.length > 0) return itunes[0];
+
+  return null;
+}
+
+export async function searchPlayableTracks(query: string): Promise<ResolvedTrackMeta[]> {
+  const clean = query.trim().slice(0, 120);
+  if (clean.length < 2) return [];
+
+  let matches = await searchDeezerTracks(clean, 8);
+  if (matches.length < 3) {
+    const itunesMatches = await searchItunesTracks(clean, 8);
+    const seen = new Set(matches.map((m) => `${m.title.toLowerCase()}::${m.artist.toLowerCase()}`));
+    for (const m of itunesMatches) {
+      const key = `${m.title.toLowerCase()}::${m.artist.toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        matches.push(m);
+      }
+    }
+  }
+
+  return matches.slice(0, 8).map((m) => ({
+    url: m.audioUrl,
+    provider: 'audio',
+    providerLabel: 'Аудиопоток',
+    title: m.title,
+    artist: m.artist,
+    thumbnailUrl: m.thumbnailUrl,
+    embedUrl: null,
+    videoId: null,
+    audioUrl: m.audioUrl,
+    autoAdvanceSupported: true,
+  }));
 }
 
 export async function resolveTrackMetadata(rawUrl: string): Promise<ResolvedTrackMeta> {
@@ -199,11 +333,13 @@ export async function resolveTrackMetadata(rawUrl: string): Promise<ResolvedTrac
 
     if (videoId) {
       const canonicalWatchUrl = `https://www.youtube.com/watch?v=${videoId}`;
-      const oembed = await fetchAllowlistedOEmbed('https://www.youtube.com/oembed', canonicalWatchUrl);
-      const title = sanitizeText(oembed?.title, `Видео YouTube (${videoId})`, 160);
+      const oembed = await fetchJsonWithTimeout(
+        `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(canonicalWatchUrl)}`
+      );
+      const title = sanitizeText(oembed?.title, `Трек YouTube (${videoId})`, 160);
       const artist = sanitizeText(oembed?.author_name, providerLabel, 100);
       const thumbnailUrl =
-        safeHttpsImageUrl(oembed?.thumbnail_url) ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+        safeHttpsUrl(oembed?.thumbnail_url) ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 
       return {
         url: canonicalWatchUrl,
@@ -223,10 +359,12 @@ export async function resolveTrackMetadata(rawUrl: string): Promise<ResolvedTrac
   // 2. SoundCloud
   if (SOUNDCLOUD_HOSTS.has(host)) {
     const cleanUrl = `${parsed.origin}${parsed.pathname}`;
-    const oembed = await fetchAllowlistedOEmbed('https://soundcloud.com/oembed', cleanUrl);
+    const oembed = await fetchJsonWithTimeout(
+      `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(cleanUrl)}`
+    );
     const title = sanitizeText(oembed?.title, readableTitleFromPath(parsed, 'Трек SoundCloud'), 160);
     const artist = sanitizeText(oembed?.author_name, 'SoundCloud', 100);
-    const thumbnailUrl = safeHttpsImageUrl(oembed?.thumbnail_url);
+    const thumbnailUrl = safeHttpsUrl(oembed?.thumbnail_url);
     const embedUrl = `https://w.soundcloud.com/player/?url=${encodeURIComponent(
       cleanUrl
     )}&color=%23f59e0b&auto_play=true&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&visual=false`;
@@ -245,10 +383,9 @@ export async function resolveTrackMetadata(rawUrl: string): Promise<ResolvedTrac
     };
   }
 
-  // 3. Spotify
+  // 3. Spotify — resolve title + direct playable audio stream + official embed option
   if (SPOTIFY_HOSTS.has(host)) {
     const parts = parsed.pathname.split('/').filter(Boolean);
-    // Support optional locale prefix like /intl-ru/track/...
     const startIdx = parts[0]?.startsWith('intl-') ? 1 : 0;
     const kind = parts[startIdx];
     const spotifyId = parts[startIdx + 1];
@@ -256,27 +393,81 @@ export async function resolveTrackMetadata(rawUrl: string): Promise<ResolvedTrac
 
     if (validKind && spotifyId && /^[a-zA-Z0-9]{10,40}$/.test(spotifyId)) {
       const canonicalSpotifyUrl = `https://open.spotify.com/${kind}/${spotifyId}`;
-      const oembed = await fetchAllowlistedOEmbed('https://open.spotify.com/oembed', canonicalSpotifyUrl);
-      const title = sanitizeText(oembed?.title, `Spotify ${kind}`, 160);
-      const artist = sanitizeText(oembed?.author_name, 'Spotify', 100);
-      const thumbnailUrl = safeHttpsImageUrl(oembed?.thumbnail_url);
+      const oembed = await fetchJsonWithTimeout(
+        `https://open.spotify.com/oembed?url=${encodeURIComponent(canonicalSpotifyUrl)}`
+      );
+      const rawTitle = sanitizeText(oembed?.title, `Spotify ${kind}`, 160);
+      let artist = sanitizeText(oembed?.author_name, 'Spotify', 100);
+      let thumbnailUrl = safeHttpsUrl(oembed?.thumbnail_url);
+      let audioUrl: string | null = null;
+
+      if (kind === 'track' && rawTitle && !rawTitle.startsWith('Spotify ')) {
+        const match = await findPlayableAudioFallback(rawTitle);
+        if (match) {
+          audioUrl = match.audioUrl;
+          if (artist === 'Spotify') artist = match.artist;
+          if (!thumbnailUrl) thumbnailUrl = match.thumbnailUrl;
+        }
+      }
 
       return {
         url: canonicalSpotifyUrl,
         provider: 'spotify',
         providerLabel: 'Spotify',
-        title,
+        title: rawTitle,
         artist,
         thumbnailUrl,
         embedUrl: `https://open.spotify.com/embed/${kind}/${spotifyId}?utm_source=generator&theme=0`,
         videoId: null,
-        audioUrl: null,
-        autoAdvanceSupported: false,
+        audioUrl,
+        autoAdvanceSupported: Boolean(audioUrl),
       };
     }
   }
 
-  // 4. Yandex Music
+  // 4. Apple Music — exact iTunes lookup for direct audio playback
+  if (APPLE_HOSTS.has(host)) {
+    const embedUrl = `https://embed.music.apple.com${parsed.pathname}${parsed.search}`;
+    const songIdParam = parsed.searchParams.get('i');
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    const lastNumeric = parts[parts.length - 1];
+    const lookupId = songIdParam && /^\d+$/.test(songIdParam) ? songIdParam : /^\d+$/.test(lastNumeric ?? '') ? lastNumeric : null;
+
+    let match: CatalogMatch | null = null;
+    if (lookupId) {
+      match = await lookupItunesTrackById(lookupId);
+    }
+
+    const slugPart = parts.length >= 3 ? parts[2] : parts[parts.length - 1];
+    let fallbackTitle = 'Трек Apple Music';
+    if (slugPart && !/^\d+$/.test(slugPart)) {
+      try {
+        const decoded = decodeURIComponent(slugPart).replace(/-/g, ' ').trim().slice(0, 140);
+        if (decoded) fallbackTitle = decoded.charAt(0).toUpperCase() + decoded.slice(1);
+      } catch {
+        // keep default
+      }
+    }
+
+    if (!match && fallbackTitle !== 'Трек Apple Music') {
+      match = await findPlayableAudioFallback(fallbackTitle);
+    }
+
+    return {
+      url: normalizedUrl,
+      provider: 'apple',
+      providerLabel: 'Apple Music',
+      title: match?.title ?? fallbackTitle,
+      artist: match?.artist ?? 'Apple Music',
+      thumbnailUrl: match?.thumbnailUrl ?? null,
+      embedUrl,
+      videoId: null,
+      audioUrl: match?.audioUrl ?? null,
+      autoAdvanceSupported: Boolean(match?.audioUrl),
+    };
+  }
+
+  // 5. Yandex Music
   if (YANDEX_HOSTS.has(host)) {
     const albumTrackMatch = parsed.pathname.match(/\/album\/(\d+)\/track\/(\d+)/);
     const trackOnlyMatch = parsed.pathname.match(/\/track\/(\d+)/);
@@ -308,50 +499,22 @@ export async function resolveTrackMetadata(rawUrl: string): Promise<ResolvedTrac
     };
   }
 
-  // 5. Apple Music
-  if (APPLE_HOSTS.has(host)) {
-    const embedUrl = `https://embed.music.apple.com${parsed.pathname}${parsed.search}`;
-    const parts = parsed.pathname.split('/').filter(Boolean);
-    // Pattern: /{country}/album/{slug}/{id}
-    const slugPart = parts.length >= 3 ? parts[2] : parts[parts.length - 1];
-    let title = 'Трек Apple Music';
-    if (slugPart && !/^\d+$/.test(slugPart)) {
-      try {
-        title = decodeURIComponent(slugPart).replace(/-/g, ' ').trim().slice(0, 140) || title;
-        title = title.charAt(0).toUpperCase() + title.slice(1);
-      } catch {
-        // keep default
-      }
-    }
-
-    return {
-      url: normalizedUrl,
-      provider: 'apple',
-      providerLabel: 'Apple Music',
-      title,
-      artist: 'Apple Music',
-      thumbnailUrl: null,
-      embedUrl,
-      videoId: null,
-      audioUrl: null,
-      autoAdvanceSupported: false,
-    };
-  }
-
   // 6. Vimeo
   if (VIMEO_HOSTS.has(host)) {
     const idMatch = parsed.pathname.match(/\/(\d{5,15})/);
     if (idMatch) {
       const vimeoId = idMatch[1];
       const canonical = `https://vimeo.com/${vimeoId}`;
-      const oembed = await fetchAllowlistedOEmbed('https://vimeo.com/api/oembed.json', canonical);
+      const oembed = await fetchJsonWithTimeout(
+        `https://vimeo.com/api/oembed.json?url=${encodeURIComponent(canonical)}`
+      );
       return {
         url: canonical,
         provider: 'vimeo',
         providerLabel: 'Vimeo',
         title: sanitizeText(oembed?.title, `Vimeo #${vimeoId}`, 160),
         artist: sanitizeText(oembed?.author_name, 'Vimeo', 100),
-        thumbnailUrl: safeHttpsImageUrl(oembed?.thumbnail_url),
+        thumbnailUrl: safeHttpsUrl(oembed?.thumbnail_url),
         embedUrl: `https://player.vimeo.com/video/${vimeoId}?autoplay=1`,
         videoId: null,
         audioUrl: null,
@@ -395,16 +558,19 @@ export async function resolveTrackMetadata(rawUrl: string): Promise<ResolvedTrac
   // 9. Generic external music service link
   const provider: TrackProvider = 'link';
   const cleanHost = host.replace(/^www\./, '');
+  const guessedTitle = readableTitleFromPath(parsed, '');
+  const match = guessedTitle ? await findPlayableAudioFallback(guessedTitle) : null;
+
   return {
     url: normalizedUrl,
     provider,
     providerLabel: cleanHost,
-    title: readableTitleFromPath(parsed, `Трек с ${cleanHost}`),
-    artist: cleanHost,
-    thumbnailUrl: null,
+    title: match?.title ?? (guessedTitle || `Трек с ${cleanHost}`),
+    artist: match?.artist ?? cleanHost,
+    thumbnailUrl: match?.thumbnailUrl ?? null,
     embedUrl: null,
     videoId: null,
-    audioUrl: null,
-    autoAdvanceSupported: false,
+    audioUrl: match?.audioUrl ?? null,
+    autoAdvanceSupported: Boolean(match?.audioUrl),
   };
 }
