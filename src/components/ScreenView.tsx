@@ -20,6 +20,7 @@ import {
 import {
   DEFAULT_SCREEN_EFFECTS,
   DEFAULT_SCREEN_WIDGET_STYLES,
+  DEFAULT_SCREEN_WINDOW_EFFECTS,
   type PlaybackTelemetry,
   type PlayerWidgetStyle,
   type PublicRoomState,
@@ -30,6 +31,7 @@ import {
 import { KaraokeInsert } from './KaraokeInsert';
 import { QrCodeCanvas } from './QrCodeCanvas';
 import { ScreenEffectsCanvas } from './ScreenEffectsCanvas';
+import { ScreenWindowFxLayer } from './ScreenWindowFxLayer';
 import { FALLBACK_DECK_ART, TrackCover } from './TrackCover';
 
 interface ScreenViewProps {
@@ -57,6 +59,7 @@ export function ScreenView({
   const nextTrack = room.queue[0] ?? null;
   const layout = room.screenLayout ?? DEFAULT_SCREEN_LAYOUT;
   const widgetStyles = layout.widgetStyles ?? DEFAULT_SCREEN_WIDGET_STYLES;
+  const windowEffects = layout.windowEffects ?? DEFAULT_SCREEN_WINDOW_EFFECTS;
   const effects = room.screenEffects ?? DEFAULT_SCREEN_EFFECTS;
   const globalTheme = resolveThemeTokens(layout.globalTheme, layout.globalTheme);
 
@@ -255,7 +258,7 @@ export function ScreenView({
                 return (
                   <li
                     key={item.id}
-                    className={`rounded-xl border flex items-center gap-3 transition-colors ${
+                    className={`relative overflow-hidden rounded-xl border flex items-center gap-3 transition-colors ${
                       isUpNext ? 'p-2.5 sm:p-3' : 'px-2.5 py-2'
                     }`}
                     style={{
@@ -263,6 +266,15 @@ export function ScreenView({
                       borderColor: isUpNext ? theme.ringBorder : 'rgba(255, 255, 255, 0.07)',
                     }}
                   >
+                    {isUpNext && player.isPlaying ? (
+                      <div
+                        aria-hidden="true"
+                        className="fx-spotlight-sweep pointer-events-none absolute -inset-y-4 left-0 w-1/2 opacity-40"
+                        style={{
+                          background: `linear-gradient(90deg, transparent, ${theme.accent}24, transparent)`,
+                        }}
+                      />
+                    ) : null}
                     <TrackCover
                       src={item.thumbnailUrl}
                       alt={item.title}
@@ -406,7 +418,7 @@ export function ScreenView({
               isHorizontal ? 'flex-row gap-6 text-left' : 'flex-col gap-3 text-center'
             } items-center justify-center px-2`}
           >
-            {/* Viewfinder Corner Brackets around crisp scannable QR */}
+            {/* Viewfinder Corner Brackets + animated scanline around crisp scannable QR */}
             <div className="relative p-2.5 shrink-0">
               <span
                 aria-hidden="true"
@@ -429,11 +441,22 @@ export function ScreenView({
                 style={{ borderColor: theme.accent }}
               />
               <div
-                className={`${
+                className={`relative overflow-hidden ${
                   density === 'compact' ? 'p-1.5 rounded-lg' : 'p-2.5 rounded-xl'
                 } bg-[#F8FAFC] shadow-lg shadow-black/40`}
               >
                 <QrCodeCanvas value={guestJoinUrl} size={qrSize} />
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-x-1 top-0 bottom-0`}
+                >
+                  <div
+                    className="fx-qr-scan w-full h-[2px] rounded-full"
+                    style={{
+                      background: `linear-gradient(90deg, transparent, ${theme.accent}, ${theme.accentSecondary}, transparent)`,
+                    }}
+                  />
+                </div>
               </div>
             </div>
 
@@ -529,9 +552,11 @@ export function ScreenView({
     extraClassName = ''
   ) => {
     const theme = getSlotTheme(slotId);
+    const windowEffect = widget === 'none' ? 'none' : windowEffects[widget] ?? 'none';
+
     return (
       <section
-        className={`rounded-2xl border overflow-hidden flex flex-col min-h-0 transition-colors duration-300 ${
+        className={`relative rounded-2xl border overflow-hidden flex flex-col min-h-0 transition-colors duration-300 ${
           density === 'compact' ? 'p-4' : 'p-5 sm:p-6'
         } ${extraClassName}`}
         style={{
@@ -539,7 +564,29 @@ export function ScreenView({
           borderColor: theme.tileBorder,
         }}
       >
-        {renderWidget(widget, density, theme)}
+        <ScreenWindowFxLayer
+          effect={windowEffect}
+          theme={theme}
+          isPlaying={player.isPlaying}
+          compact={density === 'compact'}
+        />
+        {widget === 'player' && track?.thumbnailUrl && isSafeHttpUrl(track.thumbnailUrl) ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[1] overflow-hidden opacity-[0.14]"
+          >
+            <img
+              src={track.thumbnailUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover blur-2xl scale-110"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/45 to-black/80" />
+          </div>
+        ) : null}
+        <div className="relative z-[2] h-full min-h-0 flex flex-col">
+          {renderWidget(widget, density, theme)}
+        </div>
       </section>
     );
   };
@@ -867,7 +914,198 @@ function PlayerTileContent({
     </div>
   ) : null;
 
-  // STYLE 4: MINIMAL-WAVE (Oversized architectural typography + 16-bar GPU spectrum)
+  // STYLE 6: AURORA-ORB (Orbital glowing rings spinning around luminous artwork core)
+  if (playerStyle === 'aurora-orb') {
+    const isLarge = density === 'large' || density === 'showcase';
+    const isShowcase = density === 'showcase';
+    const isCompact = density === 'compact';
+    const pausedClass = !isPlaying ? 'anim-paused' : '';
+
+    return (
+      <div
+        className={`h-full flex flex-col justify-between gap-4 ${
+          isLarge ? 'items-center text-center max-w-2xl mx-auto w-full py-2' : ''
+        }`}
+      >
+        <div
+          className={`my-auto w-full flex ${
+            density === 'medium' || isCompact
+              ? 'items-center gap-4 sm:gap-5'
+              : 'flex-col items-center justify-center gap-5'
+          }`}
+        >
+          <OrbitCoverStage
+            thumbnailUrl={track?.thumbnailUrl ?? null}
+            title={track?.title ?? 'Эфир'}
+            isPlaying={isPlaying}
+            size={isShowcase ? 'showcase' : isLarge ? 'large' : density === 'medium' ? 'medium' : 'mini'}
+            theme={theme}
+          />
+
+          <div className={`min-w-0 flex-1 space-y-1.5 ${isLarge ? 'w-full px-2' : ''}`}>
+            <div
+              className={`flex items-center gap-2 text-xs text-slate-400 ${
+                isLarge ? 'justify-center' : ''
+              }`}
+            >
+              <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
+              <span style={{ color: theme.accentText }} className="font-semibold truncate">
+                {statusLabel}
+              </span>
+              {track && !isCompact ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">{track.providerLabel}</span>
+                </>
+              ) : null}
+            </div>
+            <h2
+              className={`font-[var(--font-display)] font-extrabold tracking-tight text-slate-50 leading-snug line-clamp-2 ${
+                isShowcase
+                  ? 'text-3xl sm:text-5xl'
+                  : isLarge
+                    ? 'text-2xl sm:text-4xl'
+                    : density === 'medium'
+                      ? 'text-xl sm:text-2xl'
+                      : 'text-sm sm:text-base'
+              }`}
+            >
+              {track ? track.title : 'Ждём первый трек'}
+            </h2>
+            <p
+              className={`font-medium text-slate-300/90 truncate ${
+                isShowcase ? 'text-lg sm:text-xl' : isLarge ? 'text-base sm:text-lg' : 'text-xs sm:text-sm'
+              }`}
+            >
+              {track ? track.artist : 'Выберите песню на пульте модератора'}
+            </p>
+          </div>
+        </div>
+
+        <div className={`w-full ${isLarge ? 'flex justify-center' : ''}`}>
+          <div className={`relative w-full ${isLarge ? 'max-w-lg' : ''}`}>
+            {isPlaying ? (
+              <div
+                aria-hidden="true"
+                className={`fx-aurora-a ${pausedClass} -top-2 inset-x-6 h-3 rounded-full blur-md pointer-events-none absolute`}
+                style={{
+                  background: `linear-gradient(90deg, ${theme.accent}44, ${theme.accentSecondary}44)`,
+                }}
+              />
+            ) : null}
+            {progressBar}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // STYLE 5: PRISM-STAGE (Concert spotlight artwork + tri-color wide spectrum + bright energy bars)
+  if (playerStyle === 'prism-stage') {
+    const isLarge = density === 'large' || density === 'showcase';
+    const isShowcase = density === 'showcase';
+    const isCompact = density === 'compact';
+    const pausedClass = !isPlaying ? 'anim-paused' : '';
+
+    return (
+      <div className="h-full flex flex-col justify-between gap-3.5 py-0.5">
+        <div className="flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2 text-xs text-slate-300 min-w-0">
+            <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
+            <span style={{ color: theme.accentText }} className="font-semibold truncate">
+              {statusLabel}
+            </span>
+            {track && !isCompact ? (
+              <>
+                <span aria-hidden="true" className="text-slate-500">·</span>
+                <span className="text-slate-400 truncate">{track.providerLabel}</span>
+              </>
+            ) : null}
+          </div>
+          <span
+            aria-hidden="true"
+            className={`w-2.5 h-2.5 rounded-full shrink-0 ${isPlaying ? 'screen-ring' : 'opacity-30'}`}
+            style={{ backgroundColor: theme.accent }}
+          />
+        </div>
+
+        <div
+          className={`my-auto flex ${
+            isCompact ? 'items-center gap-3' : isLarge ? 'flex-col sm:flex-row items-center gap-6' : 'items-center gap-4 sm:gap-5'
+          } min-w-0`}
+        >
+          <div className={`relative shrink-0 ${isPlaying && !isCompact ? 'fx-float-gentle' : ''} ${pausedClass}`}>
+            <div
+              aria-hidden="true"
+              className="absolute -inset-2 rounded-2xl opacity-65 pointer-events-none"
+              style={{
+                background: `linear-gradient(135deg, ${theme.accent}55, ${theme.accentSecondary}44, #F472B633)`,
+              }}
+            />
+            <div
+              className={`relative rounded-2xl overflow-hidden border border-white/20 shadow-2xl shadow-black/60 ${
+                isShowcase
+                  ? 'w-44 h-44 sm:w-52 sm:h-52'
+                  : isLarge
+                    ? 'w-36 h-36 sm:w-44 sm:h-44'
+                    : density === 'medium'
+                      ? 'w-24 h-24 sm:w-28 sm:h-28'
+                      : 'w-16 h-16'
+              }`}
+            >
+              <img
+                src={
+                  track?.thumbnailUrl && isSafeHttpUrl(track.thumbnailUrl)
+                    ? track.thumbnailUrl
+                    : FALLBACK_DECK_ART
+                }
+                alt={track?.title ?? 'Сцена'}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            </div>
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-2 w-full">
+            <h2
+              className={`font-[var(--font-display)] font-black tracking-tight text-slate-50 leading-tight line-clamp-2 ${
+                isShowcase
+                  ? 'text-3xl sm:text-5xl'
+                  : isLarge
+                    ? 'text-2xl sm:text-4xl'
+                    : density === 'medium'
+                      ? 'text-xl sm:text-2xl'
+                      : 'text-sm sm:text-base'
+              }`}
+            >
+              {track ? track.title : 'Эфир готов к музыке'}
+            </h2>
+            <p
+              className={`text-slate-300/90 font-medium truncate ${
+                isShowcase ? 'text-lg sm:text-xl' : isLarge ? 'text-base sm:text-lg' : 'text-xs sm:text-sm'
+              }`}
+            >
+              {track ? track.artist : 'Выберите песню на пульте модератора'}
+            </p>
+            <div className="pt-1">
+              <WideSpectrumBars
+                playing={isPlaying}
+                accent={theme.accent}
+                accentSecondary={theme.accentSecondary}
+                count={isCompact ? 10 : isLarge ? 20 : 14}
+                tall={isLarge}
+                multicolor
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="w-full">{progressBar}</div>
+      </div>
+    );
+  }
+
+  // STYLE 4: MINIMAL-WAVE (Oversized architectural typography + 18-bar multicolor GPU spectrum)
   if (playerStyle === 'minimal-wave') {
     const isLarge = density === 'large' || density === 'showcase';
     const isShowcase = density === 'showcase';
@@ -914,7 +1152,7 @@ function PlayerTileContent({
             {track ? track.artist : 'Подключите музыку на пульте модератора'}
           </p>
 
-          {/* 16-bar GPU-composited wave spectrum */}
+          {/* 18-bar GPU-composited multicolor wave spectrum */}
           <div className="pt-2">
             <WideSpectrumBars
               playing={isPlaying}
@@ -922,6 +1160,7 @@ function PlayerTileContent({
               accentSecondary={theme.accentSecondary}
               count={density === 'compact' ? 10 : isLarge ? 18 : 14}
               tall={isLarge}
+              multicolor
             />
           </div>
         </div>
@@ -990,10 +1229,11 @@ function PlayerTileContent({
     );
   }
 
-  // STYLE 2: COVER-CARD (Bold framed album poster artwork + editorial layout)
+  // STYLE 2: COVER-CARD (Floating luminous album poster + glowing aura)
   if (playerStyle === 'cover-card') {
     const isLarge = density === 'large' || density === 'showcase';
     const isShowcase = density === 'showcase';
+    const pausedClass = !isPlaying ? 'anim-paused' : '';
     const coverDim = isShowcase
       ? 'w-60 h-60 sm:w-72 sm:h-72'
       : isLarge
@@ -1006,23 +1246,32 @@ function PlayerTileContent({
       return (
         <div className="h-full flex flex-col justify-between gap-3.5">
           <div className="flex items-center gap-4 sm:gap-5 my-auto min-w-0">
-            <div
-              className={`relative ${coverDim} rounded-2xl p-1 border shrink-0 shadow-2xl shadow-black/50`}
-              style={{
-                borderColor: theme.ringBorder,
-                backgroundColor: theme.tileBgSubtle,
-              }}
-            >
-              <img
-                src={
-                  track?.thumbnailUrl && isSafeHttpUrl(track.thumbnailUrl)
-                    ? track.thumbnailUrl
-                    : FALLBACK_DECK_ART
-                }
-                alt={track?.title ?? 'Обложка'}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover rounded-xl"
+            <div className={`relative shrink-0 ${isPlaying ? 'fx-float-gentle' : ''} ${pausedClass}`}>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-2 rounded-2xl opacity-70"
+                style={{
+                  background: `radial-gradient(circle, ${theme.accent}44, ${theme.accentSecondary}22, transparent 72%)`,
+                }}
               />
+              <div
+                className={`relative ${coverDim} rounded-2xl p-1 border shrink-0 shadow-2xl shadow-black/50`}
+                style={{
+                  borderColor: theme.ringBorder,
+                  backgroundColor: theme.tileBgSubtle,
+                }}
+              >
+                <img
+                  src={
+                    track?.thumbnailUrl && isSafeHttpUrl(track.thumbnailUrl)
+                      ? track.thumbnailUrl
+                      : FALLBACK_DECK_ART
+                  }
+                  alt={track?.title ?? 'Обложка'}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover rounded-xl"
+                />
+              </div>
             </div>
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -1050,23 +1299,32 @@ function PlayerTileContent({
 
     return (
       <div className="h-full flex flex-col items-center justify-center text-center gap-6 max-w-2xl mx-auto w-full py-2">
-        <div
-          className={`relative ${coverDim} rounded-[26px] p-2 border shadow-2xl shadow-black/60`}
-          style={{
-            borderColor: theme.ringBorder,
-            background: `linear-gradient(145deg, ${theme.tileBgSubtle}, rgba(0,0,0,0.5))`,
-          }}
-        >
-          <img
-            src={
-              track?.thumbnailUrl && isSafeHttpUrl(track.thumbnailUrl)
-                ? track.thumbnailUrl
-                : FALLBACK_DECK_ART
-            }
-            alt={track?.title ?? 'Обложка'}
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover rounded-[18px]"
+        <div className={`relative ${isPlaying ? 'fx-float-gentle' : ''} ${pausedClass}`}>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-4 rounded-[34px] opacity-80"
+            style={{
+              background: `radial-gradient(circle, ${theme.accent}40, ${theme.accentSecondary}26, transparent 74%)`,
+            }}
           />
+          <div
+            className={`relative ${coverDim} rounded-[26px] p-2 border shadow-2xl shadow-black/60 overflow-hidden`}
+            style={{
+              borderColor: theme.ringBorder,
+              background: `linear-gradient(145deg, ${theme.tileBgSubtle}, rgba(0,0,0,0.5))`,
+            }}
+          >
+            <img
+              src={
+                track?.thumbnailUrl && isSafeHttpUrl(track.thumbnailUrl)
+                  ? track.thumbnailUrl
+                  : FALLBACK_DECK_ART
+              }
+              alt={track?.title ?? 'Обложка'}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover rounded-[18px]"
+            />
+          </div>
         </div>
 
         <div className="space-y-2 w-full px-2">
@@ -1302,13 +1560,99 @@ function CassetteDeckVisual({
           </div>
         ))}
 
-        {/* Tape Bridge Indicator */}
-        <div className="flex-1 h-2.5 rounded-full bg-white/[0.06] overflow-hidden border border-white/[0.06]">
+        {/* Animated Tape Bridge Shimmer Indicator */}
+        <div className="relative flex-1 h-2.5 rounded-full bg-white/[0.06] overflow-hidden border border-white/[0.08]">
           <div
-            className="h-full w-3/4 rounded-full opacity-75"
+            className="h-full w-full rounded-full opacity-55"
             style={{ background: `linear-gradient(90deg, ${theme.accent}, ${theme.accentSecondary})` }}
           />
+          <div
+            className={`fx-tape-ribbon ${!isPlaying ? 'anim-paused' : ''} absolute inset-y-0 left-0 w-1/2 rounded-full opacity-75`}
+            style={{
+              background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.65), transparent)',
+            }}
+          />
         </div>
+      </div>
+    </div>
+  );
+}
+
+function OrbitCoverStage({
+  thumbnailUrl,
+  title,
+  isPlaying,
+  size,
+  theme,
+}: {
+  thumbnailUrl: string | null;
+  title: string;
+  isPlaying: boolean;
+  size: 'mini' | 'medium' | 'large' | 'showcase';
+  theme: ScreenThemeTokens;
+}) {
+  const pausedClass = !isPlaying ? 'anim-paused' : '';
+  const dim =
+    size === 'showcase'
+      ? 'w-52 h-52 sm:w-64 sm:h-64'
+      : size === 'large'
+        ? 'w-44 h-44 sm:w-52 sm:h-52'
+        : size === 'medium'
+          ? 'w-28 h-28 sm:w-32 sm:h-32'
+          : 'w-20 h-20';
+
+  return (
+    <div className="relative flex items-center justify-center shrink-0 p-3">
+      {/* Multi-color soft aura behind core */}
+      <div
+        aria-hidden="true"
+        className={`fx-aurora-a ${pausedClass} absolute inset-0 rounded-full`}
+        style={{
+          background: `radial-gradient(circle, ${theme.accent}44 0%, ${theme.accentSecondary}24 45%, transparent 72%)`,
+        }}
+      />
+
+      {/* Outer clockwise dashed orbital ring with glowing node */}
+      <div
+        aria-hidden="true"
+        className={`fx-orb-cw ${pausedClass} absolute inset-0 rounded-full border border-dashed`}
+        style={{ borderColor: `${theme.accent}70` }}
+      >
+        <span
+          className="absolute -top-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full"
+          style={{ backgroundColor: theme.accent }}
+        />
+      </div>
+
+      {/* Middle counter-clockwise dual-hue orbital ring */}
+      {size !== 'mini' ? (
+        <div
+          aria-hidden="true"
+          className={`fx-orb-ccw ${pausedClass} absolute inset-1.5 rounded-full border`}
+          style={{ borderColor: `${theme.accentSecondary}55` }}
+        >
+          <span
+            className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full"
+            style={{ backgroundColor: '#F472B6' }}
+          />
+          <span
+            className="absolute top-1/2 -right-1 -translate-y-1/2 w-2 h-2 rounded-full"
+            style={{ backgroundColor: theme.accentSecondary }}
+          />
+        </div>
+      ) : null}
+
+      {/* Core framed artwork circle */}
+      <div
+        className={`relative ${dim} rounded-full p-1.5 bg-[#090E14] border shadow-2xl shadow-black/60`}
+        style={{ borderColor: theme.ringBorder }}
+      >
+        <img
+          src={thumbnailUrl && isSafeHttpUrl(thumbnailUrl) ? thumbnailUrl : FALLBACK_DECK_ART}
+          alt={title}
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover rounded-full"
+        />
       </div>
     </div>
   );
@@ -1320,18 +1664,20 @@ function WideSpectrumBars({
   accentSecondary,
   count,
   tall,
+  multicolor = false,
 }: {
   playing: boolean;
   accent: string;
   accentSecondary: string;
   count: number;
   tall: boolean;
+  multicolor?: boolean;
 }) {
   const bars = Array.from({ length: count }, (_, i) => {
     const wave = Math.sin((i / Math.max(1, count - 1)) * Math.PI);
     const heightPct = Math.round(35 + wave * 65);
     const delayMs = ((i * 95) % 480) + 'ms';
-    return { heightPct, delayMs, isAlt: i % 3 === 0 };
+    return { heightPct, delayMs, band: i % 3 };
   });
 
   return (
@@ -1345,8 +1691,16 @@ function WideSpectrumBars({
           className={`flex-1 rounded-full ${playing ? 'eq-bar' : 'eq-bar-paused'}`}
           style={{
             height: `${bar.heightPct}%`,
-            background: bar.isAlt ? accentSecondary : accent,
-            opacity: playing ? 0.9 : 0.32,
+            background: multicolor
+              ? bar.band === 0
+                ? `linear-gradient(to top, ${accent}, ${accentSecondary})`
+                : bar.band === 1
+                  ? `linear-gradient(to top, ${accentSecondary}, #F472B6)`
+                  : `linear-gradient(to top, ${accent}, #38BDF8)`
+              : bar.band === 0
+                ? accentSecondary
+                : accent,
+            opacity: playing ? 0.92 : 0.3,
             ...(playing ? { animationDelay: bar.delayMs } : {}),
           }}
         />
@@ -1377,8 +1731,9 @@ function AnimatedCoverStage({
           ? 'w-28 h-28 sm:w-36 sm:h-36'
           : 'w-20 h-20 sm:w-24 sm:h-24';
 
+  const labelScale = size === 'mini' ? 'inset-3.5' : size === 'medium' ? 'inset-5' : 'inset-7';
   const spindle =
-    size === 'mini' ? 'w-4 h-4' : size === 'medium' ? 'w-5 h-5' : 'w-7 h-7';
+    size === 'mini' ? 'w-3.5 h-3.5' : size === 'medium' ? 'w-5 h-5' : 'w-7 h-7';
 
   return (
     <div className="relative flex items-center justify-center shrink-0">
@@ -1403,20 +1758,47 @@ function AnimatedCoverStage({
         </>
       ) : null}
 
+      {/* Luminous colored aura behind vinyl record */}
       <div
-        className={`relative ${dim} rounded-full p-1.5 sm:p-2 bg-black/50 border border-white/[0.12] shadow-2xl shadow-black/60`}
+        aria-hidden="true"
+        className={`fx-aurora-a ${!isPlaying ? 'anim-paused opacity-20' : ''} absolute -inset-3 rounded-full pointer-events-none`}
+        style={{
+          background: `radial-gradient(circle, ${theme.accent}42, ${theme.accentSecondary}18 55%, transparent 75%)`,
+        }}
+      />
+
+      <div
+        className={`relative ${dim} rounded-full p-1 bg-[#070A0F] border border-white/[0.14] shadow-2xl shadow-black/70 overflow-hidden`}
       >
+        {/* Grooved LP Vinyl Texture + Glossy Sheen + Center Label Artwork */}
         <div
-          className={`w-full h-full rounded-full overflow-hidden vinyl-orbit ${
+          className={`relative w-full h-full rounded-full vinyl-orbit ${
             !isPlaying ? 'anim-paused' : ''
           }`}
+          style={{
+            background:
+              'repeating-radial-gradient(circle at center, #0d1219 0px, #0d1219 3px, #171f2b 4px, #0b0f15 6px)',
+          }}
         >
-          <img
-            src={thumbnailUrl && isSafeHttpUrl(thumbnailUrl) ? thumbnailUrl : FALLBACK_DECK_ART}
-            alt={title}
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover"
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 rounded-full opacity-35"
+            style={{
+              background:
+                'conic-gradient(from 35deg, transparent 0deg, rgba(255,255,255,0.22) 28deg, transparent 70deg, transparent 180deg, rgba(255,255,255,0.16) 215deg, transparent 255deg)',
+            }}
           />
+          <div
+            className={`absolute ${labelScale} rounded-full overflow-hidden border-2 shadow-inner`}
+            style={{ borderColor: theme.ringBorder }}
+          >
+            <img
+              src={thumbnailUrl && isSafeHttpUrl(thumbnailUrl) ? thumbnailUrl : FALLBACK_DECK_ART}
+              alt={title}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+          </div>
         </div>
         <div
           aria-hidden="true"

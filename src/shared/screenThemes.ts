@@ -1,5 +1,6 @@
 import {
   DEFAULT_SCREEN_WIDGET_STYLES,
+  DEFAULT_SCREEN_WINDOW_EFFECTS,
   type LyricsWidgetStyle,
   type PlayerWidgetStyle,
   type QrWidgetStyle,
@@ -10,6 +11,8 @@ import {
   type ScreenThemeId,
   type ScreenWidgetStyles,
   type ScreenWidgetType,
+  type ScreenWindowEffects,
+  type WindowEffectId,
 } from './types';
 
 export interface ScreenThemeTokens {
@@ -180,6 +183,9 @@ export const DEFAULT_SCREEN_LAYOUT: ScreenLayoutConfig = {
   widgetStyles: {
     ...DEFAULT_SCREEN_WIDGET_STYLES,
   },
+  windowEffects: {
+    ...DEFAULT_SCREEN_WINDOW_EFFECTS,
+  },
 };
 
 export interface WidgetStyleOption<T extends string> {
@@ -189,29 +195,50 @@ export interface WidgetStyleOption<T extends string> {
 }
 
 export const PLAYER_STYLE_OPTIONS: Array<WidgetStyleOption<PlayerWidgetStyle>> = [
-  { id: 'vinyl', label: 'Винил', hint: 'Вращающаяся пластинка и кольца' },
-  { id: 'cover-card', label: 'Обложка', hint: 'Крупный постер альбома в рамке' },
-  { id: 'cassette', label: 'Кассета', hint: 'Дека с вращающимися катушками' },
-  { id: 'minimal-wave', label: 'Волна', hint: 'Крупная типографика и спектр' },
+  { id: 'vinyl', label: 'Винил', hint: 'Крутящаяся пластинка и кольца' },
+  { id: 'aurora-orb', label: 'Орбита', hint: 'Сфера с тремя живыми кольцами' },
+  { id: 'prism-stage', label: 'Сцена', hint: 'Зеркальный спектр и градиент' },
+  { id: 'cover-card', label: 'Обложка', hint: 'Парящий постер в светящейся рамке' },
+  { id: 'cassette', label: 'Кассета', hint: 'Ретро-дека с лентой и катушками' },
+  { id: 'minimal-wave', label: 'Волна', hint: 'Крупный шрифт и спектр' },
 ];
 
 export const LYRICS_STYLE_OPTIONS: Array<WidgetStyleOption<LyricsWidgetStyle>> = [
   { id: 'focus', label: 'Фокус', hint: 'Классическая лента караоке' },
-  { id: 'cinema', label: 'Кинотитр', hint: 'Крупная текущая строка по центру' },
-  { id: 'book', label: 'Лист', hint: 'Книжная колонка с боковым маркером' },
+  { id: 'cinema', label: 'Кинотитр', hint: 'Светящаяся сцена по центру' },
+  { id: 'book', label: 'Лист', hint: 'Книжная колонка с маркером' },
 ];
 
 export const QUEUE_STYLE_OPTIONS: Array<WidgetStyleOption<QueueWidgetStyle>> = [
   { id: 'list', label: 'Список', hint: 'Компактный список с обложками' },
-  { id: 'cards', label: 'Карточки', hint: 'Акцент на следующий трек' },
+  { id: 'cards', label: 'Карточки', hint: 'Сияющий акцент на следующем треке' },
   { id: 'minimal', label: 'Лайнап', hint: 'Чистый текстовый треклист' },
 ];
 
 export const QR_STYLE_OPTIONS: Array<WidgetStyleOption<QrWidgetStyle>> = [
   { id: 'classic', label: 'Классика', hint: 'Белая карточка и код комнаты' },
-  { id: 'poster', label: 'Афиша', hint: 'Рамка сканирования и заголовок' },
+  { id: 'poster', label: 'Афиша', hint: 'Живая рамка-сканер и заголовок' },
   { id: 'minimal', label: 'Минимал', hint: 'Максимальный QR без лишнего' },
 ];
+
+export const WINDOW_EFFECT_OPTIONS: Array<WidgetStyleOption<WindowEffectId>> = [
+  { id: 'none', label: 'Чистый', hint: 'Без доп. анимации' },
+  { id: 'aurora', label: 'Сияние', hint: 'Перелив красок внутри' },
+  { id: 'pulse-ring', label: 'Ритм-пульс', hint: 'Световые кольца от центра' },
+  { id: 'neon-flow', label: 'Перелив рамки', hint: 'Бегущий цветной контур' },
+  { id: 'equalizer-bg', label: 'Спектр', hint: 'Живые полосы по низу' },
+  { id: 'spotlight', label: 'Прожектор', hint: 'Скользящий луч света' },
+];
+
+export function getWindowEffectLabel(
+  widget: ScreenWidgetType,
+  windowEffects: ScreenWindowEffects | undefined
+): string | null {
+  if (widget === 'none') return null;
+  const fx = windowEffects ?? DEFAULT_SCREEN_WINDOW_EFFECTS;
+  const id = fx[widget];
+  return WINDOW_EFFECT_OPTIONS.find((o) => o.id === id)?.label ?? 'Чистый';
+}
 
 export function getWidgetStyleLabel(
   widget: ScreenWidgetType,

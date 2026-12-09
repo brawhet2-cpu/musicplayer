@@ -7,6 +7,7 @@ import {
   DEFAULT_GUEST_TIMEOUT_SEC,
   DEFAULT_SCREEN_EFFECTS,
   DEFAULT_SCREEN_WIDGET_STYLES,
+  DEFAULT_SCREEN_WINDOW_EFFECTS,
   LYRICS_WIDGET_STYLES,
   MAX_CROSSFADE_SEC,
   MAX_GUEST_TIMEOUT_SEC,
@@ -20,6 +21,7 @@ import {
   SCREEN_SLOT_IDS,
   SCREEN_THEME_IDS,
   SCREEN_WIDGET_TYPES,
+  WINDOW_EFFECT_IDS,
   type CrossfadeSettings,
   type CustomLyricsPayload,
   type LyricLine,
@@ -40,7 +42,9 @@ import {
   type ScreenThemeId,
   type ScreenWidgetStyles,
   type ScreenWidgetType,
+  type ScreenWindowEffects,
   type TrackItem,
+  type WindowEffectId,
 } from '../src/shared/types.ts';
 
 interface StoredRoom {
@@ -93,6 +97,7 @@ function makeDefaultScreenLayout(): ScreenLayoutConfig {
       bottomRight: 'inherit',
     },
     widgetStyles: { ...DEFAULT_SCREEN_WIDGET_STYLES },
+    windowEffects: { ...DEFAULT_SCREEN_WINDOW_EFFECTS },
   };
 }
 
@@ -122,6 +127,10 @@ function isValidQueueStyle(v: unknown): v is QueueWidgetStyle {
 
 function isValidQrStyle(v: unknown): v is QrWidgetStyle {
   return typeof v === 'string' && (QR_WIDGET_STYLES as readonly string[]).includes(v);
+}
+
+function isValidWindowEffectId(v: unknown): v is WindowEffectId {
+  return typeof v === 'string' && (WINDOW_EFFECT_IDS as readonly string[]).includes(v);
 }
 
 function isValidEffectType(v: unknown): v is ScreenEffectType {
@@ -189,6 +198,14 @@ function sanitizeScreenLayout(raw: unknown): ScreenLayoutConfig {
     if (isValidLyricsStyle(ws.lyrics)) base.widgetStyles.lyrics = ws.lyrics;
     if (isValidQueueStyle(ws.queue)) base.widgetStyles.queue = ws.queue;
     if (isValidQrStyle(ws.qr)) base.widgetStyles.qr = ws.qr;
+  }
+  if (obj.windowEffects && typeof obj.windowEffects === 'object') {
+    const we = obj.windowEffects as Partial<ScreenWindowEffects>;
+    if (!base.windowEffects) base.windowEffects = { ...DEFAULT_SCREEN_WINDOW_EFFECTS };
+    if (isValidWindowEffectId(we.player)) base.windowEffects.player = we.player;
+    if (isValidWindowEffectId(we.lyrics)) base.windowEffects.lyrics = we.lyrics;
+    if (isValidWindowEffectId(we.queue)) base.windowEffects.queue = we.queue;
+    if (isValidWindowEffectId(we.qr)) base.windowEffects.qr = we.qr;
   }
   return base;
 }
@@ -424,6 +441,7 @@ export class RoomStore {
         slots: { ...room.screenLayout.slots },
         slotThemes: { ...room.screenLayout.slotThemes },
         widgetStyles: { ...room.screenLayout.widgetStyles },
+        windowEffects: { ...(room.screenLayout.windowEffects ?? DEFAULT_SCREEN_WINDOW_EFFECTS) },
       },
       screenEffects: { ...room.screenEffects },
       customLyrics: room.customLyrics,
@@ -793,6 +811,7 @@ export class RoomStore {
         slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
         slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
         widgetStyles?: Partial<ScreenWidgetStyles>;
+        windowEffects?: Partial<ScreenWindowEffects>;
       };
       screenEffects?: Partial<ScreenEffectsConfig>;
       lyricsOffsetSec?: number;
@@ -871,6 +890,16 @@ export class RoomStore {
         if (isValidLyricsStyle(ws.lyrics)) room.screenLayout.widgetStyles.lyrics = ws.lyrics;
         if (isValidQueueStyle(ws.queue)) room.screenLayout.widgetStyles.queue = ws.queue;
         if (isValidQrStyle(ws.qr)) room.screenLayout.widgetStyles.qr = ws.qr;
+      }
+      if (patch.screenLayout.windowEffects && typeof patch.screenLayout.windowEffects === 'object') {
+        const we = patch.screenLayout.windowEffects;
+        if (!room.screenLayout.windowEffects) {
+          room.screenLayout.windowEffects = { ...DEFAULT_SCREEN_WINDOW_EFFECTS };
+        }
+        if (isValidWindowEffectId(we.player)) room.screenLayout.windowEffects.player = we.player;
+        if (isValidWindowEffectId(we.lyrics)) room.screenLayout.windowEffects.lyrics = we.lyrics;
+        if (isValidWindowEffectId(we.queue)) room.screenLayout.windowEffects.queue = we.queue;
+        if (isValidWindowEffectId(we.qr)) room.screenLayout.windowEffects.qr = we.qr;
       }
     }
     if (patch.screenEffects && typeof patch.screenEffects === 'object') {

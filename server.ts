@@ -704,6 +704,7 @@ async function startServer(): Promise<void> {
                 slots: req.body.screenLayout.slots,
                 slotThemes: req.body.screenLayout.slotThemes,
                 widgetStyles: req.body.screenLayout.widgetStyles,
+                windowEffects: req.body.screenLayout.windowEffects,
               }
             : undefined,
         screenEffects:

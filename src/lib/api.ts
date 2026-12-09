@@ -11,6 +11,7 @@ import type {
   ScreenThemeId,
   ScreenWidgetStyles,
   ScreenWidgetType,
+  ScreenWindowEffects,
   SearchSourceFilter,
   TrackItem,
   TrackLyricsResponse,
@@ -303,6 +304,7 @@ export async function updateRoomSettings(
       slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
       slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
       widgetStyles?: Partial<ScreenWidgetStyles>;
+      windowEffects?: Partial<ScreenWindowEffects>;
     };
     screenEffects?: Partial<ScreenEffectsConfig>;
     lyricsOffsetSec?: number;

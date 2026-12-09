@@ -7,6 +7,7 @@ import {
   Palette,
   QrCode,
   SlidersHorizontal,
+  Sparkles,
   Waves,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -19,11 +20,14 @@ import {
   SCREEN_SLOT_LABELS,
   SCREEN_THEME_LIST,
   SCREEN_WIDGET_LABELS,
+  WINDOW_EFFECT_OPTIONS,
   getWidgetStyleLabel,
+  getWindowEffectLabel,
   resolveThemeTokens,
 } from '../shared/screenThemes';
 import {
   DEFAULT_SCREEN_WIDGET_STYLES,
+  DEFAULT_SCREEN_WINDOW_EFFECTS,
   type CrossfadeSettings,
   type ScreenLayoutConfig,
   type ScreenSlotId,
@@ -31,7 +35,10 @@ import {
   type ScreenThemeId,
   type ScreenWidgetStyles,
   type ScreenWidgetType,
+  type ScreenWindowEffects,
+  type WindowEffectId,
 } from '../shared/types';
+import { ScreenWindowFxLayer } from './ScreenWindowFxLayer';
 
 interface ScreenLayoutStudioProps {
   layout: ScreenLayoutConfig;
@@ -41,6 +48,7 @@ interface ScreenLayoutStudioProps {
     slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
     slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
     widgetStyles?: Partial<ScreenWidgetStyles>;
+    windowEffects?: Partial<ScreenWindowEffects>;
   }) => void;
   onUpdateCrossfade: (patch: Partial<CrossfadeSettings>) => void;
 }
@@ -84,6 +92,7 @@ export function ScreenLayoutStudio({
   const [selectedSlot, setSelectedSlot] = useState<ScreenSlotId>('main');
   const globalThemeTokens = resolveThemeTokens(layout.globalTheme, layout.globalTheme);
   const widgetStyles = layout.widgetStyles ?? DEFAULT_SCREEN_WIDGET_STYLES;
+  const windowEffects = layout.windowEffects ?? DEFAULT_SCREEN_WINDOW_EFFECTS;
 
   const selectedWidget = layout.slots[selectedSlot];
   const selectedSlotThemeId = layout.slotThemes[selectedSlot] ?? 'inherit';
@@ -132,6 +141,7 @@ export function ScreenLayoutStudio({
     const theme = resolveThemeTokens(slotThemeId, layout.globalTheme);
     const isSelected = selectedSlot === slotId;
     const isHidden = widget === 'none';
+    const fx = widget === 'none' ? 'none' : windowEffects[widget] ?? 'none';
 
     return (
       <button
@@ -147,7 +157,11 @@ export function ScreenLayoutStudio({
           borderStyle: isHidden ? 'dashed' : 'solid',
         }}
       >
-        <div className="flex items-center justify-between gap-2 w-full min-w-0">
+        {!isHidden ? (
+          <ScreenWindowFxLayer effect={fx} theme={theme} isPlaying={true} compact={true} />
+        ) : null}
+
+        <div className="relative z-[2] flex items-center justify-between gap-2 w-full min-w-0">
           <span className="text-[10px] font-medium text-slate-400 truncate">
             {SCREEN_SLOT_LABELS[slotId].title}
           </span>
@@ -161,7 +175,11 @@ export function ScreenLayoutStudio({
           ) : null}
         </div>
 
-        <div className={`flex flex-col items-center justify-center text-center my-auto ${compact ? 'gap-0.5' : 'gap-1.5'}`}>
+        <div
+          className={`relative z-[2] flex flex-col items-center justify-center text-center my-auto ${
+            compact ? 'gap-0.5' : 'gap-1.5'
+          }`}
+        >
           <WidgetIcon widget={widget} color={theme.accent} size={compact ? 'sm' : 'md'} />
           <span
             className={`font-semibold truncate max-w-full ${
@@ -172,15 +190,16 @@ export function ScreenLayoutStudio({
           </span>
           {!isHidden ? (
             <span
-              className="text-[10px] truncate max-w-full opacity-85"
+              className="text-[10px] truncate max-w-full opacity-90"
               style={{ color: theme.accentText }}
             >
               {getWidgetStyleLabel(widget, widgetStyles)}
+              {fx !== 'none' ? ` · ${getWindowEffectLabel(widget, windowEffects)}` : ''}
             </span>
           ) : null}
         </div>
 
-        <div className="h-1 w-full rounded-full bg-white/[0.06] overflow-hidden">
+        <div className="relative z-[2] h-1 w-full rounded-full bg-white/[0.06] overflow-hidden">
           {!isHidden ? (
             <div
               className="h-full rounded-full"
@@ -304,43 +323,97 @@ export function ScreenLayoutStudio({
               </div>
             </div>
 
-            {/* Selected Window Visual Style Picker */}
+            {/* Selected Window Visual Style + Animated Effect Pickers */}
             {selectedWidget !== 'none' ? (
-              <div className="pt-3 border-t border-white/[0.07] space-y-2">
-                <p className="text-[11px] text-slate-400">
-                  Стиль окна «{SCREEN_WIDGET_LABELS[selectedWidget]}»:
-                </p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(selectedWidget === 'player'
-                    ? PLAYER_STYLE_OPTIONS
-                    : selectedWidget === 'lyrics'
-                      ? LYRICS_STYLE_OPTIONS
-                      : selectedWidget === 'queue'
-                        ? QUEUE_STYLE_OPTIONS
-                        : QR_STYLE_OPTIONS
-                  ).map((opt) => {
-                    const currentVal = widgetStyles[selectedWidget];
-                    const active = currentVal === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() =>
-                          onUpdateLayout({
-                            widgetStyles: { [selectedWidget]: opt.id } as Partial<ScreenWidgetStyles>,
-                          })
-                        }
-                        className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
-                          active
-                            ? 'bg-teal-500/15 border-teal-400/50 text-teal-100'
-                            : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-300'
-                        }`}
-                      >
-                        <p className="text-xs font-semibold truncate">{opt.label}</p>
-                        <p className="text-[10px] text-slate-400 truncate mt-0.5">{opt.hint}</p>
-                      </button>
-                    );
-                  })}
+              <div className="pt-3 border-t border-white/[0.07] space-y-3">
+                <div className="space-y-1.5">
+                  <p className="text-[11px] text-slate-400">
+                    Стиль окна «{SCREEN_WIDGET_LABELS[selectedWidget]}»:
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-2 gap-1.5">
+                    {(selectedWidget === 'player'
+                      ? PLAYER_STYLE_OPTIONS
+                      : selectedWidget === 'lyrics'
+                        ? LYRICS_STYLE_OPTIONS
+                        : selectedWidget === 'queue'
+                          ? QUEUE_STYLE_OPTIONS
+                          : QR_STYLE_OPTIONS
+                    ).map((opt) => {
+                      const currentVal = widgetStyles[selectedWidget];
+                      const active = currentVal === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateLayout({
+                              widgetStyles: { [selectedWidget]: opt.id } as Partial<ScreenWidgetStyles>,
+                            })
+                          }
+                          className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
+                            active
+                              ? 'bg-teal-500/15 border-teal-400/50 text-teal-100'
+                              : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-300'
+                          }`}
+                        >
+                          <p className="text-xs font-semibold truncate">{opt.label}</p>
+                          <p className="text-[10px] text-slate-400 truncate mt-0.5">{opt.hint}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] text-slate-400 inline-flex items-center gap-1">
+                      <Sparkles className="w-3 h-3 text-teal-400" />
+                      Живой эффект окна:
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const curFx = windowEffects[selectedWidget] ?? 'none';
+                        onUpdateLayout({
+                          windowEffects: {
+                            player: curFx,
+                            lyrics: curFx,
+                            queue: curFx,
+                            qr: curFx,
+                          },
+                        });
+                      }}
+                      className="text-[10px] text-teal-300 hover:underline whitespace-nowrap"
+                    >
+                      Ко всем окнам
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {WINDOW_EFFECT_OPTIONS.map((fxOpt) => {
+                      const activeFx = (windowEffects[selectedWidget] ?? 'none') === fxOpt.id;
+                      return (
+                        <button
+                          key={fxOpt.id}
+                          type="button"
+                          title={fxOpt.hint}
+                          onClick={() =>
+                            onUpdateLayout({
+                              windowEffects: {
+                                [selectedWidget]: fxOpt.id,
+                              } as Partial<ScreenWindowEffects>,
+                            })
+                          }
+                          className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium truncate transition-colors ${
+                            activeFx
+                              ? 'bg-teal-400 text-[#061314] border-teal-400 font-semibold'
+                              : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-300'
+                          }`}
+                        >
+                          {fxOpt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             ) : null}
@@ -402,23 +475,58 @@ export function ScreenLayoutStudio({
         </div>
       </div>
 
-      {/* SECTION 1B: QUICK PER-WINDOW VISUAL STYLES (PLAYER, QR, KARAOKE, QUEUE) */}
+      {/* SECTION 1B: PER-WINDOW VISUAL STYLES & ANIMATED EFFECTS */}
       <div className="pt-5 border-t border-white/[0.07] space-y-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-teal-400" />
-            <h3 className="text-sm font-bold text-slate-100">
-              Стили оформления окон (Плеер · QR-код · Караоке · Очередь)
-            </h3>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal className="w-4 h-4 text-teal-400" />
+              <h3 className="text-sm font-bold text-slate-100">
+                Красочные стили и анимации окон (Плеер · QR-код · Караоке · Очередь)
+              </h3>
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed max-w-2xl">
+              Выберите оформление и живую анимацию отдельно для каждого окна — вся информация, таймеры, текст и QR-код при этом остаются чёткими и рабочими.
+            </p>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed max-w-2xl">
-            Меняет не только цвет, но и сам внешний вид каждого окна на Экране — от виниловой пластинки и кассеты до кинотитров и афиши QR.
-          </p>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {WINDOW_EFFECT_OPTIONS.map((fxOpt) => {
+              const allMatch =
+                windowEffects.player === fxOpt.id &&
+                windowEffects.qr === fxOpt.id &&
+                windowEffects.lyrics === fxOpt.id &&
+                windowEffects.queue === fxOpt.id;
+              return (
+                <button
+                  key={fxOpt.id}
+                  type="button"
+                  onClick={() =>
+                    onUpdateLayout({
+                      windowEffects: {
+                        player: fxOpt.id,
+                        qr: fxOpt.id,
+                        lyrics: fxOpt.id,
+                        queue: fxOpt.id,
+                      },
+                    })
+                  }
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap ${
+                    allMatch
+                      ? 'bg-teal-500/20 border-teal-400/50 text-teal-200'
+                      : 'bg-[#090E14] hover:bg-[#172130] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Всем: {fxOpt.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          {/* Player Styles */}
-          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-2.5">
+          {/* Player Styles & Effects */}
+          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
                 <Disc3 className="w-3.5 h-3.5 text-teal-400" />
@@ -426,9 +534,12 @@ export function ScreenLayoutStudio({
               </div>
               <span className="text-[11px] text-teal-300">
                 {getWidgetStyleLabel('player', widgetStyles)}
+                {windowEffects.player !== 'none'
+                  ? ` · ${getWindowEffectLabel('player', windowEffects)}`
+                  : ''}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
               {PLAYER_STYLE_OPTIONS.map((opt) => {
                 const active = widgetStyles.player === opt.id;
                 return (
@@ -454,10 +565,14 @@ export function ScreenLayoutStudio({
                 );
               })}
             </div>
+            <WindowEffectPills
+              value={windowEffects.player}
+              onChange={(fx) => onUpdateLayout({ windowEffects: { player: fx } })}
+            />
           </div>
 
-          {/* QR Code Styles */}
-          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-2.5">
+          {/* QR Code Styles & Effects */}
+          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
                 <QrCode className="w-3.5 h-3.5 text-teal-400" />
@@ -465,6 +580,7 @@ export function ScreenLayoutStudio({
               </div>
               <span className="text-[11px] text-teal-300">
                 {getWidgetStyleLabel('qr', widgetStyles)}
+                {windowEffects.qr !== 'none' ? ` · ${getWindowEffectLabel('qr', windowEffects)}` : ''}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
@@ -493,10 +609,14 @@ export function ScreenLayoutStudio({
                 );
               })}
             </div>
+            <WindowEffectPills
+              value={windowEffects.qr}
+              onChange={(fx) => onUpdateLayout({ windowEffects: { qr: fx } })}
+            />
           </div>
 
-          {/* Karaoke Styles */}
-          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-2.5">
+          {/* Karaoke Styles & Effects */}
+          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
                 <Mic className="w-3.5 h-3.5 text-teal-400" />
@@ -504,6 +624,9 @@ export function ScreenLayoutStudio({
               </div>
               <span className="text-[11px] text-teal-300">
                 {getWidgetStyleLabel('lyrics', widgetStyles)}
+                {windowEffects.lyrics !== 'none'
+                  ? ` · ${getWindowEffectLabel('lyrics', windowEffects)}`
+                  : ''}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
@@ -532,10 +655,14 @@ export function ScreenLayoutStudio({
                 );
               })}
             </div>
+            <WindowEffectPills
+              value={windowEffects.lyrics}
+              onChange={(fx) => onUpdateLayout({ windowEffects: { lyrics: fx } })}
+            />
           </div>
 
-          {/* Queue Styles */}
-          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-2.5">
+          {/* Queue Styles & Effects */}
+          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
                 <ListMusic className="w-3.5 h-3.5 text-teal-400" />
@@ -543,6 +670,9 @@ export function ScreenLayoutStudio({
               </div>
               <span className="text-[11px] text-teal-300">
                 {getWidgetStyleLabel('queue', widgetStyles)}
+                {windowEffects.queue !== 'none'
+                  ? ` · ${getWindowEffectLabel('queue', windowEffects)}`
+                  : ''}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
@@ -571,6 +701,10 @@ export function ScreenLayoutStudio({
                 );
               })}
             </div>
+            <WindowEffectPills
+              value={windowEffects.queue}
+              onChange={(fx) => onUpdateLayout({ windowEffects: { queue: fx } })}
+            />
           </div>
         </div>
       </div>
@@ -672,6 +806,43 @@ export function ScreenLayoutStudio({
             })}
           </div>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+function WindowEffectPills({
+  value,
+  onChange,
+}: {
+  value: WindowEffectId;
+  onChange: (next: WindowEffectId) => void;
+}) {
+  return (
+    <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
+      <p className="text-[10px] text-slate-400 flex items-center gap-1">
+        <Sparkles className="w-3 h-3 text-teal-400" />
+        Анимация окна:
+      </p>
+      <div className="flex flex-wrap gap-1">
+        {WINDOW_EFFECT_OPTIONS.map((opt) => {
+          const active = value === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              title={opt.hint}
+              onClick={() => onChange(opt.id)}
+              className={`px-2 py-1 rounded-md border text-[11px] font-medium transition-colors whitespace-nowrap ${
+                active
+                  ? 'bg-teal-500/20 border-teal-400/50 text-teal-200 font-semibold'
+                  : 'bg-[#111822] hover:bg-[#172130] border-white/[0.07] text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

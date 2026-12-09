@@ -149,6 +149,157 @@ input[type="range"].console-range-overlay::-moz-range-track {
   animation-play-state: paused !important;
 }
 
+@keyframes fxAuroraA {
+  0%, 100% {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+    opacity: 0.56;
+  }
+  50% {
+    transform: translate3d(8%, 7%, 0) scale(1.12);
+    opacity: 0.82;
+  }
+}
+
+@keyframes fxAuroraB {
+  0%, 100% {
+    transform: translate3d(6%, 5%, 0) scale(1.06);
+    opacity: 0.48;
+  }
+  50% {
+    transform: translate3d(-8%, -6%, 0) scale(0.96);
+    opacity: 0.76;
+  }
+}
+
+.fx-aurora-a {
+  will-change: transform, opacity;
+  animation: fxAuroraA 8.5s ease-in-out infinite;
+}
+
+.fx-aurora-b {
+  will-change: transform, opacity;
+  animation: fxAuroraB 10.5s ease-in-out infinite;
+}
+
+@keyframes fxPulseWave {
+  0% {
+    transform: scale(0.42);
+    opacity: 0.65;
+  }
+  70% {
+    opacity: 0.16;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+.fx-pulse-wave {
+  will-change: transform, opacity;
+  animation: fxPulseWave 3.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes fxBorderSpin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.fx-border-spin {
+  will-change: transform;
+  animation: fxBorderSpin 7s linear infinite;
+}
+
+@keyframes fxSpotlightSweep {
+  0% {
+    transform: translate3d(-135%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.65;
+  }
+  55% {
+    transform: translate3d(165%, 0, 0) skewX(-18deg);
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(165%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.fx-spotlight-sweep {
+  will-change: transform, opacity;
+  animation: fxSpotlightSweep 5.8s ease-in-out infinite;
+}
+
+@keyframes fxFloatGentle {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-0.8deg);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) rotate(0.8deg);
+  }
+}
+
+.fx-float-gentle {
+  will-change: transform;
+  animation: fxFloatGentle 5.2s ease-in-out infinite;
+}
+
+@keyframes fxOrbSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.fx-orb-cw {
+  will-change: transform;
+  animation: fxOrbSpin 11s linear infinite;
+}
+
+.fx-orb-ccw {
+  will-change: transform;
+  animation: fxOrbSpin 16s linear infinite reverse;
+}
+
+@keyframes fxQrScan {
+  0%, 100% {
+    transform: translate3d(0, 4%, 0);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translate3d(0, 92%, 0);
+    opacity: 0.72;
+  }
+}
+
+.fx-qr-scan {
+  will-change: transform, opacity;
+  animation: fxQrScan 3.2s ease-in-out infinite;
+}
+
+@keyframes fxTapeRibbon {
+  0% {
+    transform: translate3d(-60%, 0, 0);
+  }
+  100% {
+    transform: translate3d(140%, 0, 0);
+  }
+}
+
+.fx-tape-ribbon {
+  will-change: transform;
+  animation: fxTapeRibbon 2.4s linear infinite;
+}
+
 /* Karaoke lyrics viewport mask & progressive teal-mint line sweep */
 .karaoke-scroll-mask {
   mask-image: linear-gradient(to bottom, transparent 0%, #000 13%, #000 87%, transparent 100%);

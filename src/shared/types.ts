@@ -76,10 +76,24 @@ export type ScreenThemeId =
 
 export type ScreenSlotThemeId = 'inherit' | ScreenThemeId;
 
-export type PlayerWidgetStyle = 'vinyl' | 'cover-card' | 'cassette' | 'minimal-wave';
+export type PlayerWidgetStyle =
+  | 'vinyl'
+  | 'cover-card'
+  | 'cassette'
+  | 'minimal-wave'
+  | 'aurora-orb'
+  | 'prism-stage';
 export type LyricsWidgetStyle = 'focus' | 'cinema' | 'book';
 export type QueueWidgetStyle = 'list' | 'cards' | 'minimal';
 export type QrWidgetStyle = 'classic' | 'poster' | 'minimal';
+
+export type WindowEffectId =
+  | 'none'
+  | 'aurora'
+  | 'pulse-ring'
+  | 'neon-flow'
+  | 'equalizer-bg'
+  | 'spotlight';
 
 export interface ScreenWidgetStyles {
   player: PlayerWidgetStyle;
@@ -88,11 +102,19 @@ export interface ScreenWidgetStyles {
   qr: QrWidgetStyle;
 }
 
+export interface ScreenWindowEffects {
+  player: WindowEffectId;
+  lyrics: WindowEffectId;
+  queue: WindowEffectId;
+  qr: WindowEffectId;
+}
+
 export interface ScreenLayoutConfig {
   globalTheme: ScreenThemeId;
   slots: Record<ScreenSlotId, ScreenWidgetType>;
   slotThemes: Record<ScreenSlotId, ScreenSlotThemeId>;
   widgetStyles: ScreenWidgetStyles;
+  windowEffects?: ScreenWindowEffects;
 }
 
 export type ScreenEffectType =
@@ -233,6 +255,8 @@ export const PLAYER_WIDGET_STYLES: readonly PlayerWidgetStyle[] = [
   'cover-card',
   'cassette',
   'minimal-wave',
+  'aurora-orb',
+  'prism-stage',
 ];
 
 export const LYRICS_WIDGET_STYLES: readonly LyricsWidgetStyle[] = [
@@ -253,11 +277,27 @@ export const QR_WIDGET_STYLES: readonly QrWidgetStyle[] = [
   'minimal',
 ];
 
+export const WINDOW_EFFECT_IDS: readonly WindowEffectId[] = [
+  'none',
+  'aurora',
+  'pulse-ring',
+  'neon-flow',
+  'equalizer-bg',
+  'spotlight',
+];
+
 export const DEFAULT_SCREEN_WIDGET_STYLES: ScreenWidgetStyles = {
   player: 'vinyl',
   lyrics: 'focus',
   queue: 'list',
   qr: 'classic',
+};
+
+export const DEFAULT_SCREEN_WINDOW_EFFECTS: ScreenWindowEffects = {
+  player: 'aurora',
+  lyrics: 'none',
+  queue: 'none',
+  qr: 'none',
 };
 
 export const SCREEN_EFFECT_TYPES: readonly ScreenEffectType[] = [
