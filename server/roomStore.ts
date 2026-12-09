@@ -168,7 +168,7 @@ function clampBeatBpm(v: unknown, fallback = 0): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
   const rounded = Math.round(v);
   if (rounded <= 0) return 0;
-  return Math.max(75, Math.min(165, rounded));
+  return Math.max(60, Math.min(195, rounded));
 }
 
 function sanitizeScreenEffects(raw: unknown): ScreenEffectsConfig {

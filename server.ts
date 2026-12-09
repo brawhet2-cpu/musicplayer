@@ -314,6 +314,88 @@ async function startServer(): Promise<void> {
     }
   });
 
+  // Lookup real song BPM via Deezer public search + track endpoint (cached in memory)
+  const trackBpmCache = new Map<string, number | null>();
+  app.get('/api/track-bpm', async (req, res) => {
+    const ip = getClientIp(req);
+    if (isRateLimited(`bpm:${ip}`, 45, 60_000)) {
+      res.json({ bpm: null });
+      return;
+    }
+
+    const title = typeof req.query?.title === 'string' ? req.query.title.trim().slice(0, 140) : '';
+    const artist = typeof req.query?.artist === 'string' ? req.query.artist.trim().slice(0, 100) : '';
+    if (!title) {
+      res.json({ bpm: null });
+      return;
+    }
+
+    const cleanTitle = title
+      .replace(/\s*[\(\[](official|audio|video|lyrics?|mv|hd|4k|feat\.?|ft\.?)[^\)\]]*[\)\]]/gi, '')
+      .trim();
+    const cleanArtist = artist.replace(/\s*-\s*topic$/i, '').trim();
+    const cacheKey = `${cleanArtist.toLowerCase()}|${cleanTitle.toLowerCase()}`;
+
+    if (trackBpmCache.has(cacheKey)) {
+      res.json({ bpm: trackBpmCache.get(cacheKey) ?? null });
+      return;
+    }
+
+    const rememberBpm = (val: number | null) => {
+      if (trackBpmCache.size >= 300) {
+        const oldest = trackBpmCache.keys().next().value;
+        if (oldest) trackBpmCache.delete(oldest);
+      }
+      trackBpmCache.set(cacheKey, val);
+    };
+
+    try {
+      const query = cleanArtist && !cleanTitle.toLowerCase().includes(cleanArtist.toLowerCase())
+        ? `${cleanArtist} ${cleanTitle}`
+        : cleanTitle;
+      const searchUrl = `https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=3`;
+      const searchResp = await fetch(searchUrl, {
+        signal: AbortSignal.timeout(3200),
+        headers: { Accept: 'application/json' },
+      });
+      if (!searchResp.ok) {
+        rememberBpm(null);
+        res.json({ bpm: null });
+        return;
+      }
+      const searchJson = (await searchResp.json()) as {
+        data?: Array<{ id?: number }>;
+      };
+      const candidates = (searchJson.data ?? [])
+        .map((item) => item.id)
+        .filter((id): id is number => typeof id === 'number' && Number.isFinite(id))
+        .slice(0, 2);
+
+      let foundBpm: number | null = null;
+      for (const trackId of candidates) {
+        const detailResp = await fetch(`https://api.deezer.com/track/${trackId}`, {
+          signal: AbortSignal.timeout(2600),
+          headers: { Accept: 'application/json' },
+        });
+        if (!detailResp.ok) continue;
+        const detail = (await detailResp.json()) as { bpm?: number };
+        if (typeof detail.bpm === 'number' && Number.isFinite(detail.bpm) && detail.bpm >= 55 && detail.bpm <= 205) {
+          let normalized = Math.round(detail.bpm);
+          // Fold half/double-time outliers into natural visual beat range (65..185)
+          if (normalized < 65) normalized *= 2;
+          if (normalized > 185) normalized = Math.round(normalized / 2);
+          foundBpm = Math.max(60, Math.min(195, normalized));
+          break;
+        }
+      }
+
+      rememberBpm(foundBpm);
+      res.json({ bpm: foundBpm });
+    } catch {
+      res.json({ bpm: null });
+    }
+  });
+
   // Fetch synced karaoke lyrics (LRC) or plain lyrics safely via allowlisted LRCLIB endpoint
   app.get('/api/lyrics', async (req, res) => {
     const ip = getClientIp(req);

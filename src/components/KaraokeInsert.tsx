@@ -492,7 +492,10 @@ export function KaraokeInsert({
       const scrollRef = mode === 'stage' ? stageScrollRef : inlineScrollRef;
       const lineRefs = mode === 'stage' ? stageLineRefs : inlineLineRefs;
       const isBookStyle = mode === 'screen' && lyricsStyle === 'book';
-      const isCenteredFocus = mode === 'stage' || (mode === 'screen' && lyricsStyle === 'focus');
+      const isNeonStageStyle = mode === 'screen' && lyricsStyle === 'neon-stage';
+      const isTypewriterStyle = mode === 'screen' && lyricsStyle === 'typewriter';
+      const isCenteredFocus =
+        mode === 'stage' || (mode === 'screen' && (lyricsStyle === 'focus' || isNeonStageStyle));
 
       return (
         <div className="relative h-full flex flex-col">
@@ -521,7 +524,11 @@ export function KaraokeInsert({
                   ? compact
                     ? `flex-1 min-h-0 px-2 py-10 space-y-2 ${isCenteredFocus ? 'text-center' : 'text-left'}`
                     : `flex-1 min-h-0 px-3 sm:px-6 py-16 ${
-                        isBookStyle ? 'space-y-3 text-left' : 'space-y-4 text-center'
+                        isBookStyle || isTypewriterStyle
+                          ? 'space-y-2.5 text-left'
+                          : isNeonStageStyle
+                            ? 'space-y-4 text-center'
+                            : 'space-y-4 text-center'
                       }`
                   : 'h-60 sm:h-64 px-2 sm:px-4 py-20 space-y-3'
             }`}
@@ -538,6 +545,8 @@ export function KaraokeInsert({
                     ...(accentSoftColor ? { '--karaoke-accent-soft': accentSoftColor } : {}),
                   } as CSSProperties)
                 : undefined;
+
+              const activeNeonBorder = accentColor || '#2DD4BF';
 
               return (
                 <button
@@ -556,51 +565,115 @@ export function KaraokeInsert({
                     isBookStyle
                       ? {
                           borderLeftColor: isActive
-                            ? accentColor || '#2DD4BF'
+                            ? activeNeonBorder
                             : 'rgba(255,255,255,0.08)',
                         }
-                      : undefined
+                      : isNeonStageStyle && isActive
+                        ? {
+                            borderColor: `${activeNeonBorder}66`,
+                            backgroundColor: `${activeNeonBorder}14`,
+                            boxShadow: `0 0 24px ${activeNeonBorder}22`,
+                          }
+                        : isTypewriterStyle && isActive
+                          ? {
+                              backgroundColor: 'rgba(255,255,255,0.05)',
+                              borderColor: `${activeNeonBorder}55`,
+                            }
+                          : undefined
                   }
                   className={`block w-full transition-opacity duration-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-teal-400/70 ${
                     isBookStyle
                       ? `border-l-2 pl-3.5 pr-2 py-1.5 rounded-r-lg text-left ${
                           isActive ? 'bg-white/[0.04]' : ''
                         }`
-                      : `rounded-lg px-2 py-1 ${isCenteredFocus ? 'text-center' : 'text-left'}`
+                      : isNeonStageStyle
+                        ? `rounded-2xl border px-3.5 py-2 text-center ${
+                            isActive
+                              ? isPlaying
+                                ? 'beat-pump'
+                                : ''
+                              : 'border-transparent'
+                          }`
+                        : isTypewriterStyle
+                          ? `rounded-lg border px-2.5 py-1.5 text-left ${
+                              isActive ? '' : 'border-transparent'
+                            }`
+                          : `rounded-lg px-2 py-1 ${isCenteredFocus ? 'text-center' : 'text-left'}`
                   } ${canSeek ? 'hover:bg-white/[0.04]' : 'cursor-default'}`}
                 >
-                  <span
-                    style={sweepStyle}
-                    className={`block font-[var(--font-display)] leading-snug transition-transform duration-200 ${
-                      isLarge && !compact
-                        ? isActive
-                          ? mode === 'stage'
-                            ? 'text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight karaoke-active-sweep scale-[1.02]'
-                            : isBookStyle
-                              ? 'text-lg sm:text-2xl font-bold tracking-tight karaoke-active-sweep'
-                              : 'text-xl sm:text-2xl xl:text-3xl font-extrabold tracking-tight karaoke-active-sweep scale-[1.02]'
-                          : isNext
-                            ? mode === 'stage'
-                              ? 'text-xl sm:text-2xl lg:text-3xl font-semibold text-slate-200/80'
-                              : isBookStyle
-                                ? 'text-base sm:text-lg font-medium text-slate-200/85'
-                                : 'text-lg sm:text-xl font-semibold text-slate-200/80'
-                            : isPast
-                              ? 'text-base sm:text-lg font-medium text-slate-500/55'
-                              : 'text-base sm:text-lg font-medium text-slate-400/70'
-                        : isActive
-                          ? compact
-                            ? 'text-base sm:text-lg font-bold tracking-tight karaoke-active-sweep'
-                            : 'text-lg sm:text-xl font-bold tracking-tight karaoke-active-sweep'
-                          : isNext
-                            ? 'text-sm font-medium text-slate-200/85'
-                            : isPast
-                              ? 'text-xs sm:text-sm font-normal text-slate-500/55'
-                              : 'text-xs sm:text-sm font-normal text-slate-400/75'
-                    }`}
-                  >
-                    {line.text}
-                  </span>
+                  {isTypewriterStyle ? (
+                    <span className="flex items-baseline gap-2.5 min-w-0 font-mono">
+                      <span
+                        className="text-[11px] tabular-nums shrink-0 opacity-75"
+                        style={{ color: isActive ? activeNeonBorder : '#64748B' }}
+                      >
+                        {formatTime(line.time)}
+                      </span>
+                      <span
+                        style={sweepStyle}
+                        className={`block leading-snug ${
+                          isActive
+                            ? compact
+                              ? 'text-sm sm:text-base font-bold karaoke-active-sweep'
+                              : 'text-base sm:text-xl font-bold karaoke-active-sweep'
+                            : isNext
+                              ? 'text-xs sm:text-sm text-slate-200/85'
+                              : isPast
+                                ? 'text-xs text-slate-500/55'
+                                : 'text-xs sm:text-sm text-slate-400/70'
+                        }`}
+                      >
+                        {isActive ? '▸ ' : ''}
+                        {line.text}
+                      </span>
+                    </span>
+                  ) : (
+                    <>
+                      <span
+                        style={sweepStyle}
+                        className={`block font-[var(--font-display)] leading-snug transition-transform duration-200 ${
+                          isLarge && !compact
+                            ? isActive
+                              ? mode === 'stage'
+                                ? 'text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight karaoke-active-sweep scale-[1.02]'
+                                : isBookStyle
+                                  ? 'text-lg sm:text-2xl font-bold tracking-tight karaoke-active-sweep'
+                                  : isNeonStageStyle
+                                    ? 'text-2xl sm:text-3xl xl:text-4xl font-black tracking-tight karaoke-active-sweep'
+                                    : 'text-xl sm:text-2xl xl:text-3xl font-extrabold tracking-tight karaoke-active-sweep scale-[1.02]'
+                              : isNext
+                                ? mode === 'stage'
+                                  ? 'text-xl sm:text-2xl lg:text-3xl font-semibold text-slate-200/80'
+                                  : isBookStyle
+                                    ? 'text-base sm:text-lg font-medium text-slate-200/85'
+                                    : 'text-lg sm:text-xl font-semibold text-slate-200/80'
+                                : isPast
+                                  ? 'text-base sm:text-lg font-medium text-slate-500/55'
+                                  : 'text-base sm:text-lg font-medium text-slate-400/70'
+                            : isActive
+                              ? compact
+                                ? 'text-base sm:text-lg font-bold tracking-tight karaoke-active-sweep'
+                                : 'text-lg sm:text-xl font-bold tracking-tight karaoke-active-sweep'
+                              : isNext
+                                ? 'text-sm font-medium text-slate-200/85'
+                                : isPast
+                                  ? 'text-xs sm:text-sm font-normal text-slate-500/55'
+                                  : 'text-xs sm:text-sm font-normal text-slate-400/75'
+                        }`}
+                      >
+                        {line.text}
+                      </span>
+                      {isNeonStageStyle && isActive ? (
+                        <span
+                          aria-hidden="true"
+                          className="block mx-auto mt-1.5 h-[2px] w-16 rounded-full"
+                          style={{
+                            background: `linear-gradient(90deg, transparent, ${activeNeonBorder}, transparent)`,
+                          }}
+                        />
+                      ) : null}
+                    </>
+                  )}
                 </button>
               );
             })}
@@ -621,9 +694,10 @@ export function KaraokeInsert({
       );
     }
 
-    // Plain Lyrics View (adapts to focus / cinema / book on Screen)
+    // Plain Lyrics View (adapts to focus / cinema / neon-stage / typewriter / book on Screen)
     const plainAlignClass =
-      mode === 'stage' || (mode === 'screen' && lyricsStyle !== 'book')
+      mode === 'stage' ||
+      (mode === 'screen' && lyricsStyle !== 'book' && lyricsStyle !== 'typewriter')
         ? 'text-center'
         : 'text-left';
 
@@ -640,6 +714,16 @@ export function KaraokeInsert({
         {lyrics.plainLines.map((line, idx) =>
           line === '' ? (
             <div key={`gap-${idx}`} className="h-3" />
+          ) : mode === 'screen' && lyricsStyle === 'typewriter' ? (
+            <p
+              key={`plain-${idx}`}
+              className="font-mono text-sm sm:text-base text-slate-200/90 leading-relaxed flex items-baseline gap-2.5"
+            >
+              <span className="text-[11px] tabular-nums text-slate-500 shrink-0">
+                {String(idx + 1).padStart(2, '0')}
+              </span>
+              <span>{line}</span>
+            </p>
           ) : (
             <p
               key={`plain-${idx}`}
@@ -651,7 +735,7 @@ export function KaraokeInsert({
               className={
                 isLarge
                   ? `${
-                      mode === 'screen' && lyricsStyle === 'cinema'
+                      mode === 'screen' && (lyricsStyle === 'cinema' || lyricsStyle === 'neon-stage')
                         ? 'text-xl sm:text-2xl font-bold text-slate-50'
                         : mode === 'screen' && lyricsStyle === 'book'
                           ? 'text-base sm:text-xl font-medium text-slate-100/90 border-l-2 pl-3'

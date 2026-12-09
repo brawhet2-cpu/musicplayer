@@ -82,10 +82,21 @@ export type PlayerWidgetStyle =
   | 'cassette'
   | 'minimal-wave'
   | 'aurora-orb'
-  | 'prism-stage';
-export type LyricsWidgetStyle = 'focus' | 'cinema' | 'book';
-export type QueueWidgetStyle = 'list' | 'cards' | 'minimal';
-export type QrWidgetStyle = 'classic' | 'poster' | 'minimal';
+  | 'prism-stage'
+  | 'subwoofer'
+  | 'cd-jewel'
+  | 'club-radar'
+  | 'editorial-cover';
+export type LyricsWidgetStyle = 'focus' | 'cinema' | 'book' | 'neon-stage' | 'typewriter';
+export type QueueWidgetStyle = 'list' | 'cards' | 'minimal' | 'timeline' | 'vinyl-stack';
+export type QrWidgetStyle =
+  | 'classic'
+  | 'poster'
+  | 'minimal'
+  | 'neon-hex'
+  | 'orbit-badge'
+  | 'ticket-pass'
+  | 'cyber-card';
 
 export type WindowEffectId =
   | 'none'
@@ -314,24 +325,36 @@ export const PLAYER_WIDGET_STYLES: readonly PlayerWidgetStyle[] = [
   'minimal-wave',
   'aurora-orb',
   'prism-stage',
+  'subwoofer',
+  'cd-jewel',
+  'club-radar',
+  'editorial-cover',
 ];
 
 export const LYRICS_WIDGET_STYLES: readonly LyricsWidgetStyle[] = [
   'focus',
   'cinema',
   'book',
+  'neon-stage',
+  'typewriter',
 ];
 
 export const QUEUE_WIDGET_STYLES: readonly QueueWidgetStyle[] = [
   'list',
   'cards',
   'minimal',
+  'timeline',
+  'vinyl-stack',
 ];
 
 export const QR_WIDGET_STYLES: readonly QrWidgetStyle[] = [
   'classic',
   'poster',
   'minimal',
+  'neon-hex',
+  'orbit-badge',
+  'ticket-pass',
+  'cyber-card',
 ];
 
 export const WINDOW_EFFECT_IDS: readonly WindowEffectId[] = [

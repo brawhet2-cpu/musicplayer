@@ -1,5 +1,89 @@
 [
   {
+    "code": "K7UDMC",
+    "screenCode": "TVVJGJ",
+    "name": "Test",
+    "hostToken": "b944d0a1e0703a064f21a5ead5583a5c214442fcd67eff00",
+    "settings": {
+      "moderationEnabled": true,
+      "allowGuestNotes": true,
+      "maxPendingPerGuest": 5,
+      "guestTimeoutSec": 120,
+      "crossfade": {
+        "enabled": true,
+        "durationSec": 6
+      }
+    },
+    "screenDisplay": {
+      "showLyrics": true,
+      "showQueue": true,
+      "showQr": true
+    },
+    "screenLayout": {
+      "globalTheme": "midnight-teal",
+      "slots": {
+        "main": "player",
+        "topRight": "lyrics",
+        "bottomLeft": "queue",
+        "bottomRight": "qr"
+      },
+      "slotThemes": {
+        "main": "inherit",
+        "topRight": "inherit",
+        "bottomLeft": "inherit",
+        "bottomRight": "inherit"
+      },
+      "slotCustomColors": {},
+      "customGlobalColors": {},
+      "widgetStyles": {
+        "player": "subwoofer",
+        "lyrics": "neon-stage",
+        "queue": "timeline",
+        "qr": "neon-hex"
+      },
+      "windowFrames": {
+        "player": "clean",
+        "lyrics": "clean",
+        "queue": "clean",
+        "qr": "clean"
+      },
+      "windowEffects": {
+        "player": [
+          "aurora"
+        ],
+        "lyrics": [],
+        "queue": [],
+        "qr": []
+      },
+      "windowEffectColors": {
+        "player": null,
+        "lyrics": null,
+        "queue": null,
+        "qr": null
+      },
+      "beatSync": true,
+      "beatBpm": 128
+    },
+    "screenEffects": {
+      "type": "none",
+      "intensity": "medium",
+      "speed": 1,
+      "wind": 0.15,
+      "opacity": 0.78,
+      "reactToPlayback": true,
+      "applyToSite": true,
+      "colorOverride": null
+    },
+    "customLyrics": null,
+    "lyricsOffsetSec": 0,
+    "nowPlaying": null,
+    "queue": [],
+    "pending": [],
+    "history": [],
+    "createdAt": 1796813257760,
+    "updatedAt": 1796813258085
+  },
+  {
     "code": "PXMZEF",
     "screenCode": "TVTQXY",
     "name": "Smoke Test Room",
@@ -8,12 +92,71 @@
       "moderationEnabled": true,
       "allowGuestNotes": true,
       "maxPendingPerGuest": 5,
-      "guestTimeoutSec": 60
+      "guestTimeoutSec": 60,
+      "crossfade": {
+        "enabled": true,
+        "durationSec": 6
+      }
     },
     "screenDisplay": {
       "showLyrics": true,
       "showQueue": false,
       "showQr": false
+    },
+    "screenLayout": {
+      "globalTheme": "midnight-teal",
+      "slots": {
+        "main": "player",
+        "topRight": "lyrics",
+        "bottomLeft": "none",
+        "bottomRight": "none"
+      },
+      "slotThemes": {
+        "main": "inherit",
+        "topRight": "inherit",
+        "bottomLeft": "inherit",
+        "bottomRight": "inherit"
+      },
+      "slotCustomColors": {},
+      "customGlobalColors": {},
+      "widgetStyles": {
+        "player": "vinyl",
+        "lyrics": "focus",
+        "queue": "list",
+        "qr": "classic"
+      },
+      "windowFrames": {
+        "player": "clean",
+        "lyrics": "clean",
+        "queue": "clean",
+        "qr": "clean"
+      },
+      "windowEffects": {
+        "player": [
+          "aurora"
+        ],
+        "lyrics": [],
+        "queue": [],
+        "qr": []
+      },
+      "windowEffectColors": {
+        "player": null,
+        "lyrics": null,
+        "queue": null,
+        "qr": null
+      },
+      "beatSync": true,
+      "beatBpm": 0
+    },
+    "screenEffects": {
+      "type": "none",
+      "intensity": "medium",
+      "speed": 1,
+      "wind": 0.15,
+      "opacity": 0.78,
+      "reactToPlayback": true,
+      "applyToSite": true,
+      "colorOverride": null
     },
     "customLyrics": {
       "trackId": null,
@@ -49,12 +192,71 @@
       "moderationEnabled": true,
       "allowGuestNotes": true,
       "maxPendingPerGuest": 5,
-      "guestTimeoutSec": 60
+      "guestTimeoutSec": 60,
+      "crossfade": {
+        "enabled": true,
+        "durationSec": 6
+      }
     },
     "screenDisplay": {
       "showLyrics": true,
       "showQueue": false,
       "showQr": false
+    },
+    "screenLayout": {
+      "globalTheme": "midnight-teal",
+      "slots": {
+        "main": "player",
+        "topRight": "lyrics",
+        "bottomLeft": "none",
+        "bottomRight": "none"
+      },
+      "slotThemes": {
+        "main": "inherit",
+        "topRight": "inherit",
+        "bottomLeft": "inherit",
+        "bottomRight": "inherit"
+      },
+      "slotCustomColors": {},
+      "customGlobalColors": {},
+      "widgetStyles": {
+        "player": "vinyl",
+        "lyrics": "focus",
+        "queue": "list",
+        "qr": "classic"
+      },
+      "windowFrames": {
+        "player": "clean",
+        "lyrics": "clean",
+        "queue": "clean",
+        "qr": "clean"
+      },
+      "windowEffects": {
+        "player": [
+          "aurora"
+        ],
+        "lyrics": [],
+        "queue": [],
+        "qr": []
+      },
+      "windowEffectColors": {
+        "player": null,
+        "lyrics": null,
+        "queue": null,
+        "qr": null
+      },
+      "beatSync": true,
+      "beatBpm": 0
+    },
+    "screenEffects": {
+      "type": "none",
+      "intensity": "medium",
+      "speed": 1,
+      "wind": 0.15,
+      "opacity": 0.78,
+      "reactToPlayback": true,
+      "applyToSite": true,
+      "colorOverride": null
     },
     "customLyrics": {
       "trackId": null,
@@ -90,12 +292,71 @@
       "moderationEnabled": true,
       "allowGuestNotes": true,
       "maxPendingPerGuest": 5,
-      "guestTimeoutSec": 120
+      "guestTimeoutSec": 120,
+      "crossfade": {
+        "enabled": true,
+        "durationSec": 6
+      }
     },
     "screenDisplay": {
       "showLyrics": true,
       "showQueue": true,
       "showQr": true
+    },
+    "screenLayout": {
+      "globalTheme": "midnight-teal",
+      "slots": {
+        "main": "player",
+        "topRight": "lyrics",
+        "bottomLeft": "queue",
+        "bottomRight": "qr"
+      },
+      "slotThemes": {
+        "main": "inherit",
+        "topRight": "inherit",
+        "bottomLeft": "inherit",
+        "bottomRight": "inherit"
+      },
+      "slotCustomColors": {},
+      "customGlobalColors": {},
+      "widgetStyles": {
+        "player": "vinyl",
+        "lyrics": "focus",
+        "queue": "list",
+        "qr": "classic"
+      },
+      "windowFrames": {
+        "player": "clean",
+        "lyrics": "clean",
+        "queue": "clean",
+        "qr": "clean"
+      },
+      "windowEffects": {
+        "player": [
+          "aurora"
+        ],
+        "lyrics": [],
+        "queue": [],
+        "qr": []
+      },
+      "windowEffectColors": {
+        "player": null,
+        "lyrics": null,
+        "queue": null,
+        "qr": null
+      },
+      "beatSync": true,
+      "beatBpm": 0
+    },
+    "screenEffects": {
+      "type": "none",
+      "intensity": "medium",
+      "speed": 1,
+      "wind": 0.15,
+      "opacity": 0.78,
+      "reactToPlayback": true,
+      "applyToSite": true,
+      "colorOverride": null
     },
     "customLyrics": null,
     "lyricsOffsetSec": 0,
@@ -115,12 +376,71 @@
       "moderationEnabled": true,
       "allowGuestNotes": true,
       "maxPendingPerGuest": 5,
-      "guestTimeoutSec": 120
+      "guestTimeoutSec": 120,
+      "crossfade": {
+        "enabled": true,
+        "durationSec": 6
+      }
     },
     "screenDisplay": {
       "showLyrics": true,
       "showQueue": true,
       "showQr": true
+    },
+    "screenLayout": {
+      "globalTheme": "midnight-teal",
+      "slots": {
+        "main": "player",
+        "topRight": "lyrics",
+        "bottomLeft": "queue",
+        "bottomRight": "qr"
+      },
+      "slotThemes": {
+        "main": "inherit",
+        "topRight": "inherit",
+        "bottomLeft": "inherit",
+        "bottomRight": "inherit"
+      },
+      "slotCustomColors": {},
+      "customGlobalColors": {},
+      "widgetStyles": {
+        "player": "vinyl",
+        "lyrics": "focus",
+        "queue": "list",
+        "qr": "classic"
+      },
+      "windowFrames": {
+        "player": "clean",
+        "lyrics": "clean",
+        "queue": "clean",
+        "qr": "clean"
+      },
+      "windowEffects": {
+        "player": [
+          "aurora"
+        ],
+        "lyrics": [],
+        "queue": [],
+        "qr": []
+      },
+      "windowEffectColors": {
+        "player": null,
+        "lyrics": null,
+        "queue": null,
+        "qr": null
+      },
+      "beatSync": true,
+      "beatBpm": 0
+    },
+    "screenEffects": {
+      "type": "none",
+      "intensity": "medium",
+      "speed": 1,
+      "wind": 0.15,
+      "opacity": 0.78,
+      "reactToPlayback": true,
+      "applyToSite": true,
+      "colorOverride": null
     },
     "customLyrics": null,
     "lyricsOffsetSec": 0,

@@ -409,6 +409,83 @@ input[type="range"].console-range-overlay::-moz-range-track {
   animation: fxTapeRibbon calc(var(--beat-dur, 0.52s) * 4) linear infinite;
 }
 
+/* Direct beat-locked GPU transforms driven by useBeatPulse (--beat-scale / --beat-glow) */
+.beat-pump {
+  transform: scale(var(--beat-scale, 1)) translateZ(0);
+  will-change: transform;
+}
+
+.beat-pump-strong {
+  transform: scale(var(--beat-scale-strong, 1)) translateZ(0);
+  will-change: transform;
+}
+
+.beat-glow-op {
+  opacity: var(--beat-glow, 0.32);
+  will-change: opacity;
+}
+
+@keyframes fxRadarSweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.fx-radar-sweep {
+  will-change: transform;
+  animation: fxRadarSweep calc(var(--beat-dur, 0.52s) * 4) linear infinite;
+}
+
+@keyframes fxTicketShimmer {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.45;
+  }
+  65% {
+    transform: translate3d(240%, 0, 0) skewX(-20deg);
+    opacity: 0.25;
+  }
+  100% {
+    transform: translate3d(240%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.fx-ticket-shimmer {
+  will-change: transform, opacity;
+  animation: fxTicketShimmer calc(var(--beat-dur, 0.52s) * 6) ease-in-out infinite;
+}
+
+.qr-oct-clip {
+  clip-path: polygon(
+    18px 0%,
+    calc(100% - 18px) 0%,
+    100% 18px,
+    100% calc(100% - 18px),
+    calc(100% - 18px) 100%,
+    18px 100%,
+    0% calc(100% - 18px),
+    0% 18px
+  );
+}
+
+.qr-cyber-clip {
+  clip-path: polygon(
+    16px 0%,
+    100% 0%,
+    100% calc(100% - 16px),
+    calc(100% - 16px) 100%,
+    0% 100%,
+    0% 16px
+  );
+}
+
 /* Karaoke lyrics viewport mask & progressive teal-mint line sweep */
 .karaoke-scroll-mask {
   mask-image: linear-gradient(to bottom, transparent 0%, #000 13%, #000 87%, transparent 100%);

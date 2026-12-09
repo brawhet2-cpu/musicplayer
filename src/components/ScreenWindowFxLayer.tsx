@@ -109,12 +109,12 @@ function renderSingleEffect(
         style={{ opacity: stackDim }}
       >
         <div
-          className="absolute rounded-full"
+          className={`absolute rounded-full ${isPlaying ? 'beat-pump beat-glow-op' : ''}`}
           style={{
             width: '72cqmin',
             height: '72cqmin',
-            background: `radial-gradient(circle, ${rgbaFromHex(primary, 0.24)} 0%, transparent 68%)`,
-            opacity: isPlaying ? 0.65 : 0.25,
+            background: `radial-gradient(circle, ${rgbaFromHex(primary, 0.34)} 0%, transparent 68%)`,
+            ...(!isPlaying ? { opacity: 0.25 } : {}),
           }}
         />
         {delays.map((delay, idx) => (
@@ -320,14 +320,14 @@ function renderSingleEffect(
     );
   }
 
-  // beat-frame
+  // beat-frame (directly driven by --beat-glow for tight beat-locked thump!)
   return (
     <div key={effect} className="absolute inset-0 rounded-[inherit] overflow-hidden">
       <div
-        className={`fx-beat-frame ${pausedClass} absolute inset-0 rounded-[inherit]`}
+        className={`${isPlaying ? 'beat-glow-op' : 'opacity-25'} absolute inset-0 rounded-[inherit]`}
         style={{
-          border: `1.5px solid ${rgbaFromHex(primary, 0.72)}`,
-          boxShadow: `inset 0 0 ${compact ? 14 : 26}px ${rgbaFromHex(primary, 0.28)}, inset 0 0 ${compact ? 6 : 12}px ${rgbaFromHex(secondary, 0.22)}`,
+          border: `1.5px solid ${rgbaFromHex(primary, 0.82)}`,
+          boxShadow: `inset 0 0 ${compact ? 16 : 30}px ${rgbaFromHex(primary, 0.34)}, inset 0 0 ${compact ? 8 : 14}px ${rgbaFromHex(secondary, 0.26)}`,
         }}
       />
     </div>

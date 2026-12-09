@@ -123,6 +123,8 @@ export function ScreenLayoutStudio({
 }: ScreenLayoutStudioProps) {
   const [selectedSlot, setSelectedSlot] = useState<ScreenSlotId>('main');
   const [bpmDraft, setBpmDraft] = useState<number>(layout.beatBpm ?? 0);
+  const [tapCount, setTapCount] = useState(0);
+  const tapTimesRef = useRef<number[]>([]);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onUpdateRef = useRef(onUpdateLayout);
   onUpdateRef.current = onUpdateLayout;
@@ -145,6 +147,28 @@ export function ScreenLayoutStudio({
     }, 140);
   };
 
+  const handleTapBpm = () => {
+    const now = performance.now();
+    const recent = tapTimesRef.current.filter((t) => now - t < 2400);
+    recent.push(now);
+    const trimmed = recent.slice(-8);
+    tapTimesRef.current = trimmed;
+    setTapCount(trimmed.length);
+
+    if (trimmed.length >= 2) {
+      const intervals: number[] = [];
+      for (let i = 1; i < trimmed.length; i++) {
+        intervals.push(trimmed[i] - trimmed[i - 1]);
+      }
+      const avgMs = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+      if (avgMs > 250 && avgMs < 1300) {
+        const computedBpm = Math.max(60, Math.min(195, Math.round(60000 / avgMs)));
+        setBpmDraft(computedBpm);
+        onUpdateLayout({ beatBpm: computedBpm });
+      }
+    }
+  };
+
   const customGlobalColors = layout.customGlobalColors ?? {};
   const slotCustomColors = layout.slotCustomColors ?? {};
   const globalThemeTokens = resolveThemeTokens(
@@ -160,7 +184,7 @@ export function ScreenLayoutStudio({
     ...(layout.windowEffectColors ?? {}),
   };
   const beatSync = layout.beatSync !== false;
-  const previewBpm = bpmDraft >= 75 ? bpmDraft : 118;
+  const previewBpm = bpmDraft >= 60 ? bpmDraft : 118;
   const previewBeatDur = beatSync ? `${(60 / previewBpm).toFixed(3)}s` : '0.620s';
 
   const selectedWidget = layout.slots[selectedSlot];
@@ -468,7 +492,7 @@ export function ScreenLayoutStudio({
             <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
               <span>Предпросмотр Экрана (16:9)</span>
               <span style={{ color: globalThemeTokens.accentText }}>
-                {beatSync ? `Ритм ${bpmDraft >= 75 ? `${bpmDraft} BPM` : 'Авто'}` : 'Без ритма'} · {globalThemeTokens.label}
+                {beatSync ? `Ритм ${bpmDraft >= 60 ? `${bpmDraft} BPM` : 'Авто'}` : 'Без ритма'} · {globalThemeTokens.label}
               </span>
             </div>
 
@@ -729,7 +753,7 @@ export function ScreenLayoutStudio({
               </h3>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed max-w-xl">
-              Эффекты окон и пульсация подстраиваются под темп трека прямо на GPU без нагрузки на процессор. В режиме «Авто» ритм подбирается под каждую песню сам.
+              В режиме «Авто» определяется реальный BPM песни, а на самом Экране можно одним нажатием включить «Живой бит» по микрофону.
             </p>
           </div>
 
@@ -756,6 +780,8 @@ export function ScreenLayoutStudio({
                     key={preset.bpm}
                     type="button"
                     onClick={() => {
+                      tapTimesRef.current = [];
+                      setTapCount(0);
                       setBpmDraft(preset.bpm);
                       onUpdateLayout({ beatBpm: preset.bpm });
                     }}
@@ -769,6 +795,16 @@ export function ScreenLayoutStudio({
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={handleTapBpm}
+                className="px-3 py-1.5 rounded-lg border border-teal-400/40 bg-teal-400/15 hover:bg-teal-400/25 active:scale-95 text-xs font-semibold text-teal-200 transition-all whitespace-nowrap"
+              >
+                {tapCount >= 2 && bpmDraft >= 60
+                  ? `Настучать бит · ${bpmDraft}`
+                  : 'Настучать бит (Tap)'}
+              </button>
             </div>
 
             <div className="space-y-1">
@@ -777,16 +813,16 @@ export function ScreenLayoutStudio({
                   Точный темп вручную:
                 </label>
                 <span className="font-mono tabular-nums text-teal-300">
-                  {bpmDraft >= 75 ? `${bpmDraft} BPM` : 'Авто по треку'}
+                  {bpmDraft >= 60 ? `${bpmDraft} BPM` : 'Авто по треку'}
                 </span>
               </div>
               <input
                 id="beat-bpm-slider"
                 type="range"
-                min={75}
-                max={165}
+                min={60}
+                max={195}
                 step={1}
-                value={bpmDraft >= 75 ? bpmDraft : 118}
+                value={bpmDraft >= 60 ? bpmDraft : 118}
                 onChange={(e) => {
                   const val = Number(e.target.value);
                   setBpmDraft(val);
@@ -880,12 +916,10 @@ export function ScreenLayoutStudio({
                 </div>
 
                 <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
-                  <p className="text-[10px] text-slate-400">Оформление внутри:</p>
-                  <div
-                    className={`grid gap-1.5 ${
-                      key === 'player' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-3'
-                    }`}
-                  >
+                  <p className="text-[10px] text-slate-400">
+                    Вид секции ({options.length} вариантов):
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                     {options.map((opt) => {
                       const active = widgetStyles[key] === opt.id;
                       return (

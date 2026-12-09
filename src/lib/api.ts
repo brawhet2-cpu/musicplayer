@@ -98,6 +98,33 @@ export async function searchTracks(
   return requestJson<{ tracks: ResolvedTrackMeta[] }>(`/api/search-tracks?${sp.toString()}`);
 }
 
+const CLIENT_BPM_CACHE = new Map<string, number | null>();
+
+export async function fetchTrackBpm(title: string, artist: string): Promise<number | null> {
+  const key = `${artist.trim().toLowerCase()}|${title.trim().toLowerCase()}`;
+  if (!title.trim()) return null;
+  if (CLIENT_BPM_CACHE.has(key)) {
+    return CLIENT_BPM_CACHE.get(key) ?? null;
+  }
+  try {
+    const sp = new URLSearchParams({ title });
+    if (artist.trim()) sp.set('artist', artist);
+    const res = await requestJson<{ bpm?: number | null }>(`/api/track-bpm?${sp.toString()}`);
+    const bpm =
+      typeof res.bpm === 'number' && Number.isFinite(res.bpm) && res.bpm >= 60 && res.bpm <= 195
+        ? Math.round(res.bpm)
+        : null;
+    if (CLIENT_BPM_CACHE.size > 120) {
+      const first = CLIENT_BPM_CACHE.keys().next().value;
+      if (first) CLIENT_BPM_CACHE.delete(first);
+    }
+    CLIENT_BPM_CACHE.set(key, bpm);
+    return bpm;
+  } catch {
+    return null;
+  }
+}
+
 // Client-side lyrics cache so preloaded next tracks show lyrics instantly with zero spinner
 const CLIENT_LYRICS_CACHE = new Map<string, TrackLyricsResponse>();
 

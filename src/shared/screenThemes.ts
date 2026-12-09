@@ -406,6 +406,10 @@ export interface WidgetStyleOption<T extends string> {
 
 export const PLAYER_STYLE_OPTIONS: Array<WidgetStyleOption<PlayerWidgetStyle>> = [
   { id: 'vinyl', label: 'Винил', hint: 'Крутящаяся пластинка и кольца' },
+  { id: 'subwoofer', label: 'Сабвуфер', hint: 'Качающий динамик прямо под бит' },
+  { id: 'cd-jewel', label: 'Компакт-диск', hint: 'Переливающийся CD в футляре' },
+  { id: 'club-radar', label: 'Радар DJ', hint: 'Луч радара и битовые дуги' },
+  { id: 'editorial-cover', label: 'Афиша', hint: 'Крупный журнал и лента BPM' },
   { id: 'aurora-orb', label: 'Орбита', hint: 'Сфера с тремя живыми кольцами' },
   { id: 'prism-stage', label: 'Сцена', hint: 'Концертный постер и спектр' },
   { id: 'cover-card', label: 'Обложка', hint: 'Парящий постер в светящейся рамке' },
@@ -416,18 +420,26 @@ export const PLAYER_STYLE_OPTIONS: Array<WidgetStyleOption<PlayerWidgetStyle>> =
 export const LYRICS_STYLE_OPTIONS: Array<WidgetStyleOption<LyricsWidgetStyle>> = [
   { id: 'focus', label: 'Фокус', hint: 'Классическая лента караоке' },
   { id: 'cinema', label: 'Кинотитр', hint: 'Светящаяся сцена по центру' },
+  { id: 'neon-stage', label: 'Неон-сцена', hint: 'Яркий акцент строки в такт биту' },
+  { id: 'typewriter', label: 'Суфлёр', hint: 'Студийный моноширинный таймкод' },
   { id: 'book', label: 'Лист', hint: 'Книжная колонка с маркером' },
 ];
 
 export const QUEUE_STYLE_OPTIONS: Array<WidgetStyleOption<QueueWidgetStyle>> = [
   { id: 'list', label: 'Список', hint: 'Компактный список с обложками' },
   { id: 'cards', label: 'Карточки', hint: 'Сияющий акцент на следующем треке' },
+  { id: 'timeline', label: 'Таймлайн', hint: 'Линия эфира с пульсирующим узлом' },
+  { id: 'vinyl-stack', label: 'Конверты', hint: 'Пластинки с выглядывающим диском' },
   { id: 'minimal', label: 'Лайнап', hint: 'Чистый текстовый треклист' },
 ];
 
 export const QR_STYLE_OPTIONS: Array<WidgetStyleOption<QrWidgetStyle>> = [
   { id: 'classic', label: 'Классика', hint: 'Белая карточка и код комнаты' },
   { id: 'poster', label: 'Афиша', hint: 'Живая рамка-сканер и заголовок' },
+  { id: 'neon-hex', label: 'Неон-шестигранник', hint: 'Восьмиугольный бейдж и мягкие точки' },
+  { id: 'orbit-badge', label: 'Орбита-медальон', hint: 'Круглый знак с живыми кольцами' },
+  { id: 'ticket-pass', label: 'VIP-билет', hint: 'Клубный пропуск с перфорацией' },
+  { id: 'cyber-card', label: 'Кибер-карта', hint: 'Скошенная карта с бегущим неоном' },
   { id: 'minimal', label: 'Минимал', hint: 'Максимальный QR без лишнего' },
 ];
 
