@@ -46,6 +46,7 @@ import {
 import {
   DEFAULT_SCREEN_EFFECTS,
   type CrossfadeSettings,
+  type CustomThemeColors,
   type PlaybackTelemetry,
   type PublicRoomState,
   type RemotePlaybackCommand,
@@ -56,14 +57,16 @@ import {
   type ScreenThemeId,
   type ScreenWidgetStyles,
   type ScreenWidgetType,
+  type ScreenWindowEffectColors,
   type ScreenWindowEffects,
   type TrackItem,
 } from '../shared/types';
-import { DEFAULT_SCREEN_LAYOUT } from '../shared/screenThemes';
+import { DEFAULT_SCREEN_LAYOUT, resolveThemeTokens } from '../shared/screenThemes';
 import { AddTrackModal } from './AddTrackModal';
 import { HostPlayer } from './HostPlayer';
 import { QrCodeCanvas } from './QrCodeCanvas';
 import { QrModal } from './QrModal';
+import { ScreenEffectsCanvas } from './ScreenEffectsCanvas';
 import { getScreenEffectLabel, ScreenEffectsStudio } from './ScreenEffectsStudio';
 import { ScreenLayoutStudio } from './ScreenLayoutStudio';
 import { TrackCover } from './TrackCover';
@@ -216,8 +219,13 @@ export function HostView({
     globalTheme?: ScreenThemeId;
     slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
     slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
+    slotCustomColors?: Partial<Record<ScreenSlotId, string | null>>;
+    customGlobalColors?: CustomThemeColors;
     widgetStyles?: Partial<ScreenWidgetStyles>;
     windowEffects?: Partial<ScreenWindowEffects>;
+    windowEffectColors?: Partial<ScreenWindowEffectColors>;
+    beatSync?: boolean;
+    beatBpm?: number;
   }) => {
     runHostAction('screen-layout', () =>
       updateRoomSettings(room.code, { screenLayout: patch }, hostToken)
@@ -343,9 +351,31 @@ export function HostView({
 
   const isPurePlayerMode =
     !room.screenDisplay.showLyrics && !room.screenDisplay.showQueue && !room.screenDisplay.showQr;
+  const activeScreenEffects = room.screenEffects ?? DEFAULT_SCREEN_EFFECTS;
+  const activeScreenLayout = room.screenLayout ?? DEFAULT_SCREEN_LAYOUT;
+  const hostSiteAccent = resolveThemeTokens(
+    activeScreenLayout.globalTheme,
+    activeScreenLayout.globalTheme,
+    activeScreenLayout.customGlobalColors
+  ).accent;
+  const showSiteBackdrop =
+    activeScreenEffects.type !== 'none' && activeScreenEffects.applyToSite !== false;
 
   return (
-    <div className="min-h-screen bg-[#090E14] text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[#090E14] text-slate-100 flex flex-col relative">
+      {showSiteBackdrop ? (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+          <ScreenEffectsCanvas
+            config={{
+              ...activeScreenEffects,
+              opacity: Math.max(0.25, Math.round(activeScreenEffects.opacity * 0.62 * 100) / 100),
+            }}
+            isPlaying={Boolean(room.nowPlaying)}
+            accentColor={hostSiteAccent}
+          />
+        </div>
+      ) : null}
+
       {/* Strict 3-Zone Top Bar Contract */}
       <header className="sticky top-0 z-30 bg-[#090E14]/90 backdrop-blur-md border-b border-white/[0.08]">
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
@@ -428,7 +458,7 @@ export function HostView({
       </header>
 
       {/* Main Moderator Console */}
-      <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main className="relative z-10 flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {/* Workspace Context Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-4 pb-6 mb-6 border-b border-white/[0.07]">
           <div className="space-y-1">

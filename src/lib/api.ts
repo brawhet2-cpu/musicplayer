@@ -1,6 +1,7 @@
 import type {
   CreateRoomResponse,
   CrossfadeSettings,
+  CustomThemeColors,
   JoinCodeLookupResponse,
   PublicRoomState,
   ResolvedTrackMeta,
@@ -11,6 +12,7 @@ import type {
   ScreenThemeId,
   ScreenWidgetStyles,
   ScreenWidgetType,
+  ScreenWindowEffectColors,
   ScreenWindowEffects,
   SearchSourceFilter,
   TrackItem,
@@ -303,8 +305,13 @@ export async function updateRoomSettings(
       globalTheme?: ScreenThemeId;
       slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
       slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
+      slotCustomColors?: Partial<Record<ScreenSlotId, string | null>>;
+      customGlobalColors?: CustomThemeColors;
       widgetStyles?: Partial<ScreenWidgetStyles>;
       windowEffects?: Partial<ScreenWindowEffects>;
+      windowEffectColors?: Partial<ScreenWindowEffectColors>;
+      beatSync?: boolean;
+      beatBpm?: number;
     };
     screenEffects?: Partial<ScreenEffectsConfig>;
     lyricsOffsetSec?: number;

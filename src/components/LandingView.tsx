@@ -1,6 +1,19 @@
 import { ArrowRight, Loader2, Monitor, Radio } from 'lucide-react';
 import { useState } from 'react';
+import type { ScreenEffectsConfig } from '../shared/types';
+import { ScreenEffectsCanvas } from './ScreenEffectsCanvas';
 import { STUDIO_HERO_ART } from './TrackCover';
+
+const LANDING_AMBIENT_FX: ScreenEffectsConfig = {
+  type: 'dust',
+  intensity: 'low',
+  speed: 0.75,
+  wind: 0.12,
+  opacity: 0.42,
+  reactToPlayback: false,
+  applyToSite: true,
+  colorOverride: null,
+};
 
 interface LandingViewProps {
   creating: boolean;
@@ -33,9 +46,17 @@ export function LandingView({
   };
 
   return (
-    <div className="min-h-screen bg-[#090E14] text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[#090E14] text-slate-100 flex flex-col relative">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <ScreenEffectsCanvas
+          config={LANDING_AMBIENT_FX}
+          isPlaying
+          accentColor="#2DD4BF"
+        />
+      </div>
+
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="border-b border-white/[0.08]">
+      <header className="relative z-10 border-b border-white/[0.08]">
         <div className="max-w-[1320px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
           <span className="text-xl font-extrabold tracking-tight font-[var(--font-display)] text-slate-50 whitespace-nowrap shrink-0">
             Эфир
@@ -68,7 +89,7 @@ export function LandingView({
         </div>
       </header>
 
-      <main className="flex-1 max-w-[1320px] w-full mx-auto px-5 sm:px-8 py-10 lg:py-14 space-y-16">
+      <main className="relative z-10 flex-1 max-w-[1320px] w-full mx-auto px-5 sm:px-8 py-10 lg:py-14 space-y-16">
         {/* Balanced 2-Column Hero Split */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-between gap-8 py-2">

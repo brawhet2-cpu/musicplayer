@@ -93,7 +93,14 @@ export type WindowEffectId =
   | 'pulse-ring'
   | 'neon-flow'
   | 'equalizer-bg'
-  | 'spotlight';
+  | 'spotlight'
+  | 'prism-rays'
+  | 'cyber-grid'
+  | 'wave-ribbon'
+  | 'corner-glow'
+  | 'beat-frame';
+
+export type ActiveWindowEffectId = Exclude<WindowEffectId, 'none'>;
 
 export interface ScreenWidgetStyles {
   player: PlayerWidgetStyle;
@@ -102,23 +109,51 @@ export interface ScreenWidgetStyles {
   qr: QrWidgetStyle;
 }
 
+/** Combinable list of active window effects per widget (legacy single string also normalized automatically) */
 export interface ScreenWindowEffects {
-  player: WindowEffectId;
-  lyrics: WindowEffectId;
-  queue: WindowEffectId;
-  qr: WindowEffectId;
+  player: WindowEffectId[];
+  lyrics: WindowEffectId[];
+  queue: WindowEffectId[];
+  qr: WindowEffectId[];
+}
+
+/** Optional custom hex color ('#RRGGBB') or 'rainbow' per widget's window effects (null = inherit theme accent) */
+export interface ScreenWindowEffectColors {
+  player: string | null;
+  lyrics: string | null;
+  queue: string | null;
+  qr: string | null;
+}
+
+/** Free-form custom color overrides for the global theme */
+export interface CustomThemeColors {
+  canvasBg?: string | null;
+  tileBg?: string | null;
+  accent?: string | null;
+  accentSecondary?: string | null;
 }
 
 export interface ScreenLayoutConfig {
   globalTheme: ScreenThemeId;
   slots: Record<ScreenSlotId, ScreenWidgetType>;
   slotThemes: Record<ScreenSlotId, ScreenSlotThemeId>;
+  slotCustomColors?: Partial<Record<ScreenSlotId, string | null>>;
+  customGlobalColors?: CustomThemeColors;
   widgetStyles: ScreenWidgetStyles;
   windowEffects?: ScreenWindowEffects;
+  windowEffectColors?: ScreenWindowEffectColors;
+  beatSync?: boolean;
+  /** 0 = automatic BPM derived per track; 75..165 = manual tempo */
+  beatBpm?: number;
 }
 
 export type ScreenEffectType =
   | 'none'
+  | 'bokeh'
+  | 'dust'
+  | 'ambient-glow'
+  | 'ribbons'
+  | 'geometric'
   | 'snow'
   | 'leaves'
   | 'sakura'
@@ -135,6 +170,8 @@ export interface ScreenEffectsConfig {
   wind: number;
   opacity: number;
   reactToPlayback: boolean;
+  applyToSite?: boolean;
+  colorOverride?: string | null;
 }
 
 export interface CrossfadeSettings {
@@ -284,7 +321,14 @@ export const WINDOW_EFFECT_IDS: readonly WindowEffectId[] = [
   'neon-flow',
   'equalizer-bg',
   'spotlight',
+  'prism-rays',
+  'cyber-grid',
+  'wave-ribbon',
+  'corner-glow',
+  'beat-frame',
 ];
+
+export const MAX_COMBINED_WINDOW_EFFECTS = 4;
 
 export const DEFAULT_SCREEN_WIDGET_STYLES: ScreenWidgetStyles = {
   player: 'vinyl',
@@ -294,14 +338,26 @@ export const DEFAULT_SCREEN_WIDGET_STYLES: ScreenWidgetStyles = {
 };
 
 export const DEFAULT_SCREEN_WINDOW_EFFECTS: ScreenWindowEffects = {
-  player: 'aurora',
-  lyrics: 'none',
-  queue: 'none',
-  qr: 'none',
+  player: ['aurora'],
+  lyrics: [],
+  queue: [],
+  qr: [],
+};
+
+export const DEFAULT_SCREEN_WINDOW_EFFECT_COLORS: ScreenWindowEffectColors = {
+  player: null,
+  lyrics: null,
+  queue: null,
+  qr: null,
 };
 
 export const SCREEN_EFFECT_TYPES: readonly ScreenEffectType[] = [
   'none',
+  'bokeh',
+  'dust',
+  'ambient-glow',
+  'ribbons',
+  'geometric',
   'snow',
   'leaves',
   'sakura',
@@ -323,6 +379,8 @@ export const DEFAULT_SCREEN_EFFECTS: ScreenEffectsConfig = {
   wind: 0.15,
   opacity: 0.78,
   reactToPlayback: true,
+  applyToSite: true,
+  colorOverride: null,
 };
 
 export type ServerWsMessage =

@@ -78,11 +78,25 @@ input[type="range"].console-range-overlay::-moz-range-track {
 }
 
 /* GPU-composited lightweight animations for Screen & Player (transform + opacity only!) */
+.fx-container {
+  container-type: size;
+  contain: layout paint style;
+}
+
+/* Transparent-center masked border ring so neon-flow combines cleanly with any other effect! */
+.fx-neon-mask {
+  padding: 2px;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
 @keyframes eqBar {
   0%, 100% {
-    transform: scaleY(0.24);
+    transform: scaleY(0.22);
   }
-  50% {
+  45% {
     transform: scaleY(1);
   }
 }
@@ -90,7 +104,7 @@ input[type="range"].console-range-overlay::-moz-range-track {
 .eq-bar {
   transform-origin: bottom;
   will-change: transform;
-  animation: eqBar 0.85s ease-in-out infinite;
+  animation: eqBar calc(var(--beat-dur, 0.52s) * 1.5) ease-in-out infinite;
 }
 
 .eq-bar-paused {
@@ -102,7 +116,7 @@ input[type="range"].console-range-overlay::-moz-range-track {
 @keyframes auraPulse {
   0%, 100% {
     transform: scale(1) translate3d(0, 0, 0);
-    opacity: 0.38;
+    opacity: 0.36;
   }
   50% {
     transform: scale(1.07) translate3d(0, -6px, 0);
@@ -112,23 +126,23 @@ input[type="range"].console-range-overlay::-moz-range-track {
 
 .screen-aura {
   will-change: transform, opacity;
-  animation: auraPulse 7s ease-in-out infinite;
+  animation: auraPulse calc(var(--beat-dur, 0.52s) * 8) ease-in-out infinite;
 }
 
 @keyframes ringBreath {
   0%, 100% {
-    transform: scale(1);
-    opacity: 0.32;
+    transform: scale(0.98);
+    opacity: 0.3;
   }
   50% {
     transform: scale(1.06);
-    opacity: 0.65;
+    opacity: 0.68;
   }
 }
 
 .screen-ring {
   will-change: transform, opacity;
-  animation: ringBreath 4.2s ease-in-out infinite;
+  animation: ringBreath calc(var(--beat-dur, 0.52s) * 2) ease-in-out infinite;
 }
 
 @keyframes slowOrbit {
@@ -142,7 +156,7 @@ input[type="range"].console-range-overlay::-moz-range-track {
 
 .vinyl-orbit {
   will-change: transform;
-  animation: slowOrbit 26s linear infinite;
+  animation: slowOrbit 24s linear infinite;
 }
 
 .anim-paused {
@@ -151,8 +165,8 @@ input[type="range"].console-range-overlay::-moz-range-track {
 
 @keyframes fxAuroraA {
   0%, 100% {
-    transform: translate3d(-6%, -4%, 0) scale(1);
-    opacity: 0.56;
+    transform: translate3d(-6%, -4%, 0) scale(0.98);
+    opacity: 0.52;
   }
   50% {
     transform: translate3d(8%, 7%, 0) scale(1.12);
@@ -163,41 +177,41 @@ input[type="range"].console-range-overlay::-moz-range-track {
 @keyframes fxAuroraB {
   0%, 100% {
     transform: translate3d(6%, 5%, 0) scale(1.06);
-    opacity: 0.48;
+    opacity: 0.46;
   }
   50% {
     transform: translate3d(-8%, -6%, 0) scale(0.96);
-    opacity: 0.76;
+    opacity: 0.74;
   }
 }
 
 .fx-aurora-a {
   will-change: transform, opacity;
-  animation: fxAuroraA 8.5s ease-in-out infinite;
+  animation: fxAuroraA calc(var(--beat-dur, 0.52s) * 8) ease-in-out infinite;
 }
 
 .fx-aurora-b {
   will-change: transform, opacity;
-  animation: fxAuroraB 10.5s ease-in-out infinite;
+  animation: fxAuroraB calc(var(--beat-dur, 0.52s) * 12) ease-in-out infinite;
 }
 
 @keyframes fxPulseWave {
   0% {
-    transform: scale(0.42);
-    opacity: 0.65;
+    transform: scale(0.36);
+    opacity: 0.72;
   }
   70% {
     opacity: 0.16;
   }
   100% {
-    transform: scale(1.42);
+    transform: scale(1.36);
     opacity: 0;
   }
 }
 
 .fx-pulse-wave {
   will-change: transform, opacity;
-  animation: fxPulseWave 3.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: fxPulseWave calc(var(--beat-dur, 0.52s) * 4) cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
 @keyframes fxBorderSpin {
@@ -211,44 +225,139 @@ input[type="range"].console-range-overlay::-moz-range-track {
 
 .fx-border-spin {
   will-change: transform;
-  animation: fxBorderSpin 7s linear infinite;
+  animation: fxBorderSpin calc(var(--beat-dur, 0.52s) * 10) linear infinite;
 }
 
 @keyframes fxSpotlightSweep {
   0% {
-    transform: translate3d(-135%, 0, 0) skewX(-18deg);
+    transform: translate3d(-140%, 0, 0) skewX(-18deg);
     opacity: 0;
   }
-  20% {
+  22% {
     opacity: 0.65;
   }
-  55% {
-    transform: translate3d(165%, 0, 0) skewX(-18deg);
-    opacity: 0.45;
+  58% {
+    transform: translate3d(260%, 0, 0) skewX(-18deg);
+    opacity: 0.42;
   }
   100% {
-    transform: translate3d(165%, 0, 0) skewX(-18deg);
+    transform: translate3d(260%, 0, 0) skewX(-18deg);
     opacity: 0;
   }
 }
 
 .fx-spotlight-sweep {
   will-change: transform, opacity;
-  animation: fxSpotlightSweep 5.8s ease-in-out infinite;
+  animation: fxSpotlightSweep calc(var(--beat-dur, 0.52s) * 8) ease-in-out infinite;
+}
+
+@keyframes fxPrismRays {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.fx-prism-rays {
+  will-change: transform;
+  animation: fxPrismRays calc(var(--beat-dur, 0.52s) * 18) linear infinite;
+}
+
+@keyframes fxCyberGrid {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.22;
+  }
+  30% {
+    transform: scale(1.025);
+    opacity: 0.48;
+  }
+}
+
+.fx-cyber-grid {
+  will-change: transform, opacity;
+  animation: fxCyberGrid calc(var(--beat-dur, 0.52s) * 2) ease-out infinite;
+}
+
+@keyframes fxWaveRibbonA {
+  0%, 100% {
+    transform: translate3d(-10%, 0, 0) scaleY(0.88);
+    opacity: 0.34;
+  }
+  50% {
+    transform: translate3d(10%, -4%, 0) scaleY(1.16);
+    opacity: 0.62;
+  }
+}
+
+@keyframes fxWaveRibbonB {
+  0%, 100% {
+    transform: translate3d(10%, 2%, 0) scaleY(1.08);
+    opacity: 0.28;
+  }
+  50% {
+    transform: translate3d(-10%, -3%, 0) scaleY(0.84);
+    opacity: 0.54;
+  }
+}
+
+.fx-wave-ribbon-a {
+  will-change: transform, opacity;
+  animation: fxWaveRibbonA calc(var(--beat-dur, 0.52s) * 4) ease-in-out infinite;
+}
+
+.fx-wave-ribbon-b {
+  will-change: transform, opacity;
+  animation: fxWaveRibbonB calc(var(--beat-dur, 0.52s) * 6) ease-in-out infinite;
+}
+
+@keyframes fxCornerGlow {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.38;
+  }
+  35% {
+    transform: scale(1.14);
+    opacity: 0.85;
+  }
+}
+
+.fx-corner-glow {
+  will-change: transform, opacity;
+  animation: fxCornerGlow calc(var(--beat-dur, 0.52s) * 2) ease-out infinite;
+}
+
+@keyframes fxBeatFrame {
+  0%, 100% {
+    opacity: 0.22;
+  }
+  22% {
+    opacity: 0.88;
+  }
+  55% {
+    opacity: 0.34;
+  }
+}
+
+.fx-beat-frame {
+  will-change: opacity;
+  animation: fxBeatFrame calc(var(--beat-dur, 0.52s) * 1) ease-out infinite;
 }
 
 @keyframes fxFloatGentle {
   0%, 100% {
-    transform: translate3d(0, 0, 0) rotate(-0.8deg);
+    transform: translate3d(0, 0, 0) rotate(-0.6deg);
   }
   50% {
-    transform: translate3d(0, -6px, 0) rotate(0.8deg);
+    transform: translate3d(0, -5px, 0) rotate(0.6deg);
   }
 }
 
 .fx-float-gentle {
   will-change: transform;
-  animation: fxFloatGentle 5.2s ease-in-out infinite;
+  animation: fxFloatGentle calc(var(--beat-dur, 0.52s) * 8) ease-in-out infinite;
 }
 
 @keyframes fxOrbSpin {
@@ -262,12 +371,12 @@ input[type="range"].console-range-overlay::-moz-range-track {
 
 .fx-orb-cw {
   will-change: transform;
-  animation: fxOrbSpin 11s linear infinite;
+  animation: fxOrbSpin calc(var(--beat-dur, 0.52s) * 16) linear infinite;
 }
 
 .fx-orb-ccw {
   will-change: transform;
-  animation: fxOrbSpin 16s linear infinite reverse;
+  animation: fxOrbSpin calc(var(--beat-dur, 0.52s) * 24) linear infinite reverse;
 }
 
 @keyframes fxQrScan {
@@ -283,7 +392,7 @@ input[type="range"].console-range-overlay::-moz-range-track {
 
 .fx-qr-scan {
   will-change: transform, opacity;
-  animation: fxQrScan 3.2s ease-in-out infinite;
+  animation: fxQrScan calc(var(--beat-dur, 0.52s) * 6) ease-in-out infinite;
 }
 
 @keyframes fxTapeRibbon {
@@ -297,7 +406,7 @@ input[type="range"].console-range-overlay::-moz-range-track {
 
 .fx-tape-ribbon {
   will-change: transform;
-  animation: fxTapeRibbon 2.4s linear infinite;
+  animation: fxTapeRibbon calc(var(--beat-dur, 0.52s) * 4) linear infinite;
 }
 
 /* Karaoke lyrics viewport mask & progressive teal-mint line sweep */

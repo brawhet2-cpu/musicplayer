@@ -9,18 +9,20 @@ import {
   VolumeX,
   Waves,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { useGaplessPlayer } from '../hooks/useGaplessPlayer';
 import { formatTime, isSafeHttpUrl } from '../lib/api';
 import {
   DEFAULT_SCREEN_LAYOUT,
+  deriveAutoTrackBpm,
+  normalizeWindowEffectsMap,
   resolveThemeTokens,
   type ScreenThemeTokens,
 } from '../shared/screenThemes';
 import {
   DEFAULT_SCREEN_EFFECTS,
   DEFAULT_SCREEN_WIDGET_STYLES,
-  DEFAULT_SCREEN_WINDOW_EFFECTS,
+  DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
   type PlaybackTelemetry,
   type PlayerWidgetStyle,
   type PublicRoomState,
@@ -59,9 +61,21 @@ export function ScreenView({
   const nextTrack = room.queue[0] ?? null;
   const layout = room.screenLayout ?? DEFAULT_SCREEN_LAYOUT;
   const widgetStyles = layout.widgetStyles ?? DEFAULT_SCREEN_WIDGET_STYLES;
-  const windowEffects = layout.windowEffects ?? DEFAULT_SCREEN_WINDOW_EFFECTS;
+  const windowEffects = normalizeWindowEffectsMap(layout.windowEffects);
+  const windowEffectColors = {
+    ...DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
+    ...(layout.windowEffectColors ?? {}),
+  };
   const effects = room.screenEffects ?? DEFAULT_SCREEN_EFFECTS;
-  const globalTheme = resolveThemeTokens(layout.globalTheme, layout.globalTheme);
+  const globalTheme = resolveThemeTokens(
+    layout.globalTheme,
+    layout.globalTheme,
+    layout.customGlobalColors
+  );
+  const beatSyncEnabled = layout.beatSync !== false;
+  const effectiveBpm =
+    layout.beatBpm && layout.beatBpm >= 75 ? layout.beatBpm : deriveAutoTrackBpm(track);
+  const beatDurSec = beatSyncEnabled ? (60 / effectiveBpm).toFixed(3) : '0.620';
 
   const player = useGaplessPlayer({
     track,
@@ -121,7 +135,12 @@ export function ScreenView({
   const hasMain = mainWidget !== 'none';
 
   const getSlotTheme = (slotId: ScreenSlotId): ScreenThemeTokens =>
-    resolveThemeTokens(layout.slotThemes[slotId], layout.globalTheme);
+    resolveThemeTokens(
+      layout.slotThemes[slotId],
+      layout.globalTheme,
+      layout.customGlobalColors,
+      layout.slotCustomColors?.[slotId]
+    );
 
   const renderWidget = (
     widget: ScreenWidgetType,
@@ -552,37 +571,36 @@ export function ScreenView({
     extraClassName = ''
   ) => {
     const theme = getSlotTheme(slotId);
-    const windowEffect = widget === 'none' ? 'none' : windowEffects[widget] ?? 'none';
+    const activeWindowEffects = widget === 'none' ? [] : windowEffects[widget] ?? [];
+    const windowFxColor = widget === 'none' ? null : windowEffectColors[widget] ?? null;
 
     return (
       <section
         className={`relative rounded-2xl border overflow-hidden flex flex-col min-h-0 transition-colors duration-300 ${
-          density === 'compact' ? 'p-4' : 'p-5 sm:p-6'
+          density === 'compact' ? 'p-3.5 sm:p-4' : 'p-5 sm:p-6'
         } ${extraClassName}`}
         style={{
           backgroundColor: theme.tileBg,
           borderColor: theme.tileBorder,
+          contain: 'layout style',
         }}
       >
         <ScreenWindowFxLayer
-          effect={windowEffect}
+          effects={activeWindowEffects}
+          colorOverride={windowFxColor}
           theme={theme}
           isPlaying={player.isPlaying}
+          beatSync={beatSyncEnabled}
           compact={density === 'compact'}
         />
-        {widget === 'player' && track?.thumbnailUrl && isSafeHttpUrl(track.thumbnailUrl) ? (
+        {widget === 'player' ? (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-[1] overflow-hidden opacity-[0.14]"
-          >
-            <img
-              src={track.thumbnailUrl}
-              alt=""
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover blur-2xl scale-110"
-            />
-            <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/45 to-black/80" />
-          </div>
+            className="pointer-events-none absolute inset-0 z-[1] overflow-hidden opacity-60"
+            style={{
+              background: `radial-gradient(ellipse 85% 65% at 50% 0%, ${theme.auraPrimary} 0%, transparent 70%)`,
+            }}
+          />
         ) : null}
         <div className="relative z-[2] h-full min-h-0 flex flex-col">
           {renderWidget(widget, density, theme)}
@@ -591,10 +609,15 @@ export function ScreenView({
     );
   };
 
+  const rootStyle: CSSProperties = {
+    backgroundColor: globalTheme.canvasBg,
+    ['--beat-dur' as string]: `${beatDurSec}s`,
+  };
+
   return (
     <div
       className="min-h-screen lg:h-screen text-slate-100 flex flex-col relative overflow-x-hidden lg:overflow-hidden select-none transition-colors duration-300"
-      style={{ backgroundColor: globalTheme.canvasBg }}
+      style={rootStyle}
     >
       {/* Lightweight GPU-composited Ambient Backdrop (transform & opacity only — zero lag) */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
@@ -617,13 +640,14 @@ export function ScreenView({
         />
       </div>
 
-      {/* Optimized Single-Canvas Ambient Particle Effects (snow, leaves, sakura, fireflies, rain, stars) */}
+      {/* Optimized Single-Canvas Ambient Particle Effects */}
       {effects.type !== 'none' ? (
         <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[15] overflow-hidden">
           <ScreenEffectsCanvas
             config={effects}
             isPlaying={player.isPlaying}
             accentColor={globalTheme.accent}
+            beatBpm={beatSyncEnabled ? effectiveBpm : 0}
           />
         </div>
       ) : null}
@@ -984,15 +1008,6 @@ function PlayerTileContent({
 
         <div className={`w-full ${isLarge ? 'flex justify-center' : ''}`}>
           <div className={`relative w-full ${isLarge ? 'max-w-lg' : ''}`}>
-            {isPlaying ? (
-              <div
-                aria-hidden="true"
-                className={`fx-aurora-a ${pausedClass} -top-2 inset-x-6 h-3 rounded-full blur-md pointer-events-none absolute`}
-                style={{
-                  background: `linear-gradient(90deg, ${theme.accent}44, ${theme.accentSecondary}44)`,
-                }}
-              />
-            ) : null}
             {progressBar}
           </div>
         </div>
@@ -1497,12 +1512,12 @@ function CassetteDeckVisual({
   const isCompact = density === 'compact';
   const isLarge = density === 'large' || density === 'showcase';
   const shellSize = isLarge
-    ? 'w-full max-w-[340px] px-5 py-4'
+    ? 'w-full max-w-[330px] px-5 py-4'
     : density === 'medium'
-      ? 'w-[220px] px-3.5 py-3 shrink-0'
-      : 'w-full max-w-[200px] px-3 py-2.5';
+      ? 'w-[196px] px-3 py-2.5 shrink-0'
+      : 'w-full max-w-[180px] px-2.5 py-2';
 
-  const reelDim = isLarge ? 'w-12 h-12' : 'w-8 h-8';
+  const reelDim = isLarge ? 'w-12 h-12' : isCompact ? 'w-7 h-7' : 'w-8 h-8';
 
   return (
     <div
@@ -1598,11 +1613,11 @@ function OrbitCoverStage({
       : size === 'large'
         ? 'w-44 h-44 sm:w-52 sm:h-52'
         : size === 'medium'
-          ? 'w-28 h-28 sm:w-32 sm:h-32'
-          : 'w-20 h-20';
+          ? 'w-24 h-24 sm:w-28 sm:h-28'
+          : 'w-16 h-16';
 
   return (
-    <div className="relative flex items-center justify-center shrink-0 p-3">
+    <div className={`relative flex items-center justify-center shrink-0 ${size === 'mini' ? 'p-2' : 'p-3'}`}>
       {/* Multi-color soft aura behind core */}
       <div
         aria-hidden="true"

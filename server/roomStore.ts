@@ -7,6 +7,7 @@ import {
   DEFAULT_GUEST_TIMEOUT_SEC,
   DEFAULT_SCREEN_EFFECTS,
   DEFAULT_SCREEN_WIDGET_STYLES,
+  DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
   DEFAULT_SCREEN_WINDOW_EFFECTS,
   LYRICS_WIDGET_STYLES,
   MAX_CROSSFADE_SEC,
@@ -21,9 +22,9 @@ import {
   SCREEN_SLOT_IDS,
   SCREEN_THEME_IDS,
   SCREEN_WIDGET_TYPES,
-  WINDOW_EFFECT_IDS,
   type CrossfadeSettings,
   type CustomLyricsPayload,
+  type CustomThemeColors,
   type LyricLine,
   type LyricsWidgetStyle,
   type PlayerWidgetStyle,
@@ -42,10 +43,16 @@ import {
   type ScreenThemeId,
   type ScreenWidgetStyles,
   type ScreenWidgetType,
+  type ScreenWindowEffectColors,
   type ScreenWindowEffects,
   type TrackItem,
-  type WindowEffectId,
 } from '../src/shared/types.ts';
+import {
+  isValidEffectColor,
+  isValidHexColor,
+  normalizeWindowEffectList,
+  normalizeWindowEffectsMap,
+} from '../src/shared/screenThemes.ts';
 
 interface StoredRoom {
   code: string;
@@ -96,8 +103,18 @@ function makeDefaultScreenLayout(): ScreenLayoutConfig {
       bottomLeft: 'inherit',
       bottomRight: 'inherit',
     },
+    slotCustomColors: {},
+    customGlobalColors: {},
     widgetStyles: { ...DEFAULT_SCREEN_WIDGET_STYLES },
-    windowEffects: { ...DEFAULT_SCREEN_WINDOW_EFFECTS },
+    windowEffects: {
+      player: [...DEFAULT_SCREEN_WINDOW_EFFECTS.player],
+      lyrics: [...DEFAULT_SCREEN_WINDOW_EFFECTS.lyrics],
+      queue: [...DEFAULT_SCREEN_WINDOW_EFFECTS.queue],
+      qr: [...DEFAULT_SCREEN_WINDOW_EFFECTS.qr],
+    },
+    windowEffectColors: { ...DEFAULT_SCREEN_WINDOW_EFFECT_COLORS },
+    beatSync: true,
+    beatBpm: 0,
   };
 }
 
@@ -129,10 +146,6 @@ function isValidQrStyle(v: unknown): v is QrWidgetStyle {
   return typeof v === 'string' && (QR_WIDGET_STYLES as readonly string[]).includes(v);
 }
 
-function isValidWindowEffectId(v: unknown): v is WindowEffectId {
-  return typeof v === 'string' && (WINDOW_EFFECT_IDS as readonly string[]).includes(v);
-}
-
 function isValidEffectType(v: unknown): v is ScreenEffectType {
   return typeof v === 'string' && (SCREEN_EFFECT_TYPES as readonly string[]).includes(v);
 }
@@ -146,6 +159,13 @@ function clampEffectNumber(v: unknown, min: number, max: number, fallback: numbe
   return Math.max(min, Math.min(max, Math.round(v * 100) / 100));
 }
 
+function clampBeatBpm(v: unknown, fallback = 0): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  const rounded = Math.round(v);
+  if (rounded <= 0) return 0;
+  return Math.max(75, Math.min(165, rounded));
+}
+
 function sanitizeScreenEffects(raw: unknown): ScreenEffectsConfig {
   const base: ScreenEffectsConfig = { ...DEFAULT_SCREEN_EFFECTS };
   if (!raw || typeof raw !== 'object') return base;
@@ -156,6 +176,12 @@ function sanitizeScreenEffects(raw: unknown): ScreenEffectsConfig {
   base.wind = clampEffectNumber(obj.wind, -1.0, 1.0, base.wind);
   base.opacity = clampEffectNumber(obj.opacity, 0.25, 1.0, base.opacity);
   if (typeof obj.reactToPlayback === 'boolean') base.reactToPlayback = obj.reactToPlayback;
+  if (typeof obj.applyToSite === 'boolean') base.applyToSite = obj.applyToSite;
+  if (obj.colorOverride === null) {
+    base.colorOverride = null;
+  } else if (isValidEffectColor(obj.colorOverride)) {
+    base.colorOverride = obj.colorOverride.trim();
+  }
   return base;
 }
 
@@ -167,6 +193,21 @@ function clampGuestTimeout(sec: number): number {
 function clampCrossfadeSec(sec: number): number {
   if (!Number.isFinite(sec)) return DEFAULT_CROSSFADE_SEC;
   return Math.max(MIN_CROSSFADE_SEC, Math.min(MAX_CROSSFADE_SEC, Math.round(sec)));
+}
+
+function sanitizeCustomGlobalColors(raw: unknown): CustomThemeColors {
+  const result: CustomThemeColors = {};
+  if (!raw || typeof raw !== 'object') return result;
+  const obj = raw as Record<string, unknown>;
+  for (const key of ['canvasBg', 'tileBg', 'accent', 'accentSecondary'] as const) {
+    const val = obj[key];
+    if (val === null) {
+      result[key] = null;
+    } else if (isValidHexColor(val)) {
+      result[key] = val.trim();
+    }
+  }
+  return result;
 }
 
 function sanitizeScreenLayout(raw: unknown): ScreenLayoutConfig {
@@ -192,6 +233,21 @@ function sanitizeScreenLayout(raw: unknown): ScreenLayoutConfig {
       }
     }
   }
+  if (obj.slotCustomColors && typeof obj.slotCustomColors === 'object') {
+    const nextSlotColors: Partial<Record<ScreenSlotId, string | null>> = {};
+    for (const slotId of SCREEN_SLOT_IDS) {
+      const candidate = (obj.slotCustomColors as Record<string, unknown>)[slotId];
+      if (candidate === null) {
+        nextSlotColors[slotId] = null;
+      } else if (isValidHexColor(candidate)) {
+        nextSlotColors[slotId] = candidate.trim();
+      }
+    }
+    base.slotCustomColors = nextSlotColors;
+  }
+  if (obj.customGlobalColors && typeof obj.customGlobalColors === 'object') {
+    base.customGlobalColors = sanitizeCustomGlobalColors(obj.customGlobalColors);
+  }
   if (obj.widgetStyles && typeof obj.widgetStyles === 'object') {
     const ws = obj.widgetStyles as Partial<ScreenWidgetStyles>;
     if (isValidPlayerStyle(ws.player)) base.widgetStyles.player = ws.player;
@@ -200,12 +256,26 @@ function sanitizeScreenLayout(raw: unknown): ScreenLayoutConfig {
     if (isValidQrStyle(ws.qr)) base.widgetStyles.qr = ws.qr;
   }
   if (obj.windowEffects && typeof obj.windowEffects === 'object') {
-    const we = obj.windowEffects as Partial<ScreenWindowEffects>;
-    if (!base.windowEffects) base.windowEffects = { ...DEFAULT_SCREEN_WINDOW_EFFECTS };
-    if (isValidWindowEffectId(we.player)) base.windowEffects.player = we.player;
-    if (isValidWindowEffectId(we.lyrics)) base.windowEffects.lyrics = we.lyrics;
-    if (isValidWindowEffectId(we.queue)) base.windowEffects.queue = we.queue;
-    if (isValidWindowEffectId(we.qr)) base.windowEffects.qr = we.qr;
+    base.windowEffects = normalizeWindowEffectsMap(obj.windowEffects);
+  }
+  if (obj.windowEffectColors && typeof obj.windowEffectColors === 'object') {
+    const wec = obj.windowEffectColors as Partial<ScreenWindowEffectColors>;
+    const colors: ScreenWindowEffectColors = { ...DEFAULT_SCREEN_WINDOW_EFFECT_COLORS };
+    for (const key of ['player', 'lyrics', 'queue', 'qr'] as const) {
+      const val = wec[key];
+      if (val === null) {
+        colors[key] = null;
+      } else if (isValidEffectColor(val)) {
+        colors[key] = val.trim();
+      }
+    }
+    base.windowEffectColors = colors;
+  }
+  if (typeof obj.beatSync === 'boolean') {
+    base.beatSync = obj.beatSync;
+  }
+  if (obj.beatBpm !== undefined) {
+    base.beatBpm = clampBeatBpm(obj.beatBpm, 0);
   }
   return base;
 }
@@ -440,8 +510,16 @@ export class RoomStore {
         globalTheme: room.screenLayout.globalTheme,
         slots: { ...room.screenLayout.slots },
         slotThemes: { ...room.screenLayout.slotThemes },
+        slotCustomColors: { ...(room.screenLayout.slotCustomColors ?? {}) },
+        customGlobalColors: { ...(room.screenLayout.customGlobalColors ?? {}) },
         widgetStyles: { ...room.screenLayout.widgetStyles },
-        windowEffects: { ...(room.screenLayout.windowEffects ?? DEFAULT_SCREEN_WINDOW_EFFECTS) },
+        windowEffects: normalizeWindowEffectsMap(room.screenLayout.windowEffects),
+        windowEffectColors: {
+          ...DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
+          ...(room.screenLayout.windowEffectColors ?? {}),
+        },
+        beatSync: room.screenLayout.beatSync ?? true,
+        beatBpm: room.screenLayout.beatBpm ?? 0,
       },
       screenEffects: { ...room.screenEffects },
       customLyrics: room.customLyrics,
@@ -810,8 +888,13 @@ export class RoomStore {
         globalTheme?: ScreenThemeId;
         slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
         slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
+        slotCustomColors?: Partial<Record<ScreenSlotId, string | null>>;
+        customGlobalColors?: CustomThemeColors;
         widgetStyles?: Partial<ScreenWidgetStyles>;
         windowEffects?: Partial<ScreenWindowEffects>;
+        windowEffectColors?: Partial<ScreenWindowEffectColors>;
+        beatSync?: boolean;
+        beatBpm?: number;
       };
       screenEffects?: Partial<ScreenEffectsConfig>;
       lyricsOffsetSec?: number;
@@ -884,6 +967,32 @@ export class RoomStore {
           }
         }
       }
+      if (patch.screenLayout.slotCustomColors && typeof patch.screenLayout.slotCustomColors === 'object') {
+        if (!room.screenLayout.slotCustomColors) {
+          room.screenLayout.slotCustomColors = {};
+        }
+        for (const slotId of SCREEN_SLOT_IDS) {
+          const val = patch.screenLayout.slotCustomColors[slotId];
+          if (val === null) {
+            room.screenLayout.slotCustomColors[slotId] = null;
+          } else if (isValidHexColor(val)) {
+            room.screenLayout.slotCustomColors[slotId] = val.trim();
+          }
+        }
+      }
+      if (patch.screenLayout.customGlobalColors && typeof patch.screenLayout.customGlobalColors === 'object') {
+        if (!room.screenLayout.customGlobalColors) {
+          room.screenLayout.customGlobalColors = {};
+        }
+        for (const key of ['canvasBg', 'tileBg', 'accent', 'accentSecondary'] as const) {
+          const val = patch.screenLayout.customGlobalColors[key];
+          if (val === null) {
+            room.screenLayout.customGlobalColors[key] = null;
+          } else if (isValidHexColor(val)) {
+            room.screenLayout.customGlobalColors[key] = val.trim();
+          }
+        }
+      }
       if (patch.screenLayout.widgetStyles && typeof patch.screenLayout.widgetStyles === 'object') {
         const ws = patch.screenLayout.widgetStyles;
         if (isValidPlayerStyle(ws.player)) room.screenLayout.widgetStyles.player = ws.player;
@@ -892,14 +1001,34 @@ export class RoomStore {
         if (isValidQrStyle(ws.qr)) room.screenLayout.widgetStyles.qr = ws.qr;
       }
       if (patch.screenLayout.windowEffects && typeof patch.screenLayout.windowEffects === 'object') {
-        const we = patch.screenLayout.windowEffects;
-        if (!room.screenLayout.windowEffects) {
-          room.screenLayout.windowEffects = { ...DEFAULT_SCREEN_WINDOW_EFFECTS };
+        const we = patch.screenLayout.windowEffects as Record<string, unknown>;
+        room.screenLayout.windowEffects = normalizeWindowEffectsMap(room.screenLayout.windowEffects);
+        if ('player' in we) room.screenLayout.windowEffects.player = normalizeWindowEffectList(we.player);
+        if ('lyrics' in we) room.screenLayout.windowEffects.lyrics = normalizeWindowEffectList(we.lyrics);
+        if ('queue' in we) room.screenLayout.windowEffects.queue = normalizeWindowEffectList(we.queue);
+        if ('qr' in we) room.screenLayout.windowEffects.qr = normalizeWindowEffectList(we.qr);
+      }
+      if (patch.screenLayout.windowEffectColors && typeof patch.screenLayout.windowEffectColors === 'object') {
+        if (!room.screenLayout.windowEffectColors) {
+          room.screenLayout.windowEffectColors = { ...DEFAULT_SCREEN_WINDOW_EFFECT_COLORS };
         }
-        if (isValidWindowEffectId(we.player)) room.screenLayout.windowEffects.player = we.player;
-        if (isValidWindowEffectId(we.lyrics)) room.screenLayout.windowEffects.lyrics = we.lyrics;
-        if (isValidWindowEffectId(we.queue)) room.screenLayout.windowEffects.queue = we.queue;
-        if (isValidWindowEffectId(we.qr)) room.screenLayout.windowEffects.qr = we.qr;
+        for (const key of ['player', 'lyrics', 'queue', 'qr'] as const) {
+          const val = patch.screenLayout.windowEffectColors[key];
+          if (val === null) {
+            room.screenLayout.windowEffectColors[key] = null;
+          } else if (isValidEffectColor(val)) {
+            room.screenLayout.windowEffectColors[key] = val.trim();
+          }
+        }
+      }
+      if (typeof patch.screenLayout.beatSync === 'boolean') {
+        room.screenLayout.beatSync = patch.screenLayout.beatSync;
+      }
+      if (patch.screenLayout.beatBpm !== undefined) {
+        room.screenLayout.beatBpm = clampBeatBpm(
+          patch.screenLayout.beatBpm,
+          room.screenLayout.beatBpm ?? 0
+        );
       }
     }
     if (patch.screenEffects && typeof patch.screenEffects === 'object') {
@@ -935,6 +1064,14 @@ export class RoomStore {
       }
       if (typeof patch.screenEffects.reactToPlayback === 'boolean') {
         room.screenEffects.reactToPlayback = patch.screenEffects.reactToPlayback;
+      }
+      if (typeof patch.screenEffects.applyToSite === 'boolean') {
+        room.screenEffects.applyToSite = patch.screenEffects.applyToSite;
+      }
+      if (patch.screenEffects.colorOverride === null) {
+        room.screenEffects.colorOverride = null;
+      } else if (isValidEffectColor(patch.screenEffects.colorOverride)) {
+        room.screenEffects.colorOverride = patch.screenEffects.colorOverride.trim();
       }
     }
     if (typeof patch.lyricsOffsetSec === 'number' && Number.isFinite(patch.lyricsOffsetSec)) {

@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
+import { deriveSecondaryAccent, isValidHexColor, mixHex } from '../shared/screenThemes';
 import type { ScreenEffectsConfig, ScreenEffectType } from '../shared/types';
 
 interface ScreenEffectsCanvasProps {
   config: ScreenEffectsConfig;
   isPlaying: boolean;
   accentColor?: string;
+  beatBpm?: number;
   compact?: boolean;
   className?: string;
 }
@@ -22,26 +24,69 @@ interface Particle {
   phaseSpeed: number;
   depth: number;
   color: string;
+  shape: number;
 }
 
 const AUTUMN_COLORS = ['#EA7B3C', '#D95B38', '#F2AE44', '#C94B3A', '#E6B85C'];
 const SAKURA_COLORS = ['#FCE7F3', '#FBCFE8', '#F9A8D4', '#FDE2E4'];
 const FIREFLY_COLORS = ['#FDE68A', '#FCD34D', '#67E8F9', '#5EEAD4'];
 const STAR_COLORS = ['#F8FAFC', '#E2E8F0', '#BAE6FD', '#FEF3C7'];
+const BOKEH_COLORS = ['#2DD4BF', '#38BDF8', '#34D399', '#818CF8', '#99F6E4'];
+const DUST_COLORS = ['#E2E8F0', '#99F6E4', '#BAE6FD'];
+const RAINBOW_COLORS = ['#2DD4BF', '#38BDF8', '#A78BFA', '#F472B6', '#FBBF24', '#34D399'];
 
-function targetCount(type: ScreenEffectType, intensity: ScreenEffectsConfig['intensity'], compact: boolean): number {
-  if (type === 'none') return 0;
-  let base = 36;
-  if (type === 'rain') {
-    base = intensity === 'low' ? 28 : intensity === 'medium' ? 48 : 72;
-  } else if (type === 'stars') {
-    base = intensity === 'low' ? 24 : intensity === 'medium' ? 44 : 68;
-  } else if (type === 'leaves' || type === 'sakura') {
-    base = intensity === 'low' ? 14 : intensity === 'medium' ? 26 : 42;
-  } else {
-    base = intensity === 'low' ? 20 : intensity === 'medium' ? 38 : 60;
+function buildPalette(
+  type: ScreenEffectType,
+  accentColor: string,
+  colorOverride?: string | null
+): string[] {
+  if (colorOverride === 'rainbow') return RAINBOW_COLORS;
+  if (isValidHexColor(colorOverride)) {
+    const primary = colorOverride.trim();
+    const secondary = deriveSecondaryAccent(primary);
+    return [primary, secondary, mixHex(primary, '#FFFFFF', 0.32), mixHex(secondary, '#FFFFFF', 0.25)];
   }
-  return compact ? Math.max(8, Math.round(base * 0.42)) : base;
+  if (type === 'bokeh' || type === 'ambient-glow' || type === 'ribbons') {
+    return [accentColor, deriveSecondaryAccent(accentColor), ...BOKEH_COLORS.slice(0, 3)];
+  }
+  if (type === 'dust' || type === 'geometric') {
+    return [accentColor, ...DUST_COLORS];
+  }
+  if (type === 'leaves') return AUTUMN_COLORS;
+  if (type === 'sakura') return SAKURA_COLORS;
+  if (type === 'fireflies') return [...FIREFLY_COLORS, accentColor];
+  if (type === 'stars') return STAR_COLORS;
+  if (type === 'rain') return ['#BAE6FD', accentColor];
+  return ['#F1F5F9'];
+}
+
+function targetCount(
+  type: ScreenEffectType,
+  intensity: ScreenEffectsConfig['intensity'],
+  compact: boolean
+): number {
+  if (type === 'none') return 0;
+  let base = 30;
+  if (type === 'ambient-glow') {
+    base = intensity === 'low' ? 4 : intensity === 'medium' ? 6 : 9;
+  } else if (type === 'ribbons') {
+    base = intensity === 'low' ? 3 : intensity === 'medium' ? 5 : 7;
+  } else if (type === 'geometric') {
+    base = intensity === 'low' ? 12 : intensity === 'medium' ? 20 : 30;
+  } else if (type === 'bokeh') {
+    base = intensity === 'low' ? 10 : intensity === 'medium' ? 17 : 26;
+  } else if (type === 'dust') {
+    base = intensity === 'low' ? 18 : intensity === 'medium' ? 34 : 52;
+  } else if (type === 'rain') {
+    base = intensity === 'low' ? 24 : intensity === 'medium' ? 42 : 64;
+  } else if (type === 'stars') {
+    base = intensity === 'low' ? 22 : intensity === 'medium' ? 38 : 58;
+  } else if (type === 'leaves' || type === 'sakura') {
+    base = intensity === 'low' ? 12 : intensity === 'medium' ? 22 : 34;
+  } else {
+    base = intensity === 'low' ? 18 : intensity === 'medium' ? 32 : 50;
+  }
+  return compact ? Math.max(4, Math.round(base * 0.45)) : base;
 }
 
 function createParticle(
@@ -49,26 +94,129 @@ function createParticle(
   w: number,
   h: number,
   randomY: boolean,
-  accentColor: string
+  palette: string[],
+  index = 0
 ): Particle {
   const depth = 0.45 + Math.random() * 0.85;
   const x = Math.random() * w;
-  const y = randomY ? Math.random() * h : type === 'fireflies' ? h + 16 : -18 - Math.random() * 40;
+  const color = palette[Math.floor(Math.random() * palette.length)];
+  const y = randomY
+    ? Math.random() * h
+    : type === 'fireflies' ||
+        type === 'bokeh' ||
+        type === 'dust' ||
+        type === 'ambient-glow' ||
+        type === 'ribbons' ||
+        type === 'geometric'
+      ? Math.random() * h
+      : -18 - Math.random() * 40;
+
+  if (type === 'ambient-glow') {
+    const minDim = Math.max(120, Math.min(w, h));
+    return {
+      x: Math.random() * w,
+      y: Math.random() * h,
+      vx: (Math.random() - 0.5) * 14,
+      vy: (Math.random() - 0.5) * 10,
+      size: minDim * (0.24 + depth * 0.2),
+      alpha: 0.08 + Math.random() * 0.07,
+      rotation: 0,
+      rotSpeed: 0,
+      phase: Math.random() * Math.PI * 2,
+      phaseSpeed: 0.35 + Math.random() * 0.45,
+      depth,
+      color: palette[index % palette.length],
+      shape: 0,
+    };
+  }
+
+  if (type === 'ribbons') {
+    return {
+      x: 0,
+      y: h * (0.18 + ((index + 0.5) / 7) * 0.64),
+      vx: 0,
+      vy: 0,
+      size: 16 + depth * 28,
+      alpha: 0.14 + Math.random() * 0.12,
+      rotation: 0,
+      rotSpeed: 0,
+      phase: index * 1.15 + Math.random() * 1.2,
+      phaseSpeed: 0.55 + Math.random() * 0.45,
+      depth,
+      color: palette[index % palette.length],
+      shape: index % 2,
+    };
+  }
+
+  if (type === 'geometric') {
+    return {
+      x,
+      y,
+      vx: (Math.random() - 0.5) * 14,
+      vy: -(7 + depth * 14),
+      size: 5 + depth * 11,
+      alpha: 0.16 + Math.random() * 0.24,
+      rotation: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 0.7,
+      phase: Math.random() * Math.PI * 2,
+      phaseSpeed: 0.7 + Math.random() * 0.9,
+      depth,
+      color,
+      shape: Math.floor(Math.random() * 3), // 0: diamond, 1: triangle, 2: ring
+    };
+  }
+
+  if (type === 'bokeh') {
+    return {
+      x,
+      y,
+      vx: (Math.random() - 0.5) * 12,
+      vy: -(6 + depth * 11),
+      size: 14 + depth * 28,
+      alpha: 0.07 + Math.random() * 0.12,
+      rotation: 0,
+      rotSpeed: 0,
+      phase: Math.random() * Math.PI * 2,
+      phaseSpeed: 0.5 + Math.random() * 0.7,
+      depth,
+      color,
+      shape: 0,
+    };
+  }
+
+  if (type === 'dust') {
+    return {
+      x,
+      y,
+      vx: (Math.random() - 0.5) * 14,
+      vy: -(5 + depth * 13),
+      size: 1.1 + depth * 2.0,
+      alpha: 0.2 + Math.random() * 0.42,
+      rotation: 0,
+      rotSpeed: 0,
+      phase: Math.random() * Math.PI * 2,
+      phaseSpeed: 0.9 + Math.random() * 1.3,
+      depth,
+      color,
+      shape: 0,
+    };
+  }
 
   if (type === 'snow') {
     return {
       x,
       y,
       vx: (Math.random() - 0.5) * 14,
-      vy: 24 + depth * 42,
-      size: 1.6 + depth * 3.1,
-      alpha: 0.35 + depth * 0.55,
+      vy: 24 + depth * 40,
+      size: 1.6 + depth * 3.0,
+      alpha: 0.35 + depth * 0.52,
       rotation: 0,
       rotSpeed: 0,
       phase: Math.random() * Math.PI * 2,
       phaseSpeed: 0.8 + Math.random() * 1.1,
       depth,
-      color: '#F1F5F9',
+      color,
+      shape: 0,
     };
   }
 
@@ -76,16 +224,17 @@ function createParticle(
     return {
       x,
       y,
-      vx: (Math.random() - 0.5) * 22,
-      vy: 28 + depth * 38,
-      size: 6.5 + depth * 7,
+      vx: (Math.random() - 0.5) * 20,
+      vy: 26 + depth * 36,
+      size: 6.5 + depth * 6.5,
       alpha: 0.55 + depth * 0.4,
       rotation: Math.random() * Math.PI * 2,
-      rotSpeed: (Math.random() - 0.5) * 2.1,
+      rotSpeed: (Math.random() - 0.5) * 2.0,
       phase: Math.random() * Math.PI * 2,
-      phaseSpeed: 1.2 + Math.random() * 1.4,
+      phaseSpeed: 1.2 + Math.random() * 1.3,
       depth,
-      color: AUTUMN_COLORS[Math.floor(Math.random() * AUTUMN_COLORS.length)],
+      color,
+      shape: 0,
     };
   }
 
@@ -94,33 +243,34 @@ function createParticle(
       x,
       y,
       vx: (Math.random() - 0.5) * 18,
-      vy: 22 + depth * 32,
-      size: 4.5 + depth * 5.2,
-      alpha: 0.5 + depth * 0.45,
+      vy: 22 + depth * 30,
+      size: 4.5 + depth * 5.0,
+      alpha: 0.5 + depth * 0.44,
       rotation: Math.random() * Math.PI * 2,
-      rotSpeed: (Math.random() - 0.5) * 2.4,
+      rotSpeed: (Math.random() - 0.5) * 2.2,
       phase: Math.random() * Math.PI * 2,
-      phaseSpeed: 1.4 + Math.random() * 1.4,
+      phaseSpeed: 1.3 + Math.random() * 1.3,
       depth,
-      color: SAKURA_COLORS[Math.floor(Math.random() * SAKURA_COLORS.length)],
+      color,
+      shape: 0,
     };
   }
 
   if (type === 'fireflies') {
-    const palette = [...FIREFLY_COLORS, accentColor];
     return {
       x,
       y: randomY ? Math.random() * h : h + 12 + Math.random() * 30,
-      vx: (Math.random() - 0.5) * 18,
-      vy: -(14 + depth * 26),
-      size: 2.2 + depth * 2.8,
-      alpha: 0.45 + Math.random() * 0.55,
+      vx: (Math.random() - 0.5) * 16,
+      vy: -(14 + depth * 24),
+      size: 2.1 + depth * 2.6,
+      alpha: 0.45 + Math.random() * 0.52,
       rotation: 0,
       rotSpeed: 0,
       phase: Math.random() * Math.PI * 2,
-      phaseSpeed: 1.5 + Math.random() * 2.2,
+      phaseSpeed: 1.4 + Math.random() * 2.0,
       depth,
-      color: palette[Math.floor(Math.random() * palette.length)],
+      color,
+      shape: 0,
     };
   }
 
@@ -129,15 +279,16 @@ function createParticle(
       x,
       y,
       vx: 0,
-      vy: 320 + depth * 320,
-      size: 10 + depth * 13,
-      alpha: 0.22 + depth * 0.36,
+      vy: 310 + depth * 300,
+      size: 10 + depth * 12,
+      alpha: 0.22 + depth * 0.34,
       rotation: 0,
       rotSpeed: 0,
       phase: 0,
       phaseSpeed: 0,
       depth,
-      color: '#BAE6FD',
+      color,
+      shape: 0,
     };
   }
 
@@ -147,14 +298,15 @@ function createParticle(
     y: Math.random() * h,
     vx: (Math.random() - 0.5) * 4,
     vy: (Math.random() - 0.5) * 3,
-    size: 1.0 + depth * 2.0,
-    alpha: 0.3 + Math.random() * 0.65,
+    size: 1.0 + depth * 1.9,
+    alpha: 0.3 + Math.random() * 0.62,
     rotation: 0,
     rotSpeed: 0,
     phase: Math.random() * Math.PI * 2,
-    phaseSpeed: 0.7 + Math.random() * 1.8,
+    phaseSpeed: 0.7 + Math.random() * 1.6,
     depth,
-    color: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)],
+    color,
+    shape: 0,
   };
 }
 
@@ -162,6 +314,7 @@ export function ScreenEffectsCanvas({
   config,
   isPlaying,
   accentColor = '#2DD4BF',
+  beatBpm = 0,
   compact = false,
   className = '',
 }: ScreenEffectsCanvasProps) {
@@ -172,6 +325,8 @@ export function ScreenEffectsCanvas({
   isPlayingRef.current = isPlaying;
   const accentRef = useRef(accentColor);
   accentRef.current = accentColor;
+  const beatBpmRef = useRef(beatBpm);
+  beatBpmRef.current = beatBpm;
 
   useEffect(() => {
     if (config.type === 'none') return;
@@ -191,8 +346,8 @@ export function ScreenEffectsCanvas({
       const rect = canvas.getBoundingClientRect();
       width = Math.max(1, Math.round(rect.width));
       height = Math.max(1, Math.round(rect.height));
-      // Strictly cap DPR at 1.5 to keep fill-rate ultra-light on 4K TVs & Retina displays
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      // Strictly cap DPR at 1.25 to keep GPU fill-rate ultra-low on 4K TVs & Retina displays
+      dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -201,9 +356,10 @@ export function ScreenEffectsCanvas({
     const syncPool = (forceReset: boolean) => {
       const cfg = configRef.current;
       const desired = targetCount(cfg.type, cfg.intensity, compact);
+      const palette = buildPalette(cfg.type, accentRef.current, cfg.colorOverride);
       if (forceReset) {
-        particles = Array.from({ length: desired }, () =>
-          createParticle(cfg.type, width, height, true, accentRef.current)
+        particles = Array.from({ length: desired }, (_, idx) =>
+          createParticle(cfg.type, width, height, true, palette, idx)
         );
         return;
       }
@@ -211,7 +367,9 @@ export function ScreenEffectsCanvas({
         particles.length = desired;
       } else {
         while (particles.length < desired) {
-          particles.push(createParticle(cfg.type, width, height, true, accentRef.current));
+          particles.push(
+            createParticle(cfg.type, width, height, true, palette, particles.length)
+          );
         }
       }
     };
@@ -221,20 +379,30 @@ export function ScreenEffectsCanvas({
 
     const resizeObserver = new ResizeObserver(() => {
       resize();
+      if (configRef.current.type === 'ribbons' || configRef.current.type === 'ambient-glow') {
+        syncPool(true);
+      }
     });
     resizeObserver.observe(canvas);
 
     let rafId: number | null = null;
-    let lastTs = performance.now();
+    let lastDrawTs = performance.now();
+    let elapsedSec = 0;
     let playFactor = 1;
     let activeType: ScreenEffectType = configRef.current.type;
     let activeIntensity = configRef.current.intensity;
+    let activeColorKey = `${accentRef.current}|${configRef.current.colorOverride ?? ''}`;
+
+    // Smooth ~40fps ceiling keeps ambient particles fluid while slashing CPU/GPU usage
+    const MIN_FRAME_MS = compact ? 32 : 24;
 
     const drawFrame = (dt: number) => {
       const cfg = configRef.current;
-      if (cfg.type !== activeType) {
+      const nextColorKey = `${accentRef.current}|${cfg.colorOverride ?? ''}`;
+      if (cfg.type !== activeType || nextColorKey !== activeColorKey) {
         activeType = cfg.type;
         activeIntensity = cfg.intensity;
+        activeColorKey = nextColorKey;
         syncPool(true);
       } else if (cfg.intensity !== activeIntensity) {
         activeIntensity = cfg.intensity;
@@ -244,7 +412,6 @@ export function ScreenEffectsCanvas({
       ctx.clearRect(0, 0, width, height);
       if (cfg.type === 'none') return;
 
-      // Smoothly ease motion when playback pauses (if enabled)
       const targetPlayFactor = cfg.reactToPlayback && !isPlayingRef.current ? 0.22 : 1;
       playFactor += (targetPlayFactor - playFactor) * Math.min(1, dt * 4);
 
@@ -252,11 +419,148 @@ export function ScreenEffectsCanvas({
       const windForce = cfg.wind * 75;
       const masterOpacity = cfg.opacity;
 
+      elapsedSec += dt * speedMult;
+      const bpm = beatBpmRef.current;
+      const beatPulse =
+        bpm > 0 && isPlayingRef.current
+          ? 0.88 + 0.22 * (0.5 + 0.5 * Math.sin((elapsedSec * Math.PI * 2 * bpm) / 60))
+          : 1;
+
+      if (cfg.type === 'ribbons') {
+        const steps = compact ? 14 : 26;
+        const stepX = width / steps;
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          p.phase += p.phaseSpeed * dt * speedMult;
+          const baseY = p.y;
+          const amp = p.size * (0.85 + 0.3 * beatPulse);
+
+          ctx.beginPath();
+          for (let s = 0; s <= steps; s++) {
+            const px = s * stepX;
+            const norm = s / steps;
+            const py =
+              baseY +
+              Math.sin(norm * Math.PI * 2.2 + p.phase + windForce * 0.015) * amp +
+              Math.cos(norm * Math.PI * 4.1 - p.phase * 0.7) * (amp * 0.35);
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = compact ? 1.5 : 2.2;
+          ctx.globalAlpha = p.alpha * masterOpacity * beatPulse;
+          ctx.stroke();
+
+          ctx.lineWidth = compact ? 5 : 9;
+          ctx.globalAlpha = p.alpha * 0.24 * masterOpacity * beatPulse;
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        return;
+      }
+
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         p.phase += p.phaseSpeed * dt * (0.6 + speedMult * 0.4);
 
-        if (cfg.type === 'snow') {
+        if (cfg.type === 'ambient-glow') {
+          p.x += (p.vx + windForce * 0.16 + Math.sin(p.phase) * 8) * dt * speedMult;
+          p.y += (p.vy + Math.cos(p.phase * 0.8) * 6) * dt * speedMult;
+          const margin = p.size * 0.45;
+          if (p.x > width + margin) p.x = -margin;
+          if (p.x < -margin) p.x = width + margin;
+          if (p.y > height + margin) p.y = -margin;
+          if (p.y < -margin) p.y = height + margin;
+
+          const radius = p.size * (0.94 + 0.12 * Math.sin(p.phase) * beatPulse);
+          const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
+          grad.addColorStop(0, p.color);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.globalAlpha = p.alpha * masterOpacity * beatPulse;
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (cfg.type === 'geometric') {
+          p.x += (p.vx + windForce * 0.25 + Math.sin(p.phase) * 10) * dt * speedMult;
+          p.y += p.vy * dt * speedMult;
+          p.rotation += p.rotSpeed * dt * speedMult;
+          if (p.y < -p.size - 16) {
+            p.y = height + p.size + 12;
+            p.x = Math.random() * width;
+          }
+          if (p.x > width + p.size + 16) p.x = -p.size - 12;
+          if (p.x < -p.size - 16) p.x = width + p.size + 12;
+
+          const shimmer = 0.55 + 0.45 * Math.sin(p.phase);
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rotation);
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = 1.15;
+          ctx.globalAlpha = p.alpha * shimmer * masterOpacity * beatPulse;
+          const r = p.size;
+          ctx.beginPath();
+          if (p.shape === 0) {
+            // Diamond
+            ctx.moveTo(0, -r);
+            ctx.lineTo(r * 0.78, 0);
+            ctx.lineTo(0, r);
+            ctx.lineTo(-r * 0.78, 0);
+            ctx.closePath();
+          } else if (p.shape === 1) {
+            // Triangle
+            ctx.moveTo(0, -r);
+            ctx.lineTo(r * 0.86, r * 0.62);
+            ctx.lineTo(-r * 0.86, r * 0.62);
+            ctx.closePath();
+          } else {
+            ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2);
+          }
+          ctx.stroke();
+          ctx.restore();
+        } else if (cfg.type === 'bokeh') {
+          p.x += (p.vx + windForce * 0.24 + Math.sin(p.phase) * 8) * dt * speedMult;
+          p.y += p.vy * dt * speedMult;
+          if (p.y < -p.size - 16) {
+            p.y = height + p.size + 12;
+            p.x = Math.random() * width;
+          }
+          if (p.x > width + p.size + 16) p.x = -p.size - 12;
+          if (p.x < -p.size - 16) p.x = width + p.size + 12;
+
+          const breath = (0.65 + 0.35 * Math.sin(p.phase)) * beatPulse;
+          const a = p.alpha * breath * masterOpacity;
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = a * 0.65;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = a * 0.9;
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 0.94, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (cfg.type === 'dust') {
+          p.x += (p.vx + windForce * 0.28 + Math.sin(p.phase) * 11) * dt * speedMult;
+          p.y += p.vy * dt * speedMult;
+          if (p.y < -12) {
+            p.y = height + 10;
+            p.x = Math.random() * width;
+          }
+          if (p.x > width + 12) p.x = -10;
+          if (p.x < -12) p.x = width + 10;
+
+          const shimmer = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(p.phase * 1.2));
+          ctx.globalAlpha = p.alpha * shimmer * masterOpacity * beatPulse;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (cfg.type === 'snow') {
           p.x += (p.vx + windForce * p.depth + Math.sin(p.phase) * 18) * dt * speedMult;
           p.y += p.vy * dt * speedMult;
           if (p.y > height + 12) {
@@ -267,12 +571,11 @@ export function ScreenEffectsCanvas({
           if (p.x < -14) p.x = width + 12;
 
           const a = p.alpha * masterOpacity;
-          // Soft outer halo on larger flakes (zero shadowBlur!)
           if (p.size > 3.2) {
             ctx.globalAlpha = a * 0.24;
             ctx.fillStyle = p.color;
             ctx.beginPath();
-            ctx.arc(p.x, p.y, p.size * 1.9, 0, Math.PI * 2);
+            ctx.arc(p.x, p.y, p.size * 1.85, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.globalAlpha = a;
@@ -282,7 +585,7 @@ export function ScreenEffectsCanvas({
           ctx.fill();
         } else if (cfg.type === 'leaves' || cfg.type === 'sakura') {
           const flutter = Math.sin(p.phase);
-          p.x += (p.vx + windForce * (0.7 + p.depth * 0.5) + flutter * 28) * dt * speedMult;
+          p.x += (p.vx + windForce * (0.7 + p.depth * 0.5) + flutter * 26) * dt * speedMult;
           p.y += (p.vy + Math.abs(flutter) * 8) * dt * speedMult;
           p.rotation += p.rotSpeed * dt * speedMult;
 
@@ -304,7 +607,6 @@ export function ScreenEffectsCanvas({
           const r = p.size;
           ctx.beginPath();
           if (cfg.type === 'leaves') {
-            // Elegant curved autumn leaf
             ctx.moveTo(0, -r);
             ctx.quadraticCurveTo(r * 0.85, -r * 0.2, 0, r);
             ctx.quadraticCurveTo(-r * 0.85, -r * 0.2, 0, -r);
@@ -316,7 +618,6 @@ export function ScreenEffectsCanvas({
             ctx.lineTo(0, r * 0.88);
             ctx.stroke();
           } else {
-            // Soft sakura petal
             ctx.moveTo(0, -r * 0.85);
             ctx.bezierCurveTo(r * 0.85, -r * 0.7, r * 0.75, r * 0.45, 0, r * 0.95);
             ctx.bezierCurveTo(-r * 0.75, r * 0.45, -r * 0.85, -r * 0.7, 0, -r * 0.85);
@@ -334,13 +635,13 @@ export function ScreenEffectsCanvas({
           if (p.x > width + 20) p.x = -16;
           if (p.x < -20) p.x = width + 16;
 
-          const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(p.phase * 1.4));
+          const pulse = (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(p.phase * 1.4))) * beatPulse;
           const a = p.alpha * pulse * masterOpacity;
 
           ctx.fillStyle = p.color;
           ctx.globalAlpha = a * 0.22;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size * 3.1, 0, Math.PI * 2);
+          ctx.arc(p.x, p.y, p.size * 3.0, 0, Math.PI * 2);
           ctx.fill();
 
           ctx.globalAlpha = a;
@@ -375,7 +676,7 @@ export function ScreenEffectsCanvas({
           if (p.y > height + 6) p.y = -4;
           if (p.y < -6) p.y = height + 4;
 
-          const twinkle = 0.28 + 0.72 * (0.5 + 0.5 * Math.sin(p.phase));
+          const twinkle = (0.28 + 0.72 * (0.5 + 0.5 * Math.sin(p.phase))) * beatPulse;
           const a = p.alpha * twinkle * masterOpacity;
 
           ctx.globalAlpha = a;
@@ -384,9 +685,8 @@ export function ScreenEffectsCanvas({
           ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
           ctx.fill();
 
-          // Crisp 4-point gleam on foreground bright stars
           if (p.size > 2.2 && twinkle > 0.72) {
-            const arm = p.size * 2.8;
+            const arm = p.size * 2.6;
             ctx.globalAlpha = a * 0.55;
             ctx.strokeStyle = p.color;
             ctx.lineWidth = 0.85;
@@ -414,15 +714,18 @@ export function ScreenEffectsCanvas({
         rafId = null;
         return;
       }
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-      lastTs = now;
-      drawFrame(dt);
+      const deltaMs = now - lastDrawTs;
+      if (deltaMs >= MIN_FRAME_MS) {
+        const dt = Math.min(0.06, Math.max(0.001, deltaMs / 1000));
+        lastDrawTs = now;
+        drawFrame(dt);
+      }
       rafId = requestAnimationFrame(tick);
     };
 
     const startLoop = () => {
       if (rafId !== null || document.hidden) return;
-      lastTs = performance.now();
+      lastDrawTs = performance.now();
       rafId = requestAnimationFrame(tick);
     };
 

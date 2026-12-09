@@ -703,8 +703,19 @@ async function startServer(): Promise<void> {
                 globalTheme: req.body.screenLayout.globalTheme,
                 slots: req.body.screenLayout.slots,
                 slotThemes: req.body.screenLayout.slotThemes,
+                slotCustomColors: req.body.screenLayout.slotCustomColors,
+                customGlobalColors: req.body.screenLayout.customGlobalColors,
                 widgetStyles: req.body.screenLayout.widgetStyles,
                 windowEffects: req.body.screenLayout.windowEffects,
+                windowEffectColors: req.body.screenLayout.windowEffectColors,
+                beatSync:
+                  typeof req.body.screenLayout.beatSync === 'boolean'
+                    ? req.body.screenLayout.beatSync
+                    : undefined,
+                beatBpm:
+                  typeof req.body.screenLayout.beatBpm === 'number'
+                    ? req.body.screenLayout.beatBpm
+                    : undefined,
               }
             : undefined,
         screenEffects:
@@ -727,6 +738,15 @@ async function startServer(): Promise<void> {
                 reactToPlayback:
                   typeof req.body.screenEffects.reactToPlayback === 'boolean'
                     ? req.body.screenEffects.reactToPlayback
+                    : undefined,
+                applyToSite:
+                  typeof req.body.screenEffects.applyToSite === 'boolean'
+                    ? req.body.screenEffects.applyToSite
+                    : undefined,
+                colorOverride:
+                  req.body.screenEffects.colorOverride === null ||
+                  typeof req.body.screenEffects.colorOverride === 'string'
+                    ? req.body.screenEffects.colorOverride
                     : undefined,
               }
             : undefined,

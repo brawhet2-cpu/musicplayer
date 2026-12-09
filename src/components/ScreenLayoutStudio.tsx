@@ -1,4 +1,5 @@
 import {
+  Activity,
   Disc3,
   EyeOff,
   LayoutGrid,
@@ -6,12 +7,15 @@ import {
   Mic,
   Palette,
   QrCode,
+  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   Waves,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
+  BEAT_TEMPO_PRESETS,
+  EFFECT_COLOR_PRESETS,
   LYRICS_STYLE_OPTIONS,
   PLAYER_STYLE_OPTIONS,
   QR_STYLE_OPTIONS,
@@ -22,23 +26,30 @@ import {
   SCREEN_WIDGET_LABELS,
   WINDOW_EFFECT_OPTIONS,
   getWidgetStyleLabel,
-  getWindowEffectLabel,
+  getWindowEffectSummary,
+  isValidHexColor,
+  normalizeWindowEffectsMap,
   resolveThemeTokens,
 } from '../shared/screenThemes';
 import {
   DEFAULT_SCREEN_WIDGET_STYLES,
-  DEFAULT_SCREEN_WINDOW_EFFECTS,
+  DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
+  MAX_COMBINED_WINDOW_EFFECTS,
+  type ActiveWindowEffectId,
   type CrossfadeSettings,
+  type CustomThemeColors,
   type ScreenLayoutConfig,
   type ScreenSlotId,
   type ScreenSlotThemeId,
   type ScreenThemeId,
   type ScreenWidgetStyles,
   type ScreenWidgetType,
+  type ScreenWindowEffectColors,
   type ScreenWindowEffects,
-  type WindowEffectId,
 } from '../shared/types';
 import { ScreenWindowFxLayer } from './ScreenWindowFxLayer';
+
+type ActiveWidgetKey = 'player' | 'lyrics' | 'queue' | 'qr';
 
 interface ScreenLayoutStudioProps {
   layout: ScreenLayoutConfig;
@@ -47,8 +58,13 @@ interface ScreenLayoutStudioProps {
     globalTheme?: ScreenThemeId;
     slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
     slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
+    slotCustomColors?: Partial<Record<ScreenSlotId, string | null>>;
+    customGlobalColors?: CustomThemeColors;
     widgetStyles?: Partial<ScreenWidgetStyles>;
     windowEffects?: Partial<ScreenWindowEffects>;
+    windowEffectColors?: Partial<ScreenWindowEffectColors>;
+    beatSync?: boolean;
+    beatBpm?: number;
   }) => void;
   onUpdateCrossfade: (patch: Partial<CrossfadeSettings>) => void;
 }
@@ -67,7 +83,15 @@ const WIDGET_OPTIONS: Array<{
 
 const CROSSFADE_DURATIONS = [3, 5, 6, 8, 10];
 
-function WidgetIcon({ widget, color, size = 'md' }: { widget: ScreenWidgetType; color: string; size?: 'sm' | 'md' }) {
+function WidgetIcon({
+  widget,
+  color,
+  size = 'md',
+}: {
+  widget: ScreenWidgetType;
+  color: string;
+  size?: 'sm' | 'md';
+}) {
   const cls = size === 'sm' ? 'w-4 h-4' : 'w-5 h-5';
   switch (widget) {
     case 'player':
@@ -90,12 +114,49 @@ export function ScreenLayoutStudio({
   onUpdateCrossfade,
 }: ScreenLayoutStudioProps) {
   const [selectedSlot, setSelectedSlot] = useState<ScreenSlotId>('main');
-  const globalThemeTokens = resolveThemeTokens(layout.globalTheme, layout.globalTheme);
+  const [bpmDraft, setBpmDraft] = useState<number>(layout.beatBpm ?? 0);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onUpdateRef = useRef(onUpdateLayout);
+  onUpdateRef.current = onUpdateLayout;
+
+  useEffect(() => {
+    setBpmDraft(layout.beatBpm ?? 0);
+  }, [layout.beatBpm]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
+
+  const commitDebounced = (patch: Parameters<ScreenLayoutStudioProps['onUpdateLayout']>[0]) => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      debounceRef.current = null;
+      onUpdateRef.current(patch);
+    }, 140);
+  };
+
+  const customGlobalColors = layout.customGlobalColors ?? {};
+  const slotCustomColors = layout.slotCustomColors ?? {};
+  const globalThemeTokens = resolveThemeTokens(
+    layout.globalTheme,
+    layout.globalTheme,
+    customGlobalColors
+  );
   const widgetStyles = layout.widgetStyles ?? DEFAULT_SCREEN_WIDGET_STYLES;
-  const windowEffects = layout.windowEffects ?? DEFAULT_SCREEN_WINDOW_EFFECTS;
+  const windowEffects = normalizeWindowEffectsMap(layout.windowEffects);
+  const windowEffectColors: ScreenWindowEffectColors = {
+    ...DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
+    ...(layout.windowEffectColors ?? {}),
+  };
+  const beatSync = layout.beatSync !== false;
+  const previewBpm = bpmDraft >= 75 ? bpmDraft : 118;
+  const previewBeatDur = beatSync ? `${(60 / previewBpm).toFixed(3)}s` : '0.620s';
 
   const selectedWidget = layout.slots[selectedSlot];
   const selectedSlotThemeId = layout.slotThemes[selectedSlot] ?? 'inherit';
+  const selectedSlotCustomHex = slotCustomColors[selectedSlot] ?? null;
   const selectedSlotMeta = SCREEN_SLOT_LABELS[selectedSlot];
 
   const handleAssignWidget = (nextWidget: ScreenWidgetType) => {
@@ -105,7 +166,6 @@ export function ScreenLayoutStudio({
     const nextSlots: Record<ScreenSlotId, ScreenWidgetType> = { ...layout.slots };
 
     if (nextWidget !== 'none') {
-      // Smart swap: if this widget is already in another tile, swap them seamlessly so nothing disappears
       const existingSlot = (Object.keys(nextSlots) as ScreenSlotId[]).find(
         (slot) => slot !== selectedSlot && nextSlots[slot] === nextWidget
       );
@@ -118,8 +178,53 @@ export function ScreenLayoutStudio({
     onUpdateLayout({ slots: nextSlots });
   };
 
-  const handleApplyPreset = (slots: Record<ScreenSlotId, ScreenWidgetType>) => {
-    onUpdateLayout({ slots });
+  const handleToggleWindowEffect = (widget: ActiveWidgetKey, fxId: ActiveWindowEffectId) => {
+    const current = (windowEffects[widget] ?? []).filter(
+      (id): id is ActiveWindowEffectId => id !== 'none'
+    );
+    let next: ActiveWindowEffectId[];
+    if (current.includes(fxId)) {
+      next = current.filter((id) => id !== fxId);
+    } else if (current.length >= MAX_COMBINED_WINDOW_EFFECTS) {
+      // Keep the newest stack within the 4-layer performance cap
+      next = [...current.slice(1), fxId];
+    } else {
+      next = [...current, fxId];
+    }
+    onUpdateLayout({
+      windowEffects: { [widget]: next } as Partial<ScreenWindowEffects>,
+    });
+  };
+
+  const handleClearWindowEffects = (widget: ActiveWidgetKey) => {
+    onUpdateLayout({
+      windowEffects: { [widget]: [] } as Partial<ScreenWindowEffects>,
+    });
+  };
+
+  const handleSetWindowEffectColor = (widget: ActiveWidgetKey, color: string | null) => {
+    onUpdateLayout({
+      windowEffectColors: { [widget]: color } as Partial<ScreenWindowEffectColors>,
+    });
+  };
+
+  const handleCopyFxToAllWindows = (sourceWidget: ActiveWidgetKey) => {
+    const stack = [...(windowEffects[sourceWidget] ?? [])];
+    const color = windowEffectColors[sourceWidget] ?? null;
+    onUpdateLayout({
+      windowEffects: {
+        player: stack,
+        lyrics: stack,
+        queue: stack,
+        qr: stack,
+      },
+      windowEffectColors: {
+        player: color,
+        lyrics: color,
+        queue: color,
+        qr: color,
+      },
+    });
   };
 
   const handleResetSlotThemes = () => {
@@ -130,18 +235,47 @@ export function ScreenLayoutStudio({
         bottomLeft: 'inherit',
         bottomRight: 'inherit',
       },
+      slotCustomColors: {
+        main: null,
+        topRight: null,
+        bottomLeft: null,
+        bottomRight: null,
+      },
     });
   };
 
-  const hasAnyCustomSlotTheme = Object.values(layout.slotThemes).some((t) => t !== 'inherit');
+  const handleResetGlobalCustomColors = () => {
+    onUpdateLayout({
+      customGlobalColors: {
+        canvasBg: null,
+        tileBg: null,
+        accent: null,
+        accentSecondary: null,
+      },
+    });
+  };
+
+  const hasAnyCustomSlotTheme =
+    Object.values(layout.slotThemes).some((t) => t !== 'inherit') ||
+    Object.values(slotCustomColors).some((c) => Boolean(c));
+
+  const hasAnyGlobalCustomColor = Boolean(
+    customGlobalColors.canvasBg ||
+      customGlobalColors.tileBg ||
+      customGlobalColors.accent ||
+      customGlobalColors.accentSecondary
+  );
 
   const renderBlueprintTile = (slotId: ScreenSlotId, extraClass: string, compact = false) => {
     const widget = layout.slots[slotId];
     const slotThemeId = layout.slotThemes[slotId] ?? 'inherit';
-    const theme = resolveThemeTokens(slotThemeId, layout.globalTheme);
+    const slotHex = slotCustomColors[slotId] ?? null;
+    const theme = resolveThemeTokens(slotThemeId, layout.globalTheme, customGlobalColors, slotHex);
     const isSelected = selectedSlot === slotId;
     const isHidden = widget === 'none';
-    const fx = widget === 'none' ? 'none' : windowEffects[widget] ?? 'none';
+    const fxList = widget === 'none' ? [] : windowEffects[widget] ?? [];
+    const fxColor = widget === 'none' ? null : windowEffectColors[widget] ?? null;
+    const fxSummary = getWindowEffectSummary(widget, windowEffects);
 
     return (
       <button
@@ -152,25 +286,36 @@ export function ScreenLayoutStudio({
         } ${extraClass}`}
         style={{
           backgroundColor: isHidden ? 'rgba(9, 14, 20, 0.55)' : theme.tileBg,
-          borderColor: isSelected ? theme.accent : isHidden ? 'rgba(255,255,255,0.08)' : theme.tileBorder,
+          borderColor: isSelected
+            ? theme.accent
+            : isHidden
+              ? 'rgba(255,255,255,0.08)'
+              : theme.tileBorder,
           boxShadow: isSelected ? `0 0 0 1px ${theme.accent}` : undefined,
           borderStyle: isHidden ? 'dashed' : 'solid',
         }}
       >
         {!isHidden ? (
-          <ScreenWindowFxLayer effect={fx} theme={theme} isPlaying={true} compact={true} />
+          <ScreenWindowFxLayer
+            effects={fxList}
+            colorOverride={fxColor}
+            theme={theme}
+            isPlaying={true}
+            beatSync={beatSync}
+            compact={true}
+          />
         ) : null}
 
         <div className="relative z-[2] flex items-center justify-between gap-2 w-full min-w-0">
           <span className="text-[10px] font-medium text-slate-400 truncate">
             {SCREEN_SLOT_LABELS[slotId].title}
           </span>
-          {slotThemeId !== 'inherit' && !isHidden ? (
+          {(slotThemeId !== 'inherit' || Boolean(slotHex)) && !isHidden ? (
             <span
               aria-hidden="true"
-              title={`Своя тема: ${theme.label}`}
+              title={`Свой цвет окна`}
               className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30"
-              style={{ backgroundColor: theme.swatch }}
+              style={{ backgroundColor: slotHex ?? theme.swatch }}
             />
           ) : null}
         </div>
@@ -194,7 +339,7 @@ export function ScreenLayoutStudio({
               style={{ color: theme.accentText }}
             >
               {getWidgetStyleLabel(widget, widgetStyles)}
-              {fx !== 'none' ? ` · ${getWindowEffectLabel(widget, windowEffects)}` : ''}
+              {fxList.length > 0 ? ` · ${fxSummary}` : ''}
             </span>
           ) : null}
         </div>
@@ -215,22 +360,25 @@ export function ScreenLayoutStudio({
     );
   };
 
+  const previewStyle: CSSProperties = {
+    backgroundColor: globalThemeTokens.canvasBg,
+    ['--beat-dur' as string]: previewBeatDur,
+  };
+
   return (
     <div className="space-y-6">
       {/* SECTION 1: INTERACTIVE VISUAL SCREEN GRID BLUEPRINT */}
       <div className="space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <LayoutGrid className="w-4 h-4 text-teal-400" />
-              <h3 className="text-sm font-bold text-slate-100">
-                Схема окон на Экране (нажмите на любой блок)
-              </h3>
-            </div>
-            <p className="text-xs text-slate-400 leading-relaxed max-w-xl">
-              Экран делится на большое окно слева и три фиксированных блока справа. Назначьте в любой блок Плеер, Караоке, Очередь или QR — перестановка происходит мгновенно.
-            </p>
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <LayoutGrid className="w-4 h-4 text-teal-400" />
+            <h3 className="text-sm font-bold text-slate-100">
+              Схема окон на Экране (нажмите на любой блок)
+            </h3>
           </div>
+          <p className="text-xs text-slate-400 leading-relaxed max-w-2xl">
+            Назначьте в любой блок Плеер, Караоке, Очередь или QR, объединяйте до {MAX_COMBINED_WINDOW_EFFECTS} эффектов в одном окне, меняйте их цвет и синхронизируйте с ритмом музыки.
+          </p>
         </div>
 
         {/* Quick Presets Row */}
@@ -247,7 +395,7 @@ export function ScreenLayoutStudio({
               <button
                 key={preset.id}
                 type="button"
-                onClick={() => handleApplyPreset(preset.slots)}
+                onClick={() => onUpdateLayout({ slots: preset.slots })}
                 className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
                   isActive
                     ? 'bg-teal-500/15 border-teal-400/45 text-teal-200'
@@ -265,20 +413,17 @@ export function ScreenLayoutStudio({
           {/* Interactive Miniature of the 16:9 Screen */}
           <div
             className="xl:col-span-7 rounded-2xl border border-white/[0.1] p-3.5 flex flex-col gap-2.5 transition-colors duration-300"
-            style={{ backgroundColor: globalThemeTokens.canvasBg }}
+            style={previewStyle}
           >
             <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
               <span>Предпросмотр Экрана (16:9)</span>
               <span style={{ color: globalThemeTokens.accentText }}>
-                Тема: {globalThemeTokens.label}
+                {beatSync ? `Ритм ${bpmDraft >= 75 ? `${bpmDraft} BPM` : 'Авто'}` : 'Без ритма'} · {globalThemeTokens.label}
               </span>
             </div>
 
-            <div className="grid grid-cols-12 gap-2.5 h-[220px] sm:h-[240px]">
-              {/* Left Big Half */}
+            <div className="grid grid-cols-12 gap-2.5 h-[225px] sm:h-[250px]">
               {renderBlueprintTile('main', 'col-span-6 h-full')}
-
-              {/* Right Subdivided Half */}
               <div className="col-span-6 grid grid-rows-2 gap-2.5 h-full">
                 {renderBlueprintTile('topRight', 'h-full', true)}
                 <div className="grid grid-cols-2 gap-2.5 h-full">
@@ -323,87 +468,44 @@ export function ScreenLayoutStudio({
               </div>
             </div>
 
-            {/* Selected Window Visual Style + Animated Effect Pickers */}
+            {/* Selected Window Combinable Effects + Color Override */}
             {selectedWidget !== 'none' ? (
               <div className="pt-3 border-t border-white/[0.07] space-y-3">
-                <div className="space-y-1.5">
-                  <p className="text-[11px] text-slate-400">
-                    Стиль окна «{SCREEN_WIDGET_LABELS[selectedWidget]}»:
-                  </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-2 gap-1.5">
-                    {(selectedWidget === 'player'
-                      ? PLAYER_STYLE_OPTIONS
-                      : selectedWidget === 'lyrics'
-                        ? LYRICS_STYLE_OPTIONS
-                        : selectedWidget === 'queue'
-                          ? QUEUE_STYLE_OPTIONS
-                          : QR_STYLE_OPTIONS
-                    ).map((opt) => {
-                      const currentVal = widgetStyles[selectedWidget];
-                      const active = currentVal === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() =>
-                            onUpdateLayout({
-                              widgetStyles: { [selectedWidget]: opt.id } as Partial<ScreenWidgetStyles>,
-                            })
-                          }
-                          className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
-                            active
-                              ? 'bg-teal-500/15 border-teal-400/50 text-teal-100'
-                              : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-300'
-                          }`}
-                        >
-                          <p className="text-xs font-semibold truncate">{opt.label}</p>
-                          <p className="text-[10px] text-slate-400 truncate mt-0.5">{opt.hint}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[11px] text-slate-400 inline-flex items-center gap-1">
                       <Sparkles className="w-3 h-3 text-teal-400" />
-                      Живой эффект окна:
+                      Эффекты окна (до {MAX_COMBINED_WINDOW_EFFECTS} вместе):
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const curFx = windowEffects[selectedWidget] ?? 'none';
-                        onUpdateLayout({
-                          windowEffects: {
-                            player: curFx,
-                            lyrics: curFx,
-                            queue: curFx,
-                            qr: curFx,
-                          },
-                        });
-                      }}
-                      className="text-[10px] text-teal-300 hover:underline whitespace-nowrap"
-                    >
-                      Ко всем окнам
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {(windowEffects[selectedWidget]?.length ?? 0) > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => handleClearWindowEffects(selectedWidget)}
+                          className="text-[10px] text-slate-400 hover:text-slate-200 whitespace-nowrap"
+                        >
+                          Очистить
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => handleCopyFxToAllWindows(selectedWidget)}
+                        className="text-[10px] text-teal-300 hover:underline whitespace-nowrap"
+                      >
+                        Ко всем окнам
+                      </button>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-1">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-2 gap-1">
                     {WINDOW_EFFECT_OPTIONS.map((fxOpt) => {
-                      const activeFx = (windowEffects[selectedWidget] ?? 'none') === fxOpt.id;
+                      const activeFx = (windowEffects[selectedWidget] ?? []).includes(fxOpt.id);
                       return (
                         <button
                           key={fxOpt.id}
                           type="button"
                           title={fxOpt.hint}
-                          onClick={() =>
-                            onUpdateLayout({
-                              windowEffects: {
-                                [selectedWidget]: fxOpt.id,
-                              } as Partial<ScreenWindowEffects>,
-                            })
-                          }
-                          className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium truncate transition-colors ${
+                          onClick={() => handleToggleWindowEffect(selectedWidget, fxOpt.id)}
+                          className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium truncate text-left transition-colors ${
                             activeFx
                               ? 'bg-teal-400 text-[#061314] border-teal-400 font-semibold'
                               : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-300'
@@ -415,18 +517,35 @@ export function ScreenLayoutStudio({
                     })}
                   </div>
                 </div>
+
+                {/* Per-Window Effect Color Picker */}
+                <EffectColorBar
+                  label="Цвет эффектов этого окна:"
+                  value={windowEffectColors[selectedWidget] ?? null}
+                  onChange={(c) => handleSetWindowEffectColor(selectedWidget, c)}
+                  onDebouncedHex={(hex) =>
+                    commitDebounced({
+                      windowEffectColors: {
+                        [selectedWidget]: hex,
+                      } as Partial<ScreenWindowEffectColors>,
+                    })
+                  }
+                />
               </div>
             ) : null}
 
-            {/* Individual Window Color Theme Override */}
+            {/* Individual Window Color Theme Override + Free Hex Color Picker */}
             <div className="pt-3 border-t border-white/[0.07] space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-400">Цвет только этого окна:</span>
-                {selectedSlotThemeId !== 'inherit' ? (
+                {selectedSlotThemeId !== 'inherit' || selectedSlotCustomHex ? (
                   <button
                     type="button"
                     onClick={() =>
-                      onUpdateLayout({ slotThemes: { [selectedSlot]: 'inherit' } })
+                      onUpdateLayout({
+                        slotThemes: { [selectedSlot]: 'inherit' },
+                        slotCustomColors: { [selectedSlot]: null },
+                      })
                     }
                     className="text-[11px] text-teal-300 hover:underline whitespace-nowrap"
                   >
@@ -438,9 +557,14 @@ export function ScreenLayoutStudio({
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => onUpdateLayout({ slotThemes: { [selectedSlot]: 'inherit' } })}
+                  onClick={() =>
+                    onUpdateLayout({
+                      slotThemes: { [selectedSlot]: 'inherit' },
+                      slotCustomColors: { [selectedSlot]: null },
+                    })
+                  }
                   className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap ${
-                    selectedSlotThemeId === 'inherit'
+                    selectedSlotThemeId === 'inherit' && !selectedSlotCustomHex
                       ? 'bg-white/[0.12] border-white/30 text-slate-50'
                       : 'bg-[#111822] border-white/[0.08] text-slate-400 hover:text-slate-200'
                   }`}
@@ -449,14 +573,19 @@ export function ScreenLayoutStudio({
                 </button>
 
                 {SCREEN_THEME_LIST.map((t) => {
-                  const active = selectedSlotThemeId === t.id;
+                  const active = selectedSlotThemeId === t.id && !selectedSlotCustomHex;
                   return (
                     <button
                       key={t.id}
                       type="button"
                       title={t.label}
                       aria-label={`Цвет окна: ${t.label}`}
-                      onClick={() => onUpdateLayout({ slotThemes: { [selectedSlot]: t.id } })}
+                      onClick={() =>
+                        onUpdateLayout({
+                          slotThemes: { [selectedSlot]: t.id },
+                          slotCustomColors: { [selectedSlot]: null },
+                        })
+                      }
                       className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-transform ${
                         active ? 'scale-110 border-white' : 'border-white/[0.12] hover:scale-105'
                       }`}
@@ -469,262 +598,279 @@ export function ScreenLayoutStudio({
                     </button>
                   );
                 })}
+
+                <label
+                  title="Любой свой цвет для этого окна"
+                  className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] cursor-pointer transition-colors ${
+                    selectedSlotCustomHex
+                      ? 'border-white/50 bg-white/[0.1] text-slate-100'
+                      : 'border-white/[0.12] bg-[#111822] text-slate-300 hover:border-white/30'
+                  }`}
+                >
+                  <input
+                    type="color"
+                    value={
+                      isValidHexColor(selectedSlotCustomHex)
+                        ? selectedSlotCustomHex
+                        : globalThemeTokens.accent
+                    }
+                    onChange={(e) =>
+                      commitDebounced({
+                        slotCustomColors: { [selectedSlot]: e.target.value },
+                      })
+                    }
+                    className="w-4 h-4 rounded border-0 bg-transparent cursor-pointer p-0"
+                  />
+                  <span>Свой</span>
+                </label>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* SECTION 1B: PER-WINDOW VISUAL STYLES & ANIMATED EFFECTS */}
-      <div className="pt-5 border-t border-white/[0.07] space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
+      {/* SECTION 1B: MUSIC RHYTHM (BPM) SYNCHRONIZATION */}
+      <div className="pt-5 border-t border-white/[0.07] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
             <div className="flex items-center gap-2">
-              <SlidersHorizontal className="w-4 h-4 text-teal-400" />
+              <Activity className="w-4 h-4 text-teal-400" />
               <h3 className="text-sm font-bold text-slate-100">
-                Красочные стили и анимации окон (Плеер · QR-код · Караоке · Очередь)
+                Синхронизация эффектов с ритмом музыки (BPM)
               </h3>
             </div>
-            <p className="text-xs text-slate-400 leading-relaxed max-w-2xl">
-              Выберите оформление и живую анимацию отдельно для каждого окна — вся информация, таймеры, текст и QR-код при этом остаются чёткими и рабочими.
+            <p className="text-xs text-slate-400 leading-relaxed max-w-xl">
+              Эффекты окон и пульсация подстраиваются под темп трека прямо на GPU без нагрузки на процессор. В режиме «Авто» ритм подбирается под каждую песню сам.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {WINDOW_EFFECT_OPTIONS.map((fxOpt) => {
-              const allMatch =
-                windowEffects.player === fxOpt.id &&
-                windowEffects.qr === fxOpt.id &&
-                windowEffects.lyrics === fxOpt.id &&
-                windowEffects.queue === fxOpt.id;
-              return (
-                <button
-                  key={fxOpt.id}
-                  type="button"
-                  onClick={() =>
-                    onUpdateLayout({
-                      windowEffects: {
-                        player: fxOpt.id,
-                        qr: fxOpt.id,
-                        lyrics: fxOpt.id,
-                        queue: fxOpt.id,
-                      },
-                    })
-                  }
-                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap ${
-                    allMatch
-                      ? 'bg-teal-500/20 border-teal-400/50 text-teal-200'
-                      : 'bg-[#090E14] hover:bg-[#172130] border-white/[0.08] text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Всем: {fxOpt.label}
-                </button>
-              );
-            })}
+          <button
+            type="button"
+            onClick={() => onUpdateLayout({ beatSync: !beatSync })}
+            className={`px-4 py-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              beatSync
+                ? 'bg-teal-400 text-[#061314] border-teal-400'
+                : 'bg-[#090E14] hover:bg-[#172130] border-white/[0.1] text-slate-300'
+            }`}
+          >
+            {beatSync ? 'Ритм-синхронизация вкл.' : 'Ритм-синхронизация выкл.'}
+          </button>
+        </div>
+
+        {beatSync ? (
+          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {BEAT_TEMPO_PRESETS.map((preset) => {
+                const active = (preset.bpm === 0 && bpmDraft === 0) || bpmDraft === preset.bpm;
+                return (
+                  <button
+                    key={preset.bpm}
+                    type="button"
+                    onClick={() => {
+                      setBpmDraft(preset.bpm);
+                      onUpdateLayout({ beatBpm: preset.bpm });
+                    }}
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-teal-500/20 border-teal-400/50 text-teal-200 font-semibold'
+                        : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-300'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-xs">
+                <label htmlFor="beat-bpm-slider" className="text-slate-400">
+                  Точный темп вручную:
+                </label>
+                <span className="font-mono tabular-nums text-teal-300">
+                  {bpmDraft >= 75 ? `${bpmDraft} BPM` : 'Авто по треку'}
+                </span>
+              </div>
+              <input
+                id="beat-bpm-slider"
+                type="range"
+                min={75}
+                max={165}
+                step={1}
+                value={bpmDraft >= 75 ? bpmDraft : 118}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setBpmDraft(val);
+                  commitDebounced({ beatBpm: val });
+                }}
+                className="w-full accent-teal-400 cursor-pointer"
+              />
+            </div>
           </div>
+        ) : null}
+      </div>
+
+      {/* SECTION 2: PER-WINDOW VISUAL STYLES, COMBINABLE EFFECTS & COLORS */}
+      <div className="pt-5 border-t border-white/[0.07] space-y-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-teal-400" />
+            <h3 className="text-sm font-bold text-slate-100">
+              Стили, комбинации эффектов и цвета для каждого окна
+            </h3>
+          </div>
+          <p className="text-xs text-slate-400 leading-relaxed max-w-2xl">
+            Включайте сразу несколько эффектов на одном окне (например «Неон-рамка + Спектр + Лучи сцены») и задавайте им собственный цвет или радужный режим.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          {/* Player Styles & Effects */}
-          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
-                <Disc3 className="w-3.5 h-3.5 text-teal-400" />
-                <span>Плеер</span>
-              </div>
-              <span className="text-[11px] text-teal-300">
-                {getWidgetStyleLabel('player', widgetStyles)}
-                {windowEffects.player !== 'none'
-                  ? ` · ${getWindowEffectLabel('player', windowEffects)}`
-                  : ''}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-              {PLAYER_STYLE_OPTIONS.map((opt) => {
-                const active = widgetStyles.player === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onUpdateLayout({ widgetStyles: { player: opt.id } })}
-                    className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
-                      active
-                        ? 'bg-teal-400 text-[#061314] border-teal-400'
-                        : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-200'
-                    }`}
-                  >
-                    <p className="text-xs font-semibold truncate">{opt.label}</p>
-                    <p
-                      className={`text-[10px] truncate mt-0.5 ${
-                        active ? 'text-[#061314]/80' : 'text-slate-400'
-                      }`}
-                    >
-                      {opt.hint}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-            <WindowEffectPills
-              value={windowEffects.player}
-              onChange={(fx) => onUpdateLayout({ windowEffects: { player: fx } })}
-            />
-          </div>
+          {(
+            [
+              { key: 'player', label: 'Плеер', icon: Disc3, options: PLAYER_STYLE_OPTIONS },
+              { key: 'qr', label: 'QR-код', icon: QrCode, options: QR_STYLE_OPTIONS },
+              { key: 'lyrics', label: 'Караоке-текст', icon: Mic, options: LYRICS_STYLE_OPTIONS },
+              { key: 'queue', label: 'Очередь', icon: ListMusic, options: QUEUE_STYLE_OPTIONS },
+            ] as const
+          ).map(({ key, label, icon: Icon, options }) => {
+            const activeFxList = windowEffects[key] ?? [];
+            const fxColor = windowEffectColors[key] ?? null;
+            return (
+              <div
+                key={key}
+                className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
+                    <Icon className="w-3.5 h-3.5 text-teal-400" />
+                    <span>{label}</span>
+                  </div>
+                  <span className="text-[11px] text-teal-300 truncate">
+                    {getWidgetStyleLabel(key, widgetStyles)}
+                    {activeFxList.length > 0 ? ` · ${getWindowEffectSummary(key, windowEffects)}` : ''}
+                  </span>
+                </div>
 
-          {/* QR Code Styles & Effects */}
-          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
-                <QrCode className="w-3.5 h-3.5 text-teal-400" />
-                <span>QR-код</span>
-              </div>
-              <span className="text-[11px] text-teal-300">
-                {getWidgetStyleLabel('qr', widgetStyles)}
-                {windowEffects.qr !== 'none' ? ` · ${getWindowEffectLabel('qr', windowEffects)}` : ''}
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {QR_STYLE_OPTIONS.map((opt) => {
-                const active = widgetStyles.qr === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onUpdateLayout({ widgetStyles: { qr: opt.id } })}
-                    className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
-                      active
-                        ? 'bg-teal-400 text-[#061314] border-teal-400'
-                        : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-200'
-                    }`}
-                  >
-                    <p className="text-xs font-semibold truncate">{opt.label}</p>
-                    <p
-                      className={`text-[10px] truncate mt-0.5 ${
-                        active ? 'text-[#061314]/80' : 'text-slate-400'
-                      }`}
-                    >
-                      {opt.hint}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-            <WindowEffectPills
-              value={windowEffects.qr}
-              onChange={(fx) => onUpdateLayout({ windowEffects: { qr: fx } })}
-            />
-          </div>
+                <div
+                  className={`grid gap-1.5 ${
+                    key === 'player' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-3'
+                  }`}
+                >
+                  {options.map((opt) => {
+                    const active = widgetStyles[key] === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateLayout({
+                            widgetStyles: { [key]: opt.id } as Partial<ScreenWidgetStyles>,
+                          })
+                        }
+                        className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
+                          active
+                            ? 'bg-teal-400 text-[#061314] border-teal-400'
+                            : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-200'
+                        }`}
+                      >
+                        <p className="text-xs font-semibold truncate">{opt.label}</p>
+                        <p
+                          className={`text-[10px] truncate mt-0.5 ${
+                            active ? 'text-[#061314]/80' : 'text-slate-400'
+                          }`}
+                        >
+                          {opt.hint}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
 
-          {/* Karaoke Styles & Effects */}
-          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
-                <Mic className="w-3.5 h-3.5 text-teal-400" />
-                <span>Караоке-текст</span>
-              </div>
-              <span className="text-[11px] text-teal-300">
-                {getWidgetStyleLabel('lyrics', widgetStyles)}
-                {windowEffects.lyrics !== 'none'
-                  ? ` · ${getWindowEffectLabel('lyrics', windowEffects)}`
-                  : ''}
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {LYRICS_STYLE_OPTIONS.map((opt) => {
-                const active = widgetStyles.lyrics === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onUpdateLayout({ widgetStyles: { lyrics: opt.id } })}
-                    className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
-                      active
-                        ? 'bg-teal-400 text-[#061314] border-teal-400'
-                        : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-200'
-                    }`}
-                  >
-                    <p className="text-xs font-semibold truncate">{opt.label}</p>
-                    <p
-                      className={`text-[10px] truncate mt-0.5 ${
-                        active ? 'text-[#061314]/80' : 'text-slate-400'
-                      }`}
-                    >
-                      {opt.hint}
+                {/* Multi-select Combinable Window Effects */}
+                <div className="pt-2 border-t border-white/[0.06] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] text-slate-400 flex items-center gap-1">
+                      <Sparkles className="w-3 h-3 text-teal-400" />
+                      Эффекты ({activeFxList.length}/{MAX_COMBINED_WINDOW_EFFECTS}):
                     </p>
-                  </button>
-                );
-              })}
-            </div>
-            <WindowEffectPills
-              value={windowEffects.lyrics}
-              onChange={(fx) => onUpdateLayout({ windowEffects: { lyrics: fx } })}
-            />
-          </div>
+                    {activeFxList.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => handleClearWindowEffects(key)}
+                        className="text-[10px] text-slate-400 hover:text-slate-200"
+                      >
+                        Сбросить
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {WINDOW_EFFECT_OPTIONS.map((opt) => {
+                      const active = activeFxList.includes(opt.id);
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          title={opt.hint}
+                          onClick={() => handleToggleWindowEffect(key, opt.id)}
+                          className={`px-2 py-1 rounded-md border text-[11px] font-medium transition-colors whitespace-nowrap ${
+                            active
+                              ? 'bg-teal-500/20 border-teal-400/55 text-teal-200 font-semibold'
+                              : 'bg-[#111822] hover:bg-[#172130] border-white/[0.07] text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-          {/* Queue Styles & Effects */}
-          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
-                <ListMusic className="w-3.5 h-3.5 text-teal-400" />
-                <span>Очередь</span>
+                  <EffectColorBar
+                    label="Цвет эффектов:"
+                    value={fxColor}
+                    onChange={(c) => handleSetWindowEffectColor(key, c)}
+                    onDebouncedHex={(hex) =>
+                      commitDebounced({
+                        windowEffectColors: { [key]: hex } as Partial<ScreenWindowEffectColors>,
+                      })
+                    }
+                  />
+                </div>
               </div>
-              <span className="text-[11px] text-teal-300">
-                {getWidgetStyleLabel('queue', widgetStyles)}
-                {windowEffects.queue !== 'none'
-                  ? ` · ${getWindowEffectLabel('queue', windowEffects)}`
-                  : ''}
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {QUEUE_STYLE_OPTIONS.map((opt) => {
-                const active = widgetStyles.queue === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onUpdateLayout({ widgetStyles: { queue: opt.id } })}
-                    className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
-                      active
-                        ? 'bg-teal-400 text-[#061314] border-teal-400'
-                        : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-200'
-                    }`}
-                  >
-                    <p className="text-xs font-semibold truncate">{opt.label}</p>
-                    <p
-                      className={`text-[10px] truncate mt-0.5 ${
-                        active ? 'text-[#061314]/80' : 'text-slate-400'
-                      }`}
-                    >
-                      {opt.hint}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-            <WindowEffectPills
-              value={windowEffects.queue}
-              onChange={(fx) => onUpdateLayout({ windowEffects: { queue: fx } })}
-            />
-          </div>
+            );
+          })}
         </div>
       </div>
 
-      {/* SECTION 2: GLOBAL SCREEN COLOR THEME */}
-      <div className="pt-5 border-t border-white/[0.07] space-y-3">
+      {/* SECTION 3: GLOBAL SCREEN THEME + FULL COLOR FREEDOM */}
+      <div className="pt-5 border-t border-white/[0.07] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Palette className="w-4 h-4 text-teal-400" />
-            <h3 className="text-sm font-bold text-slate-100">Общая цветовая тема Экрана</h3>
+            <h3 className="text-sm font-bold text-slate-100">
+              Общая цветовая тема и свободная палитра Экрана
+            </h3>
           </div>
-          {hasAnyCustomSlotTheme ? (
-            <button
-              type="button"
-              onClick={handleResetSlotThemes}
-              className="text-xs text-slate-400 hover:text-teal-300 transition-colors whitespace-nowrap"
-            >
-              Сбросить цвета отдельных окон
-            </button>
-          ) : null}
+          <div className="flex items-center gap-3">
+            {hasAnyGlobalCustomColor ? (
+              <button
+                type="button"
+                onClick={handleResetGlobalCustomColors}
+                className="inline-flex items-center gap-1 text-xs text-teal-300 hover:underline whitespace-nowrap"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Сбросить свои цвета
+              </button>
+            ) : null}
+            {hasAnyCustomSlotTheme ? (
+              <button
+                type="button"
+                onClick={handleResetSlotThemes}
+                className="text-xs text-slate-400 hover:text-teal-300 transition-colors whitespace-nowrap"
+              >
+                Сбросить цвета окон
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -754,9 +900,77 @@ export function ScreenLayoutStudio({
             );
           })}
         </div>
+
+        {/* Free Custom Color Pickers for Global Theme */}
+        <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-2.5">
+          <p className="text-xs font-medium text-slate-200">
+            Своя палитра (переопределяет любой цвет выбранной темы):
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {(
+              [
+                {
+                  key: 'canvasBg',
+                  label: 'Фон экрана',
+                  fallback: globalThemeTokens.canvasBg,
+                },
+                {
+                  key: 'tileBg',
+                  label: 'Фон окон',
+                  fallback: '#111822',
+                },
+                {
+                  key: 'accent',
+                  label: 'Главный акцент',
+                  fallback: globalThemeTokens.accent,
+                },
+                {
+                  key: 'accentSecondary',
+                  label: 'Второй акцент',
+                  fallback: globalThemeTokens.accentSecondary,
+                },
+              ] as const
+            ).map(({ key, label, fallback }) => {
+              const currentHex = customGlobalColors[key] ?? null;
+              const pickerValue = isValidHexColor(currentHex) ? currentHex : fallback;
+              return (
+                <div
+                  key={key}
+                  className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[#111822] border border-white/[0.08]"
+                >
+                  <label className="flex items-center gap-2 min-w-0 cursor-pointer flex-1">
+                    <input
+                      type="color"
+                      value={pickerValue}
+                      onChange={(e) =>
+                        commitDebounced({
+                          customGlobalColors: { [key]: e.target.value },
+                        })
+                      }
+                      className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer shrink-0 p-0"
+                    />
+                    <span className="text-[11px] text-slate-200 truncate">{label}</span>
+                  </label>
+                  {currentHex ? (
+                    <button
+                      type="button"
+                      title="Сбросить цвет"
+                      onClick={() =>
+                        onUpdateLayout({ customGlobalColors: { [key]: null } })
+                      }
+                      className="text-[10px] text-slate-400 hover:text-slate-100 px-1"
+                    >
+                      ×
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
-      {/* SECTION 3: SEAMLESS TRANSITION & DJ CROSSFADE CONTROLS */}
+      {/* SECTION 4: SEAMLESS TRANSITION & DJ CROSSFADE CONTROLS */}
       <div className="pt-5 border-t border-white/[0.07] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5">
@@ -811,38 +1025,73 @@ export function ScreenLayoutStudio({
   );
 }
 
-function WindowEffectPills({
+function EffectColorBar({
+  label,
   value,
   onChange,
+  onDebouncedHex,
 }: {
-  value: WindowEffectId;
-  onChange: (next: WindowEffectId) => void;
+  label: string;
+  value: string | null;
+  onChange: (next: string | null) => void;
+  onDebouncedHex: (hex: string) => void;
 }) {
+  const isCustomHex =
+    isValidHexColor(value) && !EFFECT_COLOR_PRESETS.some((p) => p.value === value);
+
   return (
-    <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
-      <p className="text-[10px] text-slate-400 flex items-center gap-1">
-        <Sparkles className="w-3 h-3 text-teal-400" />
-        Анимация окна:
-      </p>
-      <div className="flex flex-wrap gap-1">
-        {WINDOW_EFFECT_OPTIONS.map((opt) => {
-          const active = value === opt.id;
+    <div className="space-y-1.5 pt-1">
+      <p className="text-[10px] text-slate-400">{label}</p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {EFFECT_COLOR_PRESETS.map((preset) => {
+          const active = value === preset.value;
+          if (preset.value === null) {
+            return (
+              <button
+                key="theme"
+                type="button"
+                onClick={() => onChange(null)}
+                className={`px-2 py-1 rounded-md border text-[10px] font-medium transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-white/[0.14] border-white/40 text-slate-50'
+                    : 'bg-[#111822] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          }
           return (
             <button
-              key={opt.id}
+              key={preset.value}
               type="button"
-              title={opt.hint}
-              onClick={() => onChange(opt.id)}
-              className={`px-2 py-1 rounded-md border text-[11px] font-medium transition-colors whitespace-nowrap ${
-                active
-                  ? 'bg-teal-500/20 border-teal-400/50 text-teal-200 font-semibold'
-                  : 'bg-[#111822] hover:bg-[#172130] border-white/[0.07] text-slate-400 hover:text-slate-200'
+              title={preset.label}
+              aria-label={`Цвет эффекта: ${preset.label}`}
+              onClick={() => onChange(preset.value)}
+              className={`w-5 h-5 rounded-full border transition-transform ${
+                active ? 'scale-115 border-white ring-1 ring-white/50' : 'border-white/25 hover:scale-110'
               }`}
-            >
-              {opt.label}
-            </button>
+              style={{ background: preset.preview }}
+            />
           );
         })}
+
+        <label
+          title="Выбрать любой цвет эффекта"
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] cursor-pointer transition-colors ${
+            isCustomHex
+              ? 'border-white/50 bg-white/[0.12] text-slate-100'
+              : 'border-white/[0.1] bg-[#111822] text-slate-300 hover:border-white/30'
+          }`}
+        >
+          <input
+            type="color"
+            value={isValidHexColor(value) ? value : '#2DD4BF'}
+            onChange={(e) => onDebouncedHex(e.target.value)}
+            className="w-3.5 h-3.5 rounded border-0 bg-transparent cursor-pointer p-0"
+          />
+          <span>Свой</span>
+        </label>
       </div>
     </div>
   );

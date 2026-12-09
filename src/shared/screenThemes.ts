@@ -1,6 +1,11 @@
 import {
   DEFAULT_SCREEN_WIDGET_STYLES,
+  DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
   DEFAULT_SCREEN_WINDOW_EFFECTS,
+  MAX_COMBINED_WINDOW_EFFECTS,
+  WINDOW_EFFECT_IDS,
+  type ActiveWindowEffectId,
+  type CustomThemeColors,
   type LyricsWidgetStyle,
   type PlayerWidgetStyle,
   type QrWidgetStyle,
@@ -12,6 +17,7 @@ import {
   type ScreenWidgetStyles,
   type ScreenWidgetType,
   type ScreenWindowEffects,
+  type TrackItem,
   type WindowEffectId,
 } from './types';
 
@@ -29,6 +35,62 @@ export interface ScreenThemeTokens {
   auraSecondary: string;
   ringBorder: string;
   swatch: string;
+}
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+export function isValidHexColor(value: unknown): value is string {
+  return typeof value === 'string' && HEX_COLOR_RE.test(value.trim());
+}
+
+export function isValidEffectColor(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim().toLowerCase();
+  return trimmed === 'rainbow' || HEX_COLOR_RE.test(trimmed);
+}
+
+export function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
+  if (!isValidHexColor(hex)) return null;
+  const clean = hex.trim().slice(1);
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16),
+  };
+}
+
+export function rgbaFromHex(hex: string, alpha: number, fallback = 'rgba(45, 212, 191, 0.22)'): string {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return fallback;
+  return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${Math.max(0, Math.min(1, alpha))})`;
+}
+
+export function mixHex(hexA: string, hexB: string, ratioB: number): string {
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  if (!a || !b) return hexA;
+  const t = Math.max(0, Math.min(1, ratioB));
+  const r = Math.round(a.r * (1 - t) + b.r * t);
+  const g = Math.round(a.g * (1 - t) + b.g * t);
+  const bl = Math.round(a.b * (1 - t) + b.b * t);
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${bl
+    .toString(16)
+    .padStart(2, '0')}`;
+}
+
+/** Rotate hue approximately by shifting RGB channels gently to produce a harmonious secondary color */
+export function deriveSecondaryAccent(accentHex: string): string {
+  const rgb = hexToRgb(accentHex);
+  if (!rgb) return '#38BDF8';
+  // Softly blend toward a shifted channel order so secondary is vibrant and distinct
+  const shifted = `#${Math.round(rgb.g * 0.65 + rgb.r * 0.35)
+    .toString(16)
+    .padStart(2, '0')}${Math.round(rgb.b * 0.65 + rgb.g * 0.35)
+    .toString(16)
+    .padStart(2, '0')}${Math.round(rgb.r * 0.65 + rgb.b * 0.35)
+    .toString(16)
+    .padStart(2, '0')}`;
+  return mixHex(shifted, '#FFFFFF', 0.14);
 }
 
 export const SCREEN_THEMES: Record<ScreenThemeId, ScreenThemeTokens> = {
@@ -156,14 +218,130 @@ export const SCREEN_THEMES: Record<ScreenThemeId, ScreenThemeTokens> = {
 
 export const SCREEN_THEME_LIST: ScreenThemeTokens[] = Object.values(SCREEN_THEMES);
 
+function applyAccentOverride(
+  base: ScreenThemeTokens,
+  accentHex: string,
+  secondaryHex?: string | null
+): ScreenThemeTokens {
+  const secondary = isValidHexColor(secondaryHex) ? secondaryHex : deriveSecondaryAccent(accentHex);
+  return {
+    ...base,
+    accent: accentHex,
+    accentSecondary: secondary,
+    accentText: mixHex(accentHex, '#FFFFFF', 0.42),
+    tileBgSubtle: rgbaFromHex(accentHex, 0.14, base.tileBgSubtle),
+    tileBorder: rgbaFromHex(accentHex, 0.26, base.tileBorder),
+    auraPrimary: rgbaFromHex(accentHex, 0.24, base.auraPrimary),
+    auraSecondary: rgbaFromHex(secondary, 0.14, base.auraSecondary),
+    ringBorder: rgbaFromHex(accentHex, 0.34, base.ringBorder),
+    swatch: accentHex,
+  };
+}
+
 export function resolveThemeTokens(
   themeId: ScreenSlotThemeId | undefined,
-  globalTheme: ScreenThemeId = 'midnight-teal'
+  globalTheme: ScreenThemeId = 'midnight-teal',
+  customGlobalColors?: CustomThemeColors | null,
+  slotCustomAccent?: string | null
 ): ScreenThemeTokens {
-  if (!themeId || themeId === 'inherit') {
-    return SCREEN_THEMES[globalTheme] ?? SCREEN_THEMES['midnight-teal'];
+  const isInherit = !themeId || themeId === 'inherit';
+  let tokens: ScreenThemeTokens = isInherit
+    ? SCREEN_THEMES[globalTheme] ?? SCREEN_THEMES['midnight-teal']
+    : SCREEN_THEMES[themeId] ?? SCREEN_THEMES[globalTheme] ?? SCREEN_THEMES['midnight-teal'];
+
+  // Apply global custom theme color freedom when inheriting global theme (or for canvas/tile base)
+  if (customGlobalColors) {
+    if (isValidHexColor(customGlobalColors.canvasBg)) {
+      tokens = { ...tokens, canvasBg: customGlobalColors.canvasBg };
+    }
+    if (isValidHexColor(customGlobalColors.tileBg)) {
+      tokens = {
+        ...tokens,
+        tileBg: rgbaFromHex(customGlobalColors.tileBg, 0.9, tokens.tileBg),
+      };
+    }
+    if (isInherit && isValidHexColor(customGlobalColors.accent)) {
+      tokens = applyAccentOverride(
+        tokens,
+        customGlobalColors.accent,
+        customGlobalColors.accentSecondary
+      );
+    } else if (isInherit && isValidHexColor(customGlobalColors.accentSecondary)) {
+      tokens = {
+        ...tokens,
+        accentSecondary: customGlobalColors.accentSecondary,
+        auraSecondary: rgbaFromHex(customGlobalColors.accentSecondary, 0.15, tokens.auraSecondary),
+      };
+    }
   }
-  return SCREEN_THEMES[themeId] ?? SCREEN_THEMES[globalTheme] ?? SCREEN_THEMES['midnight-teal'];
+
+  // Individual slot custom hex accent always wins for that window!
+  if (isValidHexColor(slotCustomAccent)) {
+    tokens = applyAccentOverride(tokens, slotCustomAccent);
+    // Tint the slot's surface very softly toward its own custom color
+    tokens = {
+      ...tokens,
+      tileBg: rgbaFromHex(mixHex(tokens.canvasBg, slotCustomAccent, 0.12), 0.9, tokens.tileBg),
+    };
+  }
+
+  return tokens;
+}
+
+export function normalizeWindowEffectList(raw: unknown): ActiveWindowEffectId[] {
+  const validSet = new Set<string>(WINDOW_EFFECT_IDS.filter((id) => id !== 'none'));
+  const result: ActiveWindowEffectId[] = [];
+  const pushValid = (item: unknown) => {
+    if (
+      typeof item === 'string' &&
+      validSet.has(item) &&
+      !result.includes(item as ActiveWindowEffectId) &&
+      result.length < MAX_COMBINED_WINDOW_EFFECTS
+    ) {
+      result.push(item as ActiveWindowEffectId);
+    }
+  };
+  if (Array.isArray(raw)) {
+    for (const item of raw) pushValid(item);
+  } else if (typeof raw === 'string') {
+    pushValid(raw);
+  }
+  return result;
+}
+
+export function normalizeWindowEffectsMap(raw: unknown): ScreenWindowEffects {
+  const base: ScreenWindowEffects = {
+    player: [...DEFAULT_SCREEN_WINDOW_EFFECTS.player],
+    lyrics: [...DEFAULT_SCREEN_WINDOW_EFFECTS.lyrics],
+    queue: [...DEFAULT_SCREEN_WINDOW_EFFECTS.queue],
+    qr: [...DEFAULT_SCREEN_WINDOW_EFFECTS.qr],
+  };
+  if (!raw || typeof raw !== 'object') return base;
+  const obj = raw as Record<string, unknown>;
+  if ('player' in obj) base.player = normalizeWindowEffectList(obj.player);
+  if ('lyrics' in obj) base.lyrics = normalizeWindowEffectList(obj.lyrics);
+  if ('queue' in obj) base.queue = normalizeWindowEffectList(obj.queue);
+  if ('qr' in obj) base.qr = normalizeWindowEffectList(obj.qr);
+  return base;
+}
+
+export function deriveAutoTrackBpm(track: TrackItem | null): number {
+  if (!track) return 108;
+  const text = `${track.title} ${track.artist}`.toLowerCase();
+  if (/(phonk|dnb|drum|hardstyle|techno|rave|club|remix|house|edm|bass|electro)/.test(text)) {
+    return 134;
+  }
+  if (/(lofi|lo-fi|chill|acoustic|piano|ballad|slow|ambient|jazz|лирика|медляк)/.test(text)) {
+    return 86;
+  }
+  if (/(rock|punk|metal|hip-hop|rap|рэп|рок|поп|dance|disco)/.test(text)) {
+    return 118;
+  }
+  let hash = 0;
+  for (let i = 0; i < track.id.length; i++) {
+    hash = (hash * 31 + track.id.charCodeAt(i)) % 1000;
+  }
+  return 96 + (hash % 36); // deterministic 96..131 BPM per track
 }
 
 export const DEFAULT_SCREEN_LAYOUT: ScreenLayoutConfig = {
@@ -180,12 +358,22 @@ export const DEFAULT_SCREEN_LAYOUT: ScreenLayoutConfig = {
     bottomLeft: 'inherit',
     bottomRight: 'inherit',
   },
+  slotCustomColors: {},
+  customGlobalColors: {},
   widgetStyles: {
     ...DEFAULT_SCREEN_WIDGET_STYLES,
   },
   windowEffects: {
-    ...DEFAULT_SCREEN_WINDOW_EFFECTS,
+    player: [...DEFAULT_SCREEN_WINDOW_EFFECTS.player],
+    lyrics: [...DEFAULT_SCREEN_WINDOW_EFFECTS.lyrics],
+    queue: [...DEFAULT_SCREEN_WINDOW_EFFECTS.queue],
+    qr: [...DEFAULT_SCREEN_WINDOW_EFFECTS.qr],
   },
+  windowEffectColors: {
+    ...DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
+  },
+  beatSync: true,
+  beatBpm: 0,
 };
 
 export interface WidgetStyleOption<T extends string> {
@@ -197,7 +385,7 @@ export interface WidgetStyleOption<T extends string> {
 export const PLAYER_STYLE_OPTIONS: Array<WidgetStyleOption<PlayerWidgetStyle>> = [
   { id: 'vinyl', label: 'Винил', hint: 'Крутящаяся пластинка и кольца' },
   { id: 'aurora-orb', label: 'Орбита', hint: 'Сфера с тремя живыми кольцами' },
-  { id: 'prism-stage', label: 'Сцена', hint: 'Зеркальный спектр и градиент' },
+  { id: 'prism-stage', label: 'Сцена', hint: 'Концертный постер и спектр' },
   { id: 'cover-card', label: 'Обложка', hint: 'Парящий постер в светящейся рамке' },
   { id: 'cassette', label: 'Кассета', hint: 'Ретро-дека с лентой и катушками' },
   { id: 'minimal-wave', label: 'Волна', hint: 'Крупный шрифт и спектр' },
@@ -221,23 +409,52 @@ export const QR_STYLE_OPTIONS: Array<WidgetStyleOption<QrWidgetStyle>> = [
   { id: 'minimal', label: 'Минимал', hint: 'Максимальный QR без лишнего' },
 ];
 
-export const WINDOW_EFFECT_OPTIONS: Array<WidgetStyleOption<WindowEffectId>> = [
-  { id: 'none', label: 'Чистый', hint: 'Без доп. анимации' },
-  { id: 'aurora', label: 'Сияние', hint: 'Перелив красок внутри' },
-  { id: 'pulse-ring', label: 'Ритм-пульс', hint: 'Световые кольца от центра' },
-  { id: 'neon-flow', label: 'Перелив рамки', hint: 'Бегущий цветной контур' },
+export const WINDOW_EFFECT_OPTIONS: Array<WidgetStyleOption<ActiveWindowEffectId>> = [
+  { id: 'aurora', label: 'Сияние', hint: 'Мягкий перелив ауры внутри' },
+  { id: 'pulse-ring', label: 'Ритм-пульс', hint: 'Кольца от центра в такт' },
+  { id: 'neon-flow', label: 'Неон-рамка', hint: 'Бегущий цветной контур' },
   { id: 'equalizer-bg', label: 'Спектр', hint: 'Живые полосы по низу' },
   { id: 'spotlight', label: 'Прожектор', hint: 'Скользящий луч света' },
+  { id: 'prism-rays', label: 'Лучи сцены', hint: 'Вращающиеся конусы света' },
+  { id: 'cyber-grid', label: 'Сетка ритма', hint: 'Геометрическая сетка в такт' },
+  { id: 'wave-ribbon', label: 'Волна', hint: 'Двойной световой перелив' },
+  { id: 'corner-glow', label: 'Огни углов', hint: 'Сценические софиты в углах' },
+  { id: 'beat-frame', label: 'Пульс-контур', hint: 'Дышащее свечение краёв' },
 ];
 
-export function getWindowEffectLabel(
+export const EFFECT_COLOR_PRESETS: Array<{ value: string | null; label: string; preview: string }> = [
+  { value: null, label: 'Как тема', preview: 'transparent' },
+  { value: 'rainbow', label: 'Радуга', preview: 'conic-gradient(#2DD4BF, #38BDF8, #A78BFA, #F472B6, #FBBF24, #2DD4BF)' },
+  { value: '#2DD4BF', label: 'Бирюза', preview: '#2DD4BF' },
+  { value: '#38BDF8', label: 'Небо', preview: '#38BDF8' },
+  { value: '#A78BFA', label: 'Аметист', preview: '#A78BFA' },
+  { value: '#F472B6', label: 'Розовый', preview: '#F472B6' },
+  { value: '#FB7185', label: 'Коралл', preview: '#FB7185' },
+  { value: '#FBBF24', label: 'Золото', preview: '#FBBF24' },
+  { value: '#34D399', label: 'Изумруд', preview: '#34D399' },
+  { value: '#F8FAFC', label: 'Белый', preview: '#F8FAFC' },
+];
+
+export const BEAT_TEMPO_PRESETS: Array<{ bpm: number; label: string }> = [
+  { bpm: 0, label: 'Авто' },
+  { bpm: 88, label: 'Спокойно · 88' },
+  { bpm: 118, label: 'Ритм · 118' },
+  { bpm: 136, label: 'Драйв · 136' },
+  { bpm: 152, label: 'Клуб · 152' },
+];
+
+export function getWindowEffectSummary(
   widget: ScreenWidgetType,
   windowEffects: ScreenWindowEffects | undefined
-): string | null {
-  if (widget === 'none') return null;
-  const fx = windowEffects ?? DEFAULT_SCREEN_WINDOW_EFFECTS;
-  const id = fx[widget];
-  return WINDOW_EFFECT_OPTIONS.find((o) => o.id === id)?.label ?? 'Чистый';
+): string {
+  if (widget === 'none') return '';
+  const fx = normalizeWindowEffectsMap(windowEffects)[widget];
+  if (fx.length === 0) return 'Чистый';
+  const labels = fx.map(
+    (id) => WINDOW_EFFECT_OPTIONS.find((o) => o.id === id)?.label ?? id
+  );
+  if (labels.length <= 2) return labels.join(' + ');
+  return `${labels[0]} + ${labels.length - 1}`;
 }
 
 export function getWidgetStyleLabel(

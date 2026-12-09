@@ -19,12 +19,15 @@ import {
   searchTracks,
   submitTrack,
 } from '../lib/api';
-import type {
-  PublicRoomState,
-  ResolvedTrackMeta,
-  SearchSourceFilter,
-  TrackItem,
+import { DEFAULT_SCREEN_LAYOUT, resolveThemeTokens } from '../shared/screenThemes';
+import {
+  DEFAULT_SCREEN_EFFECTS,
+  type PublicRoomState,
+  type ResolvedTrackMeta,
+  type SearchSourceFilter,
+  type TrackItem,
 } from '../shared/types';
+import { ScreenEffectsCanvas } from './ScreenEffectsCanvas';
 import { TrackCover } from './TrackCover';
 
 interface GuestViewProps {
@@ -297,8 +300,31 @@ export function GuestView({
     );
   }
 
+  const guestSiteEffects = room.screenEffects ?? DEFAULT_SCREEN_EFFECTS;
+  const guestLayout = room.screenLayout ?? DEFAULT_SCREEN_LAYOUT;
+  const guestSiteAccent = resolveThemeTokens(
+    guestLayout.globalTheme,
+    guestLayout.globalTheme,
+    guestLayout.customGlobalColors
+  ).accent;
+  const showGuestBackdrop =
+    guestSiteEffects.type !== 'none' && guestSiteEffects.applyToSite !== false;
+
   return (
-    <div className="min-h-screen bg-[#090E14] text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[#090E14] text-slate-100 flex flex-col relative">
+      {showGuestBackdrop ? (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+          <ScreenEffectsCanvas
+            config={{
+              ...guestSiteEffects,
+              opacity: Math.max(0.25, Math.round(guestSiteEffects.opacity * 0.58 * 100) / 100),
+            }}
+            isPlaying={Boolean(room.nowPlaying)}
+            accentColor={guestSiteAccent}
+          />
+        </div>
+      ) : null}
+
       {/* Compact Sticky Top Bar */}
       <header className="sticky top-0 z-30 h-14 bg-[#090E14]/90 backdrop-blur-md border-b border-white/[0.08]">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
@@ -335,7 +361,7 @@ export function GuestView({
         </div>
       </header>
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-8">
+      <main className="relative z-10 flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-8">
         {/* Clean Unboxed Status Metadata + Dynamic Session Timer */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pb-5">
           <div className="flex flex-wrap items-center gap-2">
