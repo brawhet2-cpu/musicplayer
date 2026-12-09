@@ -9,6 +9,7 @@ import {
   DEFAULT_SCREEN_WIDGET_STYLES,
   DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
   DEFAULT_SCREEN_WINDOW_EFFECTS,
+  DEFAULT_SCREEN_WINDOW_FRAMES,
   LYRICS_WIDGET_STYLES,
   MAX_CROSSFADE_SEC,
   MAX_GUEST_TIMEOUT_SEC,
@@ -45,13 +46,16 @@ import {
   type ScreenWidgetType,
   type ScreenWindowEffectColors,
   type ScreenWindowEffects,
+  type ScreenWindowFrames,
   type TrackItem,
 } from '../src/shared/types.ts';
 import {
   isValidEffectColor,
   isValidHexColor,
+  isValidWindowFrameStyle,
   normalizeWindowEffectList,
   normalizeWindowEffectsMap,
+  normalizeWindowFramesMap,
 } from '../src/shared/screenThemes.ts';
 
 interface StoredRoom {
@@ -106,6 +110,7 @@ function makeDefaultScreenLayout(): ScreenLayoutConfig {
     slotCustomColors: {},
     customGlobalColors: {},
     widgetStyles: { ...DEFAULT_SCREEN_WIDGET_STYLES },
+    windowFrames: { ...DEFAULT_SCREEN_WINDOW_FRAMES },
     windowEffects: {
       player: [...DEFAULT_SCREEN_WINDOW_EFFECTS.player],
       lyrics: [...DEFAULT_SCREEN_WINDOW_EFFECTS.lyrics],
@@ -254,6 +259,9 @@ function sanitizeScreenLayout(raw: unknown): ScreenLayoutConfig {
     if (isValidLyricsStyle(ws.lyrics)) base.widgetStyles.lyrics = ws.lyrics;
     if (isValidQueueStyle(ws.queue)) base.widgetStyles.queue = ws.queue;
     if (isValidQrStyle(ws.qr)) base.widgetStyles.qr = ws.qr;
+  }
+  if (obj.windowFrames && typeof obj.windowFrames === 'object') {
+    base.windowFrames = normalizeWindowFramesMap(obj.windowFrames);
   }
   if (obj.windowEffects && typeof obj.windowEffects === 'object') {
     base.windowEffects = normalizeWindowEffectsMap(obj.windowEffects);
@@ -513,6 +521,7 @@ export class RoomStore {
         slotCustomColors: { ...(room.screenLayout.slotCustomColors ?? {}) },
         customGlobalColors: { ...(room.screenLayout.customGlobalColors ?? {}) },
         widgetStyles: { ...room.screenLayout.widgetStyles },
+        windowFrames: normalizeWindowFramesMap(room.screenLayout.windowFrames),
         windowEffects: normalizeWindowEffectsMap(room.screenLayout.windowEffects),
         windowEffectColors: {
           ...DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
@@ -891,6 +900,7 @@ export class RoomStore {
         slotCustomColors?: Partial<Record<ScreenSlotId, string | null>>;
         customGlobalColors?: CustomThemeColors;
         widgetStyles?: Partial<ScreenWidgetStyles>;
+        windowFrames?: Partial<ScreenWindowFrames>;
         windowEffects?: Partial<ScreenWindowEffects>;
         windowEffectColors?: Partial<ScreenWindowEffectColors>;
         beatSync?: boolean;
@@ -999,6 +1009,14 @@ export class RoomStore {
         if (isValidLyricsStyle(ws.lyrics)) room.screenLayout.widgetStyles.lyrics = ws.lyrics;
         if (isValidQueueStyle(ws.queue)) room.screenLayout.widgetStyles.queue = ws.queue;
         if (isValidQrStyle(ws.qr)) room.screenLayout.widgetStyles.qr = ws.qr;
+      }
+      if (patch.screenLayout.windowFrames && typeof patch.screenLayout.windowFrames === 'object') {
+        const wf = patch.screenLayout.windowFrames;
+        room.screenLayout.windowFrames = normalizeWindowFramesMap(room.screenLayout.windowFrames);
+        if (isValidWindowFrameStyle(wf.player)) room.screenLayout.windowFrames.player = wf.player;
+        if (isValidWindowFrameStyle(wf.lyrics)) room.screenLayout.windowFrames.lyrics = wf.lyrics;
+        if (isValidWindowFrameStyle(wf.queue)) room.screenLayout.windowFrames.queue = wf.queue;
+        if (isValidWindowFrameStyle(wf.qr)) room.screenLayout.windowFrames.qr = wf.qr;
       }
       if (patch.screenLayout.windowEffects && typeof patch.screenLayout.windowEffects === 'object') {
         const we = patch.screenLayout.windowEffects as Record<string, unknown>;

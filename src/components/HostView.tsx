@@ -59,6 +59,7 @@ import {
   type ScreenWidgetType,
   type ScreenWindowEffectColors,
   type ScreenWindowEffects,
+  type ScreenWindowFrames,
   type TrackItem,
 } from '../shared/types';
 import { DEFAULT_SCREEN_LAYOUT, resolveThemeTokens } from '../shared/screenThemes';
@@ -222,6 +223,7 @@ export function HostView({
     slotCustomColors?: Partial<Record<ScreenSlotId, string | null>>;
     customGlobalColors?: CustomThemeColors;
     widgetStyles?: Partial<ScreenWidgetStyles>;
+    windowFrames?: Partial<ScreenWindowFrames>;
     windowEffects?: Partial<ScreenWindowEffects>;
     windowEffectColors?: Partial<ScreenWindowEffectColors>;
     beatSync?: boolean;

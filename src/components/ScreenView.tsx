@@ -14,8 +14,10 @@ import { useGaplessPlayer } from '../hooks/useGaplessPlayer';
 import { formatTime, isSafeHttpUrl } from '../lib/api';
 import {
   DEFAULT_SCREEN_LAYOUT,
+  SCREEN_WIDGET_LABELS,
   deriveAutoTrackBpm,
   normalizeWindowEffectsMap,
+  normalizeWindowFramesMap,
   resolveThemeTokens,
   type ScreenThemeTokens,
 } from '../shared/screenThemes';
@@ -33,6 +35,7 @@ import {
 import { KaraokeInsert } from './KaraokeInsert';
 import { QrCodeCanvas } from './QrCodeCanvas';
 import { ScreenEffectsCanvas } from './ScreenEffectsCanvas';
+import { getWindowFrameShellProps, ScreenWindowFrameOverlay } from './ScreenWindowFrame';
 import { ScreenWindowFxLayer } from './ScreenWindowFxLayer';
 import { FALLBACK_DECK_ART, TrackCover } from './TrackCover';
 
@@ -61,6 +64,7 @@ export function ScreenView({
   const nextTrack = room.queue[0] ?? null;
   const layout = room.screenLayout ?? DEFAULT_SCREEN_LAYOUT;
   const widgetStyles = layout.widgetStyles ?? DEFAULT_SCREEN_WIDGET_STYLES;
+  const windowFrames = normalizeWindowFramesMap(layout.windowFrames);
   const windowEffects = normalizeWindowEffectsMap(layout.windowEffects);
   const windowEffectColors = {
     ...DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
@@ -573,15 +577,17 @@ export function ScreenView({
     const theme = getSlotTheme(slotId);
     const activeWindowEffects = widget === 'none' ? [] : windowEffects[widget] ?? [];
     const windowFxColor = widget === 'none' ? null : windowEffectColors[widget] ?? null;
+    const windowFrame = widget === 'none' ? 'clean' : windowFrames[widget] ?? 'clean';
+    const isCompact = density === 'compact';
+    const frameShell = getWindowFrameShellProps(windowFrame, theme, isCompact);
 
     return (
       <section
-        className={`relative rounded-2xl border overflow-hidden flex flex-col min-h-0 transition-colors duration-300 ${
-          density === 'compact' ? 'p-3.5 sm:p-4' : 'p-5 sm:p-6'
+        className={`relative overflow-hidden flex flex-col min-h-0 transition-colors duration-300 ${frameShell.className} ${
+          isCompact ? 'p-3.5 sm:p-4' : 'p-5 sm:p-6'
         } ${extraClassName}`}
         style={{
-          backgroundColor: theme.tileBg,
-          borderColor: theme.tileBorder,
+          ...frameShell.style,
           contain: 'layout style',
         }}
       >
@@ -591,7 +597,7 @@ export function ScreenView({
           theme={theme}
           isPlaying={player.isPlaying}
           beatSync={beatSyncEnabled}
-          compact={density === 'compact'}
+          compact={isCompact}
         />
         {widget === 'player' ? (
           <div
@@ -602,7 +608,13 @@ export function ScreenView({
             }}
           />
         ) : null}
-        <div className="relative z-[2] h-full min-h-0 flex flex-col">
+        <ScreenWindowFrameOverlay
+          frame={windowFrame}
+          theme={theme}
+          label={SCREEN_WIDGET_LABELS[widget]}
+          compact={isCompact}
+        />
+        <div className={`relative z-[2] h-full min-h-0 flex flex-col ${frameShell.contentClassName}`}>
           {renderWidget(widget, density, theme)}
         </div>
       </section>

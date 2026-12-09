@@ -706,6 +706,7 @@ async function startServer(): Promise<void> {
                 slotCustomColors: req.body.screenLayout.slotCustomColors,
                 customGlobalColors: req.body.screenLayout.customGlobalColors,
                 widgetStyles: req.body.screenLayout.widgetStyles,
+                windowFrames: req.body.screenLayout.windowFrames,
                 windowEffects: req.body.screenLayout.windowEffects,
                 windowEffectColors: req.body.screenLayout.windowEffectColors,
                 beatSync:

@@ -2,8 +2,10 @@ import {
   DEFAULT_SCREEN_WIDGET_STYLES,
   DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
   DEFAULT_SCREEN_WINDOW_EFFECTS,
+  DEFAULT_SCREEN_WINDOW_FRAMES,
   MAX_COMBINED_WINDOW_EFFECTS,
   WINDOW_EFFECT_IDS,
+  WINDOW_FRAME_STYLES,
   type ActiveWindowEffectId,
   type CustomThemeColors,
   type LyricsWidgetStyle,
@@ -17,9 +19,11 @@ import {
   type ScreenWidgetStyles,
   type ScreenWidgetType,
   type ScreenWindowEffects,
+  type ScreenWindowFrames,
   type TrackItem,
   type WindowEffectId,
-} from './types';
+  type WindowFrameStyle,
+} from './types.ts';
 
 export interface ScreenThemeTokens {
   id: ScreenThemeId;
@@ -344,6 +348,21 @@ export function deriveAutoTrackBpm(track: TrackItem | null): number {
   return 96 + (hash % 36); // deterministic 96..131 BPM per track
 }
 
+export function isValidWindowFrameStyle(value: unknown): value is WindowFrameStyle {
+  return typeof value === 'string' && (WINDOW_FRAME_STYLES as readonly string[]).includes(value);
+}
+
+export function normalizeWindowFramesMap(raw: unknown): ScreenWindowFrames {
+  const base: ScreenWindowFrames = { ...DEFAULT_SCREEN_WINDOW_FRAMES };
+  if (!raw || typeof raw !== 'object') return base;
+  const obj = raw as Record<string, unknown>;
+  if (isValidWindowFrameStyle(obj.player)) base.player = obj.player;
+  if (isValidWindowFrameStyle(obj.lyrics)) base.lyrics = obj.lyrics;
+  if (isValidWindowFrameStyle(obj.queue)) base.queue = obj.queue;
+  if (isValidWindowFrameStyle(obj.qr)) base.qr = obj.qr;
+  return base;
+}
+
 export const DEFAULT_SCREEN_LAYOUT: ScreenLayoutConfig = {
   globalTheme: 'midnight-teal',
   slots: {
@@ -362,6 +381,9 @@ export const DEFAULT_SCREEN_LAYOUT: ScreenLayoutConfig = {
   customGlobalColors: {},
   widgetStyles: {
     ...DEFAULT_SCREEN_WIDGET_STYLES,
+  },
+  windowFrames: {
+    ...DEFAULT_SCREEN_WINDOW_FRAMES,
   },
   windowEffects: {
     player: [...DEFAULT_SCREEN_WINDOW_EFFECTS.player],
@@ -408,6 +430,28 @@ export const QR_STYLE_OPTIONS: Array<WidgetStyleOption<QrWidgetStyle>> = [
   { id: 'poster', label: 'Афиша', hint: 'Живая рамка-сканер и заголовок' },
   { id: 'minimal', label: 'Минимал', hint: 'Максимальный QR без лишнего' },
 ];
+
+export const WINDOW_FRAME_OPTIONS: Array<WidgetStyleOption<WindowFrameStyle>> = [
+  { id: 'clean', label: 'Классика', hint: 'Аккуратная мягкая рамка' },
+  { id: 'hud-brackets', label: 'Кибер-прицел', hint: 'Светящиеся уголки видоискателя' },
+  { id: 'beveled', label: 'Срез углов', hint: 'Футуристичная форма со скосами' },
+  { id: 'double-frame', label: 'Двойная рама', hint: 'Внутренний контур и точки' },
+  { id: 'neon-tube', label: 'Неон-трубка', hint: 'Светящаяся неоновая вывеска' },
+  { id: 'glass-frost', label: 'Стекло', hint: 'Блик и грань матового стекла' },
+  { id: 'retro-os', label: 'Окно студии', hint: 'Верхняя панель с кнопками' },
+  { id: 'stage-rig', label: 'Сцена / Рэк', hint: 'Крепления и световые полосы' },
+  { id: 'vinyl-sleeve', label: 'Корешок', hint: 'Острый формат и цветная полоса' },
+  { id: 'dashed-blueprint', label: 'Чертёж', hint: 'Пунктирная рама и метки углов' },
+];
+
+export function getWindowFrameLabel(
+  widget: ScreenWidgetType,
+  windowFrames: ScreenWindowFrames | undefined
+): string {
+  if (widget === 'none') return '';
+  const frame = normalizeWindowFramesMap(windowFrames)[widget];
+  return WINDOW_FRAME_OPTIONS.find((o) => o.id === frame)?.label ?? 'Классика';
+}
 
 export const WINDOW_EFFECT_OPTIONS: Array<WidgetStyleOption<ActiveWindowEffectId>> = [
   { id: 'aurora', label: 'Сияние', hint: 'Мягкий перелив ауры внутри' },

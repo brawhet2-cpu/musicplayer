@@ -2,6 +2,7 @@ import {
   Activity,
   Disc3,
   EyeOff,
+  Frame,
   LayoutGrid,
   ListMusic,
   Mic,
@@ -25,10 +26,13 @@ import {
   SCREEN_THEME_LIST,
   SCREEN_WIDGET_LABELS,
   WINDOW_EFFECT_OPTIONS,
+  WINDOW_FRAME_OPTIONS,
   getWidgetStyleLabel,
   getWindowEffectSummary,
+  getWindowFrameLabel,
   isValidHexColor,
   normalizeWindowEffectsMap,
+  normalizeWindowFramesMap,
   resolveThemeTokens,
 } from '../shared/screenThemes';
 import {
@@ -46,7 +50,10 @@ import {
   type ScreenWidgetType,
   type ScreenWindowEffectColors,
   type ScreenWindowEffects,
+  type ScreenWindowFrames,
+  type WindowFrameStyle,
 } from '../shared/types';
+import { getWindowFrameShellProps, ScreenWindowFrameOverlay } from './ScreenWindowFrame';
 import { ScreenWindowFxLayer } from './ScreenWindowFxLayer';
 
 type ActiveWidgetKey = 'player' | 'lyrics' | 'queue' | 'qr';
@@ -61,6 +68,7 @@ interface ScreenLayoutStudioProps {
     slotCustomColors?: Partial<Record<ScreenSlotId, string | null>>;
     customGlobalColors?: CustomThemeColors;
     widgetStyles?: Partial<ScreenWidgetStyles>;
+    windowFrames?: Partial<ScreenWindowFrames>;
     windowEffects?: Partial<ScreenWindowEffects>;
     windowEffectColors?: Partial<ScreenWindowEffectColors>;
     beatSync?: boolean;
@@ -145,6 +153,7 @@ export function ScreenLayoutStudio({
     customGlobalColors
   );
   const widgetStyles = layout.widgetStyles ?? DEFAULT_SCREEN_WIDGET_STYLES;
+  const windowFrames = normalizeWindowFramesMap(layout.windowFrames);
   const windowEffects = normalizeWindowEffectsMap(layout.windowEffects);
   const windowEffectColors: ScreenWindowEffectColors = {
     ...DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
@@ -205,6 +214,23 @@ export function ScreenLayoutStudio({
   const handleSetWindowEffectColor = (widget: ActiveWidgetKey, color: string | null) => {
     onUpdateLayout({
       windowEffectColors: { [widget]: color } as Partial<ScreenWindowEffectColors>,
+    });
+  };
+
+  const handleSetWindowFrame = (widget: ActiveWidgetKey, frame: WindowFrameStyle) => {
+    onUpdateLayout({
+      windowFrames: { [widget]: frame } as Partial<ScreenWindowFrames>,
+    });
+  };
+
+  const handleCopyFrameToAllWindows = (frame: WindowFrameStyle) => {
+    onUpdateLayout({
+      windowFrames: {
+        player: frame,
+        lyrics: frame,
+        queue: frame,
+        qr: frame,
+      },
     });
   };
 
@@ -275,45 +301,68 @@ export function ScreenLayoutStudio({
     const isHidden = widget === 'none';
     const fxList = widget === 'none' ? [] : windowEffects[widget] ?? [];
     const fxColor = widget === 'none' ? null : windowEffectColors[widget] ?? null;
+    const frameStyle = widget === 'none' ? 'clean' : windowFrames[widget] ?? 'clean';
+    const frameShell = getWindowFrameShellProps(frameStyle, theme, true);
     const fxSummary = getWindowEffectSummary(widget, windowEffects);
 
     return (
       <button
         type="button"
         onClick={() => setSelectedSlot(slotId)}
-        className={`relative rounded-xl border text-left transition-all duration-150 flex flex-col justify-between overflow-hidden focus-visible:outline-none ${
-          compact ? 'p-2.5' : 'p-3.5'
-        } ${extraClass}`}
-        style={{
-          backgroundColor: isHidden ? 'rgba(9, 14, 20, 0.55)' : theme.tileBg,
-          borderColor: isSelected
-            ? theme.accent
-            : isHidden
-              ? 'rgba(255,255,255,0.08)'
-              : theme.tileBorder,
-          boxShadow: isSelected ? `0 0 0 1px ${theme.accent}` : undefined,
-          borderStyle: isHidden ? 'dashed' : 'solid',
-        }}
+        className={`relative text-left transition-all duration-150 flex flex-col justify-between overflow-hidden focus-visible:outline-none ${
+          isHidden ? 'rounded-xl border border-dashed' : frameShell.className
+        } ${compact ? 'p-2.5' : 'p-3.5'} ${extraClass}`}
+        style={
+          isHidden
+            ? {
+                backgroundColor: 'rgba(9, 14, 20, 0.55)',
+                borderColor: isSelected ? theme.accent : 'rgba(255,255,255,0.08)',
+                boxShadow: isSelected ? `0 0 0 1px ${theme.accent}` : undefined,
+              }
+            : {
+                ...frameShell.style,
+                ...(isSelected
+                  ? {
+                      borderColor: theme.accent,
+                      boxShadow: frameShell.style.boxShadow
+                        ? `${frameShell.style.boxShadow}, 0 0 0 1px ${theme.accent}`
+                        : `0 0 0 1px ${theme.accent}`,
+                    }
+                  : {}),
+              }
+        }
       >
         {!isHidden ? (
-          <ScreenWindowFxLayer
-            effects={fxList}
-            colorOverride={fxColor}
-            theme={theme}
-            isPlaying={true}
-            beatSync={beatSync}
-            compact={true}
-          />
+          <>
+            <ScreenWindowFxLayer
+              effects={fxList}
+              colorOverride={fxColor}
+              theme={theme}
+              isPlaying={true}
+              beatSync={beatSync}
+              compact={true}
+            />
+            <ScreenWindowFrameOverlay
+              frame={frameStyle}
+              theme={theme}
+              label={SCREEN_WIDGET_LABELS[widget]}
+              compact={true}
+            />
+          </>
         ) : null}
 
-        <div className="relative z-[2] flex items-center justify-between gap-2 w-full min-w-0">
+        <div
+          className={`relative z-[2] flex items-center justify-between gap-2 w-full min-w-0 ${
+            !isHidden && frameStyle === 'retro-os' ? 'pt-3.5' : ''
+          }`}
+        >
           <span className="text-[10px] font-medium text-slate-400 truncate">
             {SCREEN_SLOT_LABELS[slotId].title}
           </span>
           {(slotThemeId !== 'inherit' || Boolean(slotHex)) && !isHidden ? (
             <span
               aria-hidden="true"
-              title={`Свой цвет окна`}
+              title="Свой цвет окна"
               className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30"
               style={{ backgroundColor: slotHex ?? theme.swatch }}
             />
@@ -338,6 +387,7 @@ export function ScreenLayoutStudio({
               className="text-[10px] truncate max-w-full opacity-90"
               style={{ color: theme.accentText }}
             >
+              {frameStyle !== 'clean' ? `${getWindowFrameLabel(widget, windowFrames)} · ` : ''}
               {getWidgetStyleLabel(widget, widgetStyles)}
               {fxList.length > 0 ? ` · ${fxSummary}` : ''}
             </span>
@@ -468,10 +518,49 @@ export function ScreenLayoutStudio({
               </div>
             </div>
 
-            {/* Selected Window Combinable Effects + Color Override */}
+            {/* Selected Window Frame + Combinable Effects + Color Override */}
             {selectedWidget !== 'none' ? (
               <div className="pt-3 border-t border-white/[0.07] space-y-3">
+                {/* Window Frame / Border Architecture Picker */}
                 <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] text-slate-400 inline-flex items-center gap-1">
+                      <Frame className="w-3 h-3 text-teal-400" />
+                      Рамка и форма окна:
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopyFrameToAllWindows(windowFrames[selectedWidget] ?? 'clean')
+                      }
+                      className="text-[10px] text-teal-300 hover:underline whitespace-nowrap"
+                    >
+                      Ко всем окнам
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-2 gap-1">
+                    {WINDOW_FRAME_OPTIONS.map((frameOpt) => {
+                      const activeFrame = (windowFrames[selectedWidget] ?? 'clean') === frameOpt.id;
+                      return (
+                        <button
+                          key={frameOpt.id}
+                          type="button"
+                          title={frameOpt.hint}
+                          onClick={() => handleSetWindowFrame(selectedWidget, frameOpt.id)}
+                          className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium truncate text-left transition-colors ${
+                            activeFrame
+                              ? 'bg-teal-400 text-[#061314] border-teal-400 font-semibold'
+                              : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-300'
+                          }`}
+                        >
+                          {frameOpt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-white/[0.06]">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[11px] text-slate-400 inline-flex items-center gap-1">
                       <Sparkles className="w-3 h-3 text-teal-400" />
@@ -735,6 +824,7 @@ export function ScreenLayoutStudio({
           ).map(({ key, label, icon: Icon, options }) => {
             const activeFxList = windowEffects[key] ?? [];
             const fxColor = windowEffectColors[key] ?? null;
+            const activeFrame = windowFrames[key] ?? 'clean';
             return (
               <div
                 key={key}
@@ -746,44 +836,85 @@ export function ScreenLayoutStudio({
                     <span>{label}</span>
                   </div>
                   <span className="text-[11px] text-teal-300 truncate">
+                    {activeFrame !== 'clean' ? `${getWindowFrameLabel(key, windowFrames)} · ` : ''}
                     {getWidgetStyleLabel(key, widgetStyles)}
                     {activeFxList.length > 0 ? ` · ${getWindowEffectSummary(key, windowEffects)}` : ''}
                   </span>
                 </div>
 
-                <div
-                  className={`grid gap-1.5 ${
-                    key === 'player' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-3'
-                  }`}
-                >
-                  {options.map((opt) => {
-                    const active = widgetStyles[key] === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() =>
-                          onUpdateLayout({
-                            widgetStyles: { [key]: opt.id } as Partial<ScreenWidgetStyles>,
-                          })
-                        }
-                        className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
-                          active
-                            ? 'bg-teal-400 text-[#061314] border-teal-400'
-                            : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-200'
-                        }`}
-                      >
-                        <p className="text-xs font-semibold truncate">{opt.label}</p>
-                        <p
-                          className={`text-[10px] truncate mt-0.5 ${
-                            active ? 'text-[#061314]/80' : 'text-slate-400'
+                {/* Window Frame / Section Border Style Picker */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] text-slate-400 flex items-center gap-1">
+                      <Frame className="w-3 h-3 text-teal-400" />
+                      Рамка и форма секции:
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyFrameToAllWindows(activeFrame)}
+                      className="text-[10px] text-slate-400 hover:text-teal-300 whitespace-nowrap"
+                    >
+                      Всем окнам
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {WINDOW_FRAME_OPTIONS.map((frameOpt) => {
+                      const active = activeFrame === frameOpt.id;
+                      return (
+                        <button
+                          key={frameOpt.id}
+                          type="button"
+                          title={frameOpt.hint}
+                          onClick={() => handleSetWindowFrame(key, frameOpt.id)}
+                          className={`px-2 py-1 rounded-md border text-[11px] font-medium transition-colors whitespace-nowrap ${
+                            active
+                              ? 'bg-teal-400 text-[#061314] border-teal-400 font-semibold'
+                              : 'bg-[#111822] hover:bg-[#172130] border-white/[0.07] text-slate-300 hover:text-slate-100'
                           }`}
                         >
-                          {opt.hint}
-                        </p>
-                      </button>
-                    );
-                  })}
+                          {frameOpt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
+                  <p className="text-[10px] text-slate-400">Оформление внутри:</p>
+                  <div
+                    className={`grid gap-1.5 ${
+                      key === 'player' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-3'
+                    }`}
+                  >
+                    {options.map((opt) => {
+                      const active = widgetStyles[key] === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateLayout({
+                              widgetStyles: { [key]: opt.id } as Partial<ScreenWidgetStyles>,
+                            })
+                          }
+                          className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
+                            active
+                              ? 'bg-teal-400 text-[#061314] border-teal-400'
+                              : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-200'
+                          }`}
+                        >
+                          <p className="text-xs font-semibold truncate">{opt.label}</p>
+                          <p
+                            className={`text-[10px] truncate mt-0.5 ${
+                              active ? 'text-[#061314]/80' : 'text-slate-400'
+                            }`}
+                          >
+                            {opt.hint}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Multi-select Combinable Window Effects */}

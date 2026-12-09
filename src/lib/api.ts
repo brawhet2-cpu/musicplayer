@@ -14,6 +14,7 @@ import type {
   ScreenWidgetType,
   ScreenWindowEffectColors,
   ScreenWindowEffects,
+  ScreenWindowFrames,
   SearchSourceFilter,
   TrackItem,
   TrackLyricsResponse,
@@ -308,6 +309,7 @@ export async function updateRoomSettings(
       slotCustomColors?: Partial<Record<ScreenSlotId, string | null>>;
       customGlobalColors?: CustomThemeColors;
       widgetStyles?: Partial<ScreenWidgetStyles>;
+      windowFrames?: Partial<ScreenWindowFrames>;
       windowEffects?: Partial<ScreenWindowEffects>;
       windowEffectColors?: Partial<ScreenWindowEffectColors>;
       beatSync?: boolean;

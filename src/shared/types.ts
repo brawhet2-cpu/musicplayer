@@ -133,6 +133,25 @@ export interface CustomThemeColors {
   accentSecondary?: string | null;
 }
 
+export type WindowFrameStyle =
+  | 'clean'
+  | 'hud-brackets'
+  | 'beveled'
+  | 'double-frame'
+  | 'neon-tube'
+  | 'glass-frost'
+  | 'retro-os'
+  | 'stage-rig'
+  | 'vinyl-sleeve'
+  | 'dashed-blueprint';
+
+export interface ScreenWindowFrames {
+  player: WindowFrameStyle;
+  lyrics: WindowFrameStyle;
+  queue: WindowFrameStyle;
+  qr: WindowFrameStyle;
+}
+
 export interface ScreenLayoutConfig {
   globalTheme: ScreenThemeId;
   slots: Record<ScreenSlotId, ScreenWidgetType>;
@@ -140,6 +159,7 @@ export interface ScreenLayoutConfig {
   slotCustomColors?: Partial<Record<ScreenSlotId, string | null>>;
   customGlobalColors?: CustomThemeColors;
   widgetStyles: ScreenWidgetStyles;
+  windowFrames?: ScreenWindowFrames;
   windowEffects?: ScreenWindowEffects;
   windowEffectColors?: ScreenWindowEffectColors;
   beatSync?: boolean;
@@ -342,6 +362,26 @@ export const DEFAULT_SCREEN_WINDOW_EFFECTS: ScreenWindowEffects = {
   lyrics: [],
   queue: [],
   qr: [],
+};
+
+export const WINDOW_FRAME_STYLES: readonly WindowFrameStyle[] = [
+  'clean',
+  'hud-brackets',
+  'beveled',
+  'double-frame',
+  'neon-tube',
+  'glass-frost',
+  'retro-os',
+  'stage-rig',
+  'vinyl-sleeve',
+  'dashed-blueprint',
+];
+
+export const DEFAULT_SCREEN_WINDOW_FRAMES: ScreenWindowFrames = {
+  player: 'clean',
+  lyrics: 'clean',
+  queue: 'clean',
+  qr: 'clean',
 };
 
 export const DEFAULT_SCREEN_WINDOW_EFFECT_COLORS: ScreenWindowEffectColors = {
