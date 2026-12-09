@@ -15,6 +15,7 @@ import type {
   ClientWsMessage,
   PlaybackTelemetry,
   RemotePlaybackCommand,
+  SearchSourceFilter,
   ServerWsMessage,
 } from './src/shared/types.ts';
 
@@ -293,12 +294,20 @@ async function startServer(): Promise<void> {
       return;
     }
     const q = typeof req.query?.q === 'string' ? req.query.q.trim() : '';
+    const rawSource = typeof req.query?.source === 'string' ? req.query.source.trim().toLowerCase() : 'all';
+    const source: SearchSourceFilter =
+      rawSource === 'youtube' ||
+      rawSource === 'deezer' ||
+      rawSource === 'apple' ||
+      rawSource === 'audius'
+        ? rawSource
+        : 'all';
     if (q.length < 2) {
       res.json({ tracks: [] });
       return;
     }
     try {
-      const tracks = await searchPlayableTracks(q);
+      const tracks = await searchPlayableTracks(q, source);
       res.json({ tracks });
     } catch {
       res.json({ tracks: [] });
@@ -694,6 +703,7 @@ async function startServer(): Promise<void> {
                 globalTheme: req.body.screenLayout.globalTheme,
                 slots: req.body.screenLayout.slots,
                 slotThemes: req.body.screenLayout.slotThemes,
+                widgetStyles: req.body.screenLayout.widgetStyles,
               }
             : undefined,
         screenEffects:

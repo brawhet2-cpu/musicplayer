@@ -54,6 +54,7 @@ import {
   type ScreenSlotId,
   type ScreenSlotThemeId,
   type ScreenThemeId,
+  type ScreenWidgetStyles,
   type ScreenWidgetType,
   type TrackItem,
 } from '../shared/types';
@@ -214,6 +215,7 @@ export function HostView({
     globalTheme?: ScreenThemeId;
     slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
     slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
+    widgetStyles?: Partial<ScreenWidgetStyles>;
   }) => {
     runHostAction('screen-layout', () =>
       updateRoomSettings(room.code, { screenLayout: patch }, hostToken)

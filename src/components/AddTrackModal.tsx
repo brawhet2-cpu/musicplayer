@@ -1,7 +1,11 @@
 import { Link2, Loader2, Play, Plus, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { resolveTrackUrl, searchTracks, submitTrack } from '../lib/api';
-import type { PublicRoomState, ResolvedTrackMeta } from '../shared/types';
+import type {
+  PublicRoomState,
+  ResolvedTrackMeta,
+  SearchSourceFilter,
+} from '../shared/types';
 import { TrackCover } from './TrackCover';
 
 interface AddTrackModalProps {
@@ -10,6 +14,29 @@ interface AddTrackModalProps {
   hostToken: string;
   onClose: () => void;
   onAdded: (room: PublicRoomState) => void;
+}
+
+const SEARCH_SOURCES: Array<{ id: SearchSourceFilter; label: string }> = [
+  { id: 'all', label: 'Все' },
+  { id: 'youtube', label: 'YouTube' },
+  { id: 'deezer', label: 'Deezer' },
+  { id: 'apple', label: 'Apple Music' },
+  { id: 'audius', label: 'Audius' },
+];
+
+function getProviderLabelClass(providerLabel: string): string {
+  switch (providerLabel) {
+    case 'YouTube Music':
+      return 'text-teal-300/90';
+    case 'Deezer':
+      return 'text-violet-300/90';
+    case 'Apple Music':
+      return 'text-rose-300/90';
+    case 'Audius':
+      return 'text-sky-300/90';
+    default:
+      return 'text-slate-300';
+  }
 }
 
 const SAMPLE_LINKS = [
@@ -32,6 +59,7 @@ export function AddTrackModal({
 }: AddTrackModalProps) {
   const [inputMode, setInputMode] = useState<'search' | 'link'>('search');
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchSource, setSearchSource] = useState<SearchSourceFilter>('all');
   const [searchResults, setSearchResults] = useState<ResolvedTrackMeta[]>([]);
   const [searching, setSearching] = useState(false);
 
@@ -63,6 +91,7 @@ export function AddTrackModal({
       setResolving(false);
       setSubmittingId(null);
       setSearchQuery('');
+      setSearchSource('all');
       setSearchResults([]);
       setSearching(false);
     }
@@ -81,20 +110,20 @@ export function AddTrackModal({
       setSearching(true);
       setError(null);
       try {
-        const { tracks } = await searchTracks(q);
+        const { tracks } = await searchTracks(q, searchSource);
         if (!cancelled) setSearchResults(tracks);
       } catch {
         if (!cancelled) setSearchResults([]);
       } finally {
         if (!cancelled) setSearching(false);
       }
-    }, 350);
+    }, 320);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [open, inputMode, searchQuery]);
+  }, [open, inputMode, searchQuery, searchSource]);
 
   if (!open) return null;
 
@@ -238,7 +267,7 @@ export function AddTrackModal({
         </div>
 
         {inputMode === 'search' ? (
-          <div className="space-y-4">
+          <div className="space-y-3.5">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -246,12 +275,32 @@ export function AddTrackModal({
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Например: Кино Группа крови, Баста, Daft Punk..."
+                placeholder="Кино, Баста, Daft Punk (YouTube, Deezer, Apple, Audius)..."
                 className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[#090E14] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500"
               />
               {searching ? (
                 <Loader2 className="w-4 h-4 text-teal-400 animate-spin absolute right-3.5 top-1/2 -translate-y-1/2" />
               ) : null}
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {SEARCH_SOURCES.map((src) => {
+                const active = searchSource === src.id;
+                return (
+                  <button
+                    key={src.id}
+                    type="button"
+                    onClick={() => setSearchSource(src.id)}
+                    className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-teal-500/15 border-teal-400/45 text-teal-200'
+                        : 'bg-[#090E14] hover:bg-[#172130] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {src.label}
+                  </button>
+                );
+              })}
             </div>
 
             {searchQuery.trim().length < 2 ? (
@@ -272,7 +321,7 @@ export function AddTrackModal({
               </div>
             ) : searchResults.length === 0 && !searching ? (
               <p className="text-xs text-slate-400 py-4 text-center">
-                Ничего не найдено. Попробуйте другой запрос или вкладку «По ссылке с сервиса».
+                Ничего не найдено. Выберите другую площадку или вкладку «По ссылке с сервиса».
               </p>
             ) : (
               <ul className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] overflow-hidden bg-[#090E14]">
@@ -292,13 +341,7 @@ export function AddTrackModal({
                         <p className="text-xs text-slate-400 truncate">
                           {track.artist}
                           <span aria-hidden="true"> · </span>
-                          <span
-                            className={
-                              track.providerLabel === 'YouTube Music'
-                                ? 'text-teal-300/90'
-                                : 'text-slate-300'
-                            }
-                          >
+                          <span className={getProviderLabelClass(track.providerLabel)}>
                             {track.providerLabel}
                           </span>
                           {track.durationText ? (
@@ -331,7 +374,7 @@ export function AddTrackModal({
           <form onSubmit={handleSubmitLink} className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="host-track-url" className="block text-xs font-medium text-slate-300">
-                Яндекс Музыка, VK Музыка, Звук, МТС Музыка, ОК, RuTube, YouTube, SoundCloud, Spotify, MP3
+                Яндекс Музыка, VK Музыка, Звук, YouTube, SoundCloud, Deezer, Apple Music, Audius, Spotify, MP3
               </label>
               <div className="flex gap-2">
                 <div className="relative flex-1">

@@ -218,7 +218,7 @@ export function HostPlayer({
     if (q.length < 2) return;
     setInlineSearching(true);
     try {
-      const { tracks } = await searchTracks(q);
+      const { tracks } = await searchTracks(q, 'youtube');
       setInlineResults(tracks.slice(0, 4));
     } catch {
       setInlineResults([]);
@@ -227,7 +227,12 @@ export function HostPlayer({
     }
   };
 
-  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
+  const safeCurrentTime =
+    safeDuration > 0
+      ? Math.min(Math.max(0, Number.isFinite(currentTime) ? currentTime : 0), safeDuration)
+      : Math.max(0, Number.isFinite(currentTime) ? currentTime : 0);
+  const progressPct = safeDuration > 0 ? Math.min(100, (safeCurrentTime / safeDuration) * 100) : 0;
   const effectiveVolume = muted ? 0 : volume;
 
   const hasWidgetSwitch = Boolean(
@@ -239,18 +244,21 @@ export function HostPlayer({
       track.provider !== 'search'
   );
 
-  // Persistent offscreen A/B YouTube decks (mounted whenever local audio mode is active!)
+  // Persistent A/B YouTube decks mounted at a single stable tree position
+  // so track transitions (null <-> Track) never detach live YouTube iframes.
   const renderLocalEngineMounts = () => {
     if (remoteScreenActive) return null;
-    const isDeckAVisible = showVideo && localPlayer.engineMode === 'youtube' && localPlayer.activeDeck === 'A';
-    const isDeckBVisible = showVideo && localPlayer.engineMode === 'youtube' && localPlayer.activeDeck === 'B';
+    const isDeckAVisible =
+      Boolean(track) && showVideo && localPlayer.engineMode === 'youtube' && localPlayer.activeDeck === 'A';
+    const isDeckBVisible =
+      Boolean(track) && showVideo && localPlayer.engineMode === 'youtube' && localPlayer.activeDeck === 'B';
 
     return (
       <>
         <div
           className={
             isDeckAVisible
-              ? 'w-full aspect-video rounded-xl overflow-hidden bg-black border border-white/10'
+              ? 'mx-5 sm:mx-6 md:mx-7 mt-5 aspect-video rounded-xl overflow-hidden bg-black border border-white/10'
               : 'fixed -left-[9999px] top-0 w-[320px] h-[180px] pointer-events-none'
           }
         >
@@ -259,7 +267,7 @@ export function HostPlayer({
         <div
           className={
             isDeckBVisible
-              ? 'w-full aspect-video rounded-xl overflow-hidden bg-black border border-white/10'
+              ? 'mx-5 sm:mx-6 md:mx-7 mt-5 aspect-video rounded-xl overflow-hidden bg-black border border-white/10'
               : 'fixed -left-[9999px] top-0 w-[320px] h-[180px] pointer-events-none'
           }
         >
@@ -282,8 +290,14 @@ export function HostPlayer({
             onPause={() => localPlayer.setIsPlaying(false)}
             onWaiting={() => localPlayer.setIsBuffering(true)}
             onPlaying={() => localPlayer.setIsBuffering(false)}
-            onTimeUpdate={(e) => localPlayer.setCurrentTime(e.currentTarget.currentTime)}
+            onTimeUpdate={(e) => {
+              const t = e.currentTarget.currentTime;
+              if (Number.isFinite(t) && t >= 0) {
+                localPlayer.setCurrentTime(t);
+              }
+            }}
             onLoadedMetadata={localPlayer.handleAudioMetadata}
+            onDurationChange={localPlayer.handleAudioMetadata}
             onEnded={() => track && localPlayer.handleEngineFinished(track.id)}
             className="hidden"
           />
@@ -316,10 +330,10 @@ export function HostPlayer({
     );
   };
 
-  if (!track) {
-    return (
-      <section className="rounded-2xl bg-[#111822] border border-white/[0.08] overflow-hidden">
-        {renderLocalEngineMounts()}
+  return (
+    <section className="rounded-2xl bg-[#111822] border border-white/[0.08] overflow-hidden relative">
+      {renderLocalEngineMounts()}
+      {!track ? (
         <div className="p-5 sm:p-6 md:p-7 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center gap-5">
             <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden border border-white/10 shrink-0 bg-[#090E14]">
@@ -393,13 +407,8 @@ export function HostPlayer({
             </div>
           </div>
         </div>
-      </section>
-    );
-  }
-
-  return (
-    <section className="rounded-2xl bg-[#111822] border border-white/[0.08] overflow-hidden relative">
-      <div className="p-5 sm:p-6 md:p-7 space-y-5">
+      ) : (
+        <div className="p-5 sm:p-6 md:p-7 space-y-5">
         {/* Track Identity Header */}
         <div className="flex flex-col sm:flex-row sm:items-center gap-5">
           <div className="relative shrink-0">
@@ -555,8 +564,6 @@ export function HostPlayer({
           </div>
         ) : null}
 
-        {renderLocalEngineMounts()}
-
         {!remoteScreenActive &&
         localPlayer.engineMode === 'embed' &&
         track.embedUrl &&
@@ -660,18 +667,18 @@ export function HostPlayer({
               <input
                 type="range"
                 min={0}
-                max={duration > 0 ? duration : 100}
+                max={safeDuration > 0 ? safeDuration : 100}
                 step={0.5}
-                value={Math.min(currentTime, duration || 100)}
+                value={safeDuration > 0 ? safeCurrentTime : 0}
                 onChange={(e) => handleSeek(Number(e.target.value))}
                 aria-label="Перемотка трека"
                 className="console-range console-range-overlay absolute inset-0 w-full"
               />
             </div>
             <div className="flex items-center justify-between text-xs font-mono tabular-nums text-slate-400">
-              <span>{formatTime(currentTime)}</span>
+              <span>{formatTime(safeCurrentTime)}</span>
               <span>
-                {duration > 0 ? formatTime(duration) : track.durationText || '—:—'}
+                {safeDuration > 0 ? formatTime(safeDuration) : track.durationText || '—:—'}
               </span>
             </div>
           </div>
@@ -775,8 +782,8 @@ export function HostPlayer({
         {karaokeOpen ? (
           <KaraokeInsert
             track={track}
-            currentTime={currentTime}
-            duration={duration}
+            currentTime={safeCurrentTime}
+            duration={safeDuration}
             isPlaying={isPlaying}
             canSeek={hasNativeControls}
             queueLength={queueLength}
@@ -789,7 +796,8 @@ export function HostPlayer({
             onSkipPrev={handlePrevOrRestart}
           />
         ) : null}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

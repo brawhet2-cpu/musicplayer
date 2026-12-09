@@ -19,7 +19,12 @@ import {
   searchTracks,
   submitTrack,
 } from '../lib/api';
-import type { PublicRoomState, ResolvedTrackMeta, TrackItem } from '../shared/types';
+import type {
+  PublicRoomState,
+  ResolvedTrackMeta,
+  SearchSourceFilter,
+  TrackItem,
+} from '../shared/types';
 import { TrackCover } from './TrackCover';
 
 interface GuestViewProps {
@@ -38,6 +43,29 @@ interface GuestViewProps {
 
 const POPULAR_SEARCHES = ['Кино', 'Баста', 'Макс Корж', 'Земфира', 'Daft Punk'];
 
+const SEARCH_SOURCES: Array<{ id: SearchSourceFilter; label: string }> = [
+  { id: 'all', label: 'Все' },
+  { id: 'youtube', label: 'YouTube' },
+  { id: 'deezer', label: 'Deezer' },
+  { id: 'apple', label: 'Apple Music' },
+  { id: 'audius', label: 'Audius' },
+];
+
+function getProviderLabelClass(providerLabel: string): string {
+  switch (providerLabel) {
+    case 'YouTube Music':
+      return 'text-teal-300/90';
+    case 'Deezer':
+      return 'text-violet-300/90';
+    case 'Apple Music':
+      return 'text-rose-300/90';
+    case 'Audius':
+      return 'text-sky-300/90';
+    default:
+      return 'text-slate-300';
+  }
+}
+
 export function GuestView({
   room,
   guestClientId,
@@ -53,6 +81,7 @@ export function GuestView({
 }: GuestViewProps) {
   const [inputMode, setInputMode] = useState<'search' | 'link'>('search');
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchSource, setSearchSource] = useState<SearchSourceFilter>('all');
   const [searchResults, setSearchResults] = useState<ResolvedTrackMeta[]>([]);
   const [searching, setSearching] = useState(false);
 
@@ -133,20 +162,20 @@ export function GuestView({
       setSearching(true);
       setError(null);
       try {
-        const { tracks } = await searchTracks(q);
+        const { tracks } = await searchTracks(q, searchSource);
         if (!cancelled) setSearchResults(tracks);
       } catch {
         if (!cancelled) setSearchResults([]);
       } finally {
         if (!cancelled) setSearching(false);
       }
-    }, 380);
+    }, 340);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [searchQuery, inputMode, sessionExpiredReason]);
+  }, [searchQuery, searchSource, inputMode, sessionExpiredReason]);
 
   const mySubmissions = useMemo(() => {
     const list: Array<{ track: TrackItem; queuePos?: number }> = [];
@@ -435,12 +464,33 @@ export function GuestView({
                         setSearchQuery(e.target.value);
                         setSuccessNotice(null);
                       }}
-                      placeholder="Название песни или исполнитель..."
+                      placeholder="Название песни или исполнитель (YouTube, Deezer, Apple, Audius)..."
                       className="w-full min-h-[48px] pl-10 pr-10 py-3 rounded-xl bg-[#090E14] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500"
                     />
                     {searching ? (
                       <Loader2 className="w-4 h-4 text-teal-400 animate-spin absolute right-3.5 top-1/2 -translate-y-1/2" />
                     ) : null}
+                  </div>
+
+                  {/* Platform Filter Bar */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    {SEARCH_SOURCES.map((src) => {
+                      const active = searchSource === src.id;
+                      return (
+                        <button
+                          key={src.id}
+                          type="button"
+                          onClick={() => setSearchSource(src.id)}
+                          className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                            active
+                              ? 'bg-teal-500/15 border-teal-400/45 text-teal-200'
+                              : 'bg-[#090E14] hover:bg-[#172130] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {src.label}
+                        </button>
+                      );
+                    })}
                   </div>
 
                   {searchQuery.trim().length < 2 ? (
@@ -461,7 +511,7 @@ export function GuestView({
                     </div>
                   ) : searchResults.length === 0 && !searching ? (
                     <p className="text-xs text-slate-400 text-center py-5">
-                      Ничего не найдено. Уточните название или отправьте ссылку во вкладке «По ссылке».
+                      Ничего не найдено. Выберите другую площадку или отправьте ссылку во вкладке «По ссылке».
                     </p>
                   ) : (
                     <ul className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] overflow-hidden bg-[#090E14]">
@@ -483,13 +533,7 @@ export function GuestView({
                               <p className="text-xs text-slate-400 truncate">
                                 {track.artist}
                                 <span aria-hidden="true"> · </span>
-                                <span
-                                  className={
-                                    track.providerLabel === 'YouTube Music'
-                                      ? 'text-teal-300/90'
-                                      : 'text-slate-300'
-                                  }
-                                >
+                                <span className={getProviderLabelClass(track.providerLabel)}>
                                   {track.providerLabel}
                                 </span>
                                 {track.durationText ? (

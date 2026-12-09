@@ -6,10 +6,15 @@ import {
   DEFAULT_CROSSFADE_SEC,
   DEFAULT_GUEST_TIMEOUT_SEC,
   DEFAULT_SCREEN_EFFECTS,
+  DEFAULT_SCREEN_WIDGET_STYLES,
+  LYRICS_WIDGET_STYLES,
   MAX_CROSSFADE_SEC,
   MAX_GUEST_TIMEOUT_SEC,
   MIN_CROSSFADE_SEC,
   MIN_GUEST_TIMEOUT_SEC,
+  PLAYER_WIDGET_STYLES,
+  QR_WIDGET_STYLES,
+  QUEUE_WIDGET_STYLES,
   SCREEN_EFFECT_INTENSITIES,
   SCREEN_EFFECT_TYPES,
   SCREEN_SLOT_IDS,
@@ -18,7 +23,11 @@ import {
   type CrossfadeSettings,
   type CustomLyricsPayload,
   type LyricLine,
+  type LyricsWidgetStyle,
+  type PlayerWidgetStyle,
   type PublicRoomState,
+  type QrWidgetStyle,
+  type QueueWidgetStyle,
   type ResolvedTrackMeta,
   type RoomSettings,
   type ScreenDisplayConfig,
@@ -29,6 +38,7 @@ import {
   type ScreenSlotId,
   type ScreenSlotThemeId,
   type ScreenThemeId,
+  type ScreenWidgetStyles,
   type ScreenWidgetType,
   type TrackItem,
 } from '../src/shared/types.ts';
@@ -82,6 +92,7 @@ function makeDefaultScreenLayout(): ScreenLayoutConfig {
       bottomLeft: 'inherit',
       bottomRight: 'inherit',
     },
+    widgetStyles: { ...DEFAULT_SCREEN_WIDGET_STYLES },
   };
 }
 
@@ -95,6 +106,22 @@ function isValidSlotThemeId(v: unknown): v is ScreenSlotThemeId {
 
 function isValidWidgetType(v: unknown): v is ScreenWidgetType {
   return typeof v === 'string' && (SCREEN_WIDGET_TYPES as readonly string[]).includes(v);
+}
+
+function isValidPlayerStyle(v: unknown): v is PlayerWidgetStyle {
+  return typeof v === 'string' && (PLAYER_WIDGET_STYLES as readonly string[]).includes(v);
+}
+
+function isValidLyricsStyle(v: unknown): v is LyricsWidgetStyle {
+  return typeof v === 'string' && (LYRICS_WIDGET_STYLES as readonly string[]).includes(v);
+}
+
+function isValidQueueStyle(v: unknown): v is QueueWidgetStyle {
+  return typeof v === 'string' && (QUEUE_WIDGET_STYLES as readonly string[]).includes(v);
+}
+
+function isValidQrStyle(v: unknown): v is QrWidgetStyle {
+  return typeof v === 'string' && (QR_WIDGET_STYLES as readonly string[]).includes(v);
 }
 
 function isValidEffectType(v: unknown): v is ScreenEffectType {
@@ -155,6 +182,13 @@ function sanitizeScreenLayout(raw: unknown): ScreenLayoutConfig {
         base.slotThemes[slotId] = candidate;
       }
     }
+  }
+  if (obj.widgetStyles && typeof obj.widgetStyles === 'object') {
+    const ws = obj.widgetStyles as Partial<ScreenWidgetStyles>;
+    if (isValidPlayerStyle(ws.player)) base.widgetStyles.player = ws.player;
+    if (isValidLyricsStyle(ws.lyrics)) base.widgetStyles.lyrics = ws.lyrics;
+    if (isValidQueueStyle(ws.queue)) base.widgetStyles.queue = ws.queue;
+    if (isValidQrStyle(ws.qr)) base.widgetStyles.qr = ws.qr;
   }
   return base;
 }
@@ -389,6 +423,7 @@ export class RoomStore {
         globalTheme: room.screenLayout.globalTheme,
         slots: { ...room.screenLayout.slots },
         slotThemes: { ...room.screenLayout.slotThemes },
+        widgetStyles: { ...room.screenLayout.widgetStyles },
       },
       screenEffects: { ...room.screenEffects },
       customLyrics: room.customLyrics,
@@ -757,6 +792,7 @@ export class RoomStore {
         globalTheme?: ScreenThemeId;
         slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
         slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
+        widgetStyles?: Partial<ScreenWidgetStyles>;
       };
       screenEffects?: Partial<ScreenEffectsConfig>;
       lyricsOffsetSec?: number;
@@ -828,6 +864,13 @@ export class RoomStore {
             room.screenLayout.slotThemes[slotId] = themeId;
           }
         }
+      }
+      if (patch.screenLayout.widgetStyles && typeof patch.screenLayout.widgetStyles === 'object') {
+        const ws = patch.screenLayout.widgetStyles;
+        if (isValidPlayerStyle(ws.player)) room.screenLayout.widgetStyles.player = ws.player;
+        if (isValidLyricsStyle(ws.lyrics)) room.screenLayout.widgetStyles.lyrics = ws.lyrics;
+        if (isValidQueueStyle(ws.queue)) room.screenLayout.widgetStyles.queue = ws.queue;
+        if (isValidQrStyle(ws.qr)) room.screenLayout.widgetStyles.qr = ws.qr;
       }
     }
     if (patch.screenEffects && typeof patch.screenEffects === 'object') {

@@ -4,6 +4,8 @@ export type TrackProvider =
   | 'spotify'
   | 'yandex'
   | 'apple'
+  | 'deezer'
+  | 'audius'
   | 'vk'
   | 'zvuk'
   | 'mts'
@@ -14,6 +16,8 @@ export type TrackProvider =
   | 'audio'
   | 'search'
   | 'link';
+
+export type SearchSourceFilter = 'all' | 'youtube' | 'deezer' | 'apple' | 'audius';
 
 export type TrackStatus =
   | 'pending'
@@ -72,10 +76,23 @@ export type ScreenThemeId =
 
 export type ScreenSlotThemeId = 'inherit' | ScreenThemeId;
 
+export type PlayerWidgetStyle = 'vinyl' | 'cover-card' | 'cassette' | 'minimal-wave';
+export type LyricsWidgetStyle = 'focus' | 'cinema' | 'book';
+export type QueueWidgetStyle = 'list' | 'cards' | 'minimal';
+export type QrWidgetStyle = 'classic' | 'poster' | 'minimal';
+
+export interface ScreenWidgetStyles {
+  player: PlayerWidgetStyle;
+  lyrics: LyricsWidgetStyle;
+  queue: QueueWidgetStyle;
+  qr: QrWidgetStyle;
+}
+
 export interface ScreenLayoutConfig {
   globalTheme: ScreenThemeId;
   slots: Record<ScreenSlotId, ScreenWidgetType>;
   slotThemes: Record<ScreenSlotId, ScreenSlotThemeId>;
+  widgetStyles: ScreenWidgetStyles;
 }
 
 export type ScreenEffectType =
@@ -210,6 +227,38 @@ export const SCREEN_THEME_IDS: readonly ScreenThemeId[] = [
   'sunset-coral',
   'monochrome-studio',
 ];
+
+export const PLAYER_WIDGET_STYLES: readonly PlayerWidgetStyle[] = [
+  'vinyl',
+  'cover-card',
+  'cassette',
+  'minimal-wave',
+];
+
+export const LYRICS_WIDGET_STYLES: readonly LyricsWidgetStyle[] = [
+  'focus',
+  'cinema',
+  'book',
+];
+
+export const QUEUE_WIDGET_STYLES: readonly QueueWidgetStyle[] = [
+  'list',
+  'cards',
+  'minimal',
+];
+
+export const QR_WIDGET_STYLES: readonly QrWidgetStyle[] = [
+  'classic',
+  'poster',
+  'minimal',
+];
+
+export const DEFAULT_SCREEN_WIDGET_STYLES: ScreenWidgetStyles = {
+  player: 'vinyl',
+  lyrics: 'focus',
+  queue: 'list',
+  qr: 'classic',
+};
 
 export const SCREEN_EFFECT_TYPES: readonly ScreenEffectType[] = [
   'none',

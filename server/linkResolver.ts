@@ -1,4 +1,8 @@
-import type { ResolvedTrackMeta, TrackProvider } from '../src/shared/types.ts';
+import type {
+  ResolvedTrackMeta,
+  SearchSourceFilter,
+  TrackProvider,
+} from '../src/shared/types.ts';
 
 const FETCH_TIMEOUT_MS = 4500;
 
@@ -40,6 +44,8 @@ const YANDEX_HOSTS = new Set([
 ]);
 
 const APPLE_HOSTS = new Set(['music.apple.com']);
+const DEEZER_HOSTS = new Set(['deezer.com', 'www.deezer.com', 'deezer.page.link']);
+const AUDIUS_HOSTS = new Set(['audius.co', 'www.audius.co', 'discoveryprovider.audius.co']);
 const VK_HOSTS = new Set(['vk.com', 'm.vk.com', 'vk.ru', 'm.vk.ru', 'vkvideo.ru', 'm.vkvideo.ru']);
 const ZVUK_HOSTS = new Set(['zvuk.com', 'www.zvuk.com', 'sber-zvuk.com', 'www.sber-zvuk.com']);
 const MTS_HOSTS = new Set(['music.mts.ru', 'www.music.mts.ru']);
@@ -531,28 +537,176 @@ export async function findFullLengthYouTubeMatch(
   };
 }
 
+function formatDurationSec(sec: unknown): string | null {
+  if (typeof sec !== 'number' || !Number.isFinite(sec) || sec <= 0) return null;
+  const totalSec = Math.round(sec);
+  const mins = Math.floor(totalSec / 60);
+  const rem = totalSec % 60;
+  return `${mins}:${rem.toString().padStart(2, '0')}`;
+}
+
+async function searchDeezerTracks(query: string, limit = 6): Promise<ResolvedTrackMeta[]> {
+  const data = await fetchJsonWithTimeout(
+    `https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=${limit}`
+  );
+  const items = Array.isArray(data?.data) ? data.data : [];
+  const results: ResolvedTrackMeta[] = [];
+
+  for (const raw of items) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const id = item.id;
+    if (typeof id !== 'number' && typeof id !== 'string') continue;
+    const idStr = String(id).replace(/[^0-9]/g, '');
+    if (!idStr) continue;
+
+    const artistObj =
+      item.artist && typeof item.artist === 'object'
+        ? (item.artist as Record<string, unknown>)
+        : null;
+    const albumObj =
+      item.album && typeof item.album === 'object'
+        ? (item.album as Record<string, unknown>)
+        : null;
+
+    const title = sanitizeText(item.title, '', 160);
+    const artist = sanitizeText(artistObj?.name, 'Deezer', 100);
+    if (!title) continue;
+
+    const rawCover = albumObj?.cover_big ?? albumObj?.cover_medium ?? artistObj?.picture_medium;
+    const thumbnailUrl = safeHttpsUrl(rawCover);
+    const durationText = formatDurationSec(item.duration);
+
+    results.push({
+      url: `https://www.deezer.com/track/${idStr}`,
+      provider: 'deezer',
+      providerLabel: 'Deezer',
+      title,
+      artist,
+      durationText,
+      thumbnailUrl,
+      embedUrl: null,
+      videoId: null,
+      fallbackVideoIds: [],
+      audioUrl: null,
+      autoAdvanceSupported: true,
+    });
+  }
+  return results;
+}
+
+async function searchAppleMusicTracks(query: string, limit = 6): Promise<ResolvedTrackMeta[]> {
+  const data = await fetchJsonWithTimeout(
+    `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=${limit}&country=RU`
+  );
+  const items = Array.isArray(data?.results) ? data.results : [];
+  const results: ResolvedTrackMeta[] = [];
+
+  for (const raw of items) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    if (item.wrapperType !== 'track') continue;
+    const trackUrl = safeHttpsUrl(item.trackViewUrl);
+    if (!trackUrl) continue;
+
+    const title = sanitizeText(item.trackName, '', 160);
+    const artist = sanitizeText(item.artistName, 'Apple Music', 100);
+    if (!title) continue;
+
+    const rawArt =
+      typeof item.artworkUrl100 === 'string'
+        ? item.artworkUrl100.replace('100x100bb', '400x400bb')
+        : null;
+
+    results.push({
+      url: trackUrl,
+      provider: 'apple',
+      providerLabel: 'Apple Music',
+      title,
+      artist,
+      durationText: formatDurationMs(item.trackTimeMillis),
+      thumbnailUrl: safeHttpsUrl(rawArt),
+      embedUrl: null,
+      videoId: null,
+      fallbackVideoIds: [],
+      audioUrl: null,
+      autoAdvanceSupported: true,
+    });
+  }
+  return results;
+}
+
+async function searchAudiusTracks(query: string, limit = 6): Promise<ResolvedTrackMeta[]> {
+  const data = await fetchJsonWithTimeout(
+    `https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(query)}&limit=${limit}`
+  );
+  const items = Array.isArray(data?.data) ? data.data : [];
+  const results: ResolvedTrackMeta[] = [];
+
+  for (const raw of items) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const trackId = typeof item.id === 'string' ? item.id.trim() : '';
+    if (!trackId || !/^[a-zA-Z0-9_-]{3,32}$/.test(trackId)) continue;
+    const duration = typeof item.duration === 'number' ? item.duration : 0;
+    if (duration < 45 || duration > 1200) continue;
+
+    const userObj =
+      item.user && typeof item.user === 'object' ? (item.user as Record<string, unknown>) : null;
+    const artObj =
+      item.artwork && typeof item.artwork === 'object'
+        ? (item.artwork as Record<string, unknown>)
+        : null;
+
+    const title = sanitizeText(item.title, '', 160);
+    const artist = sanitizeText(userObj?.name, 'Audius', 100);
+    if (!title) continue;
+
+    const thumbnailUrl = safeHttpsUrl(artObj?.['480x480'] ?? artObj?.['150x150']);
+    const streamUrl = `https://discoveryprovider.audius.co/v1/tracks/${encodeURIComponent(trackId)}/stream`;
+
+    results.push({
+      url: `https://audius.co/track/${encodeURIComponent(trackId)}`,
+      provider: 'audius',
+      providerLabel: 'Audius',
+      title,
+      artist,
+      durationText: formatDurationSec(duration),
+      thumbnailUrl,
+      embedUrl: null,
+      videoId: null,
+      fallbackVideoIds: [],
+      audioUrl: streamUrl,
+      autoAdvanceSupported: true,
+    });
+  }
+  return results;
+}
+
 /**
- * Full-length song search API used by both Host and Guest "Поиск по названию".
+ * Multi-platform full-length song search API used by both Host and Guest "Поиск по названию".
+ * Queries YouTube / YouTube Music, Deezer, Apple Music, and Audius in parallel (or a chosen source).
  */
-export async function searchPlayableTracks(query: string): Promise<ResolvedTrackMeta[]> {
+export async function searchPlayableTracks(
+  query: string,
+  source: SearchSourceFilter = 'all'
+): Promise<ResolvedTrackMeta[]> {
   const clean = query.trim().slice(0, 120);
   if (clean.length < 2) return [];
 
-  let ytHits = await searchYouTubeFullTracks(clean, 8);
-  // Handle ambiguous Russian words like "Кино" (movies vs band) by retrying with "песня"
-  if (ytHits.length < 3) {
-    const musicHits = await searchYouTubeFullTracks(`${clean} песня`, 8);
-    const seen = new Set(ytHits.map((h) => h.videoId));
-    for (const h of musicHits) {
-      if (!seen.has(h.videoId)) {
-        seen.add(h.videoId);
-        ytHits.push(h);
+  const fetchYouTube = async (limit: number): Promise<ResolvedTrackMeta[]> => {
+    const ytHits = await searchYouTubeFullTracks(clean, limit);
+    if (ytHits.length < 2) {
+      const musicHits = await searchYouTubeFullTracks(`${clean} песня`, limit);
+      const seen = new Set(ytHits.map((h) => h.videoId));
+      for (const h of musicHits) {
+        if (!seen.has(h.videoId)) {
+          seen.add(h.videoId);
+          ytHits.push(h);
+        }
       }
     }
-  }
-
-  if (ytHits.length > 0) {
-    return ytHits.slice(0, 8).map((hit, idx) => {
+    return ytHits.slice(0, limit).map((hit, idx) => {
       const backups = ytHits
         .filter((other, oIdx) => oIdx !== idx && other.videoId !== hit.videoId)
         .slice(0, 3)
@@ -573,9 +727,43 @@ export async function searchPlayableTracks(query: string): Promise<ResolvedTrack
         autoAdvanceSupported: true,
       };
     });
+  };
+
+  if (source === 'youtube') return fetchYouTube(8);
+  if (source === 'deezer') return searchDeezerTracks(clean, 8);
+  if (source === 'apple') return searchAppleMusicTracks(clean, 8);
+  if (source === 'audius') return searchAudiusTracks(clean, 8);
+
+  // source === 'all': query all 4 platforms concurrently and interleave cleanly!
+  const [ytRes, deezerRes, appleRes, audiusRes] = await Promise.allSettled([
+    fetchYouTube(5),
+    searchDeezerTracks(clean, 4),
+    searchAppleMusicTracks(clean, 4),
+    searchAudiusTracks(clean, 3),
+  ]);
+
+  const buckets: ResolvedTrackMeta[][] = [
+    ytRes.status === 'fulfilled' ? ytRes.value : [],
+    deezerRes.status === 'fulfilled' ? deezerRes.value : [],
+    appleRes.status === 'fulfilled' ? appleRes.value : [],
+    audiusRes.status === 'fulfilled' ? audiusRes.value : [],
+  ];
+
+  const merged: ResolvedTrackMeta[] = [];
+  const seenUrls = new Set<string>();
+  const maxDepth = Math.max(...buckets.map((b) => b.length), 0);
+
+  for (let i = 0; i < maxDepth; i++) {
+    for (const bucket of buckets) {
+      const item = bucket[i];
+      if (!item || seenUrls.has(item.url)) continue;
+      seenUrls.add(item.url);
+      merged.push(item);
+      if (merged.length >= 12) return merged;
+    }
   }
 
-  return [];
+  return merged;
 }
 
 function extractYouTubeId(url: URL): string | null {
@@ -1124,13 +1312,14 @@ export async function resolveTrackMetadata(rawUrl: string): Promise<ResolvedTrac
     const finalTitle = title || 'Трек SoundCloud';
     const finalArtist = artist || 'SoundCloud';
 
-    // If unexpanded shortlink had a shareTextHint, match full track on YouTube so it actually plays!
+    // Match full-length playable stream whenever we have a real track title (avoids 30s SoundCloud Go+ previews
+    // and enables full dual-deck crossfade + accurate duration across all links, while keeping embedUrl for widget mode!)
     let videoId: string | null = null;
     let fallbackVideoIds: string[] = [];
     let durationText: string | null = null;
-    if (isUnexpandedShortlink && title) {
+    if (title && title.length >= 2 && !/^трек soundcloud$/i.test(title)) {
       const ytMatch = await findFullLengthYouTubeMatch(
-        artist ? `${artist} ${title}` : title
+        artist && artist !== 'SoundCloud' ? `${artist} ${title}` : title
       );
       if (ytMatch) {
         videoId = ytMatch.videoId;
@@ -1158,7 +1347,7 @@ export async function resolveTrackMetadata(rawUrl: string): Promise<ResolvedTrac
       videoId,
       fallbackVideoIds,
       audioUrl: null,
-      autoAdvanceSupported: Boolean(embedUrl || videoId),
+      autoAdvanceSupported: Boolean(videoId || embedUrl),
     };
   }
 
@@ -1269,6 +1458,90 @@ export async function resolveTrackMetadata(rawUrl: string): Promise<ResolvedTrac
       audioUrl: null,
       autoAdvanceSupported: Boolean(videoId),
     };
+  }
+
+  // 11b. Deezer — official track metadata + FULL-LENGTH playback match
+  if (DEEZER_HOSTS.has(host)) {
+    const trackMatch = parsed.pathname.match(/\/track\/(\d{4,16})/);
+    const deezerId = trackMatch?.[1] ?? null;
+    if (deezerId) {
+      const dz = await fetchJsonWithTimeout(`https://api.deezer.com/track/${deezerId}`);
+      const artistObj =
+        dz?.artist && typeof dz.artist === 'object' ? (dz.artist as Record<string, unknown>) : null;
+      const albumObj =
+        dz?.album && typeof dz.album === 'object' ? (dz.album as Record<string, unknown>) : null;
+
+      const title = sanitizeText(dz?.title, `Deezer #${deezerId}`, 160);
+      const artist = sanitizeText(artistObj?.name, 'Deezer', 100);
+      let thumbnailUrl = safeHttpsUrl(albumObj?.cover_big ?? albumObj?.cover_medium);
+      let durationText = formatDurationSec(dz?.duration);
+      let videoId: string | null = null;
+      let fallbackVideoIds: string[] = [];
+
+      if (title && !title.startsWith('Deezer #')) {
+        const ytMatch = await findFullLengthYouTubeMatch(
+          artist !== 'Deezer' ? `${artist} ${title}` : title
+        );
+        if (ytMatch) {
+          videoId = ytMatch.videoId;
+          fallbackVideoIds = ytMatch.fallbackVideoIds;
+          if (!thumbnailUrl) thumbnailUrl = ytMatch.thumbnailUrl;
+          if (!durationText) durationText = ytMatch.durationText;
+        }
+      }
+
+      return {
+        url: `https://www.deezer.com/track/${deezerId}`,
+        provider: 'deezer',
+        providerLabel: 'Deezer',
+        title,
+        artist,
+        durationText,
+        thumbnailUrl,
+        embedUrl: null,
+        videoId,
+        fallbackVideoIds,
+        audioUrl: null,
+        autoAdvanceSupported: Boolean(videoId),
+      };
+    }
+  }
+
+  // 11c. Audius — full-length direct native MP3 stream (zero YouTube needed!)
+  if (AUDIUS_HOSTS.has(host)) {
+    const idMatch =
+      parsed.pathname.match(/^\/(?:v1\/tracks|track)\/([a-zA-Z0-9_-]{3,32})/) ?? null;
+    const audiusId = idMatch?.[1] ?? null;
+    if (audiusId) {
+      const res = await fetchJsonWithTimeout(
+        `https://discoveryprovider.audius.co/v1/tracks/${encodeURIComponent(audiusId)}`
+      );
+      const item =
+        res?.data && typeof res.data === 'object' ? (res.data as Record<string, unknown>) : null;
+      const userObj =
+        item?.user && typeof item.user === 'object'
+          ? (item.user as Record<string, unknown>)
+          : null;
+      const artObj =
+        item?.artwork && typeof item.artwork === 'object'
+          ? (item.artwork as Record<string, unknown>)
+          : null;
+
+      return {
+        url: `https://audius.co/track/${encodeURIComponent(audiusId)}`,
+        provider: 'audius',
+        providerLabel: 'Audius',
+        title: sanitizeText(item?.title, `Audius #${audiusId}`, 160),
+        artist: sanitizeText(userObj?.name, 'Audius', 100),
+        durationText: formatDurationSec(item?.duration),
+        thumbnailUrl: safeHttpsUrl(artObj?.['480x480'] ?? artObj?.['150x150']),
+        embedUrl: null,
+        videoId: null,
+        fallbackVideoIds: [],
+        audioUrl: `https://discoveryprovider.audius.co/v1/tracks/${encodeURIComponent(audiusId)}/stream`,
+        autoAdvanceSupported: true,
+      };
+    }
   }
 
   // 12. Vimeo

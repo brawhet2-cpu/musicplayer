@@ -1,9 +1,15 @@
-import type {
-  ScreenLayoutConfig,
-  ScreenSlotId,
-  ScreenSlotThemeId,
-  ScreenThemeId,
-  ScreenWidgetType,
+import {
+  DEFAULT_SCREEN_WIDGET_STYLES,
+  type LyricsWidgetStyle,
+  type PlayerWidgetStyle,
+  type QrWidgetStyle,
+  type QueueWidgetStyle,
+  type ScreenLayoutConfig,
+  type ScreenSlotId,
+  type ScreenSlotThemeId,
+  type ScreenThemeId,
+  type ScreenWidgetStyles,
+  type ScreenWidgetType,
 } from './types';
 
 export interface ScreenThemeTokens {
@@ -171,7 +177,61 @@ export const DEFAULT_SCREEN_LAYOUT: ScreenLayoutConfig = {
     bottomLeft: 'inherit',
     bottomRight: 'inherit',
   },
+  widgetStyles: {
+    ...DEFAULT_SCREEN_WIDGET_STYLES,
+  },
 };
+
+export interface WidgetStyleOption<T extends string> {
+  id: T;
+  label: string;
+  hint: string;
+}
+
+export const PLAYER_STYLE_OPTIONS: Array<WidgetStyleOption<PlayerWidgetStyle>> = [
+  { id: 'vinyl', label: 'Винил', hint: 'Вращающаяся пластинка и кольца' },
+  { id: 'cover-card', label: 'Обложка', hint: 'Крупный постер альбома в рамке' },
+  { id: 'cassette', label: 'Кассета', hint: 'Дека с вращающимися катушками' },
+  { id: 'minimal-wave', label: 'Волна', hint: 'Крупная типографика и спектр' },
+];
+
+export const LYRICS_STYLE_OPTIONS: Array<WidgetStyleOption<LyricsWidgetStyle>> = [
+  { id: 'focus', label: 'Фокус', hint: 'Классическая лента караоке' },
+  { id: 'cinema', label: 'Кинотитр', hint: 'Крупная текущая строка по центру' },
+  { id: 'book', label: 'Лист', hint: 'Книжная колонка с боковым маркером' },
+];
+
+export const QUEUE_STYLE_OPTIONS: Array<WidgetStyleOption<QueueWidgetStyle>> = [
+  { id: 'list', label: 'Список', hint: 'Компактный список с обложками' },
+  { id: 'cards', label: 'Карточки', hint: 'Акцент на следующий трек' },
+  { id: 'minimal', label: 'Лайнап', hint: 'Чистый текстовый треклист' },
+];
+
+export const QR_STYLE_OPTIONS: Array<WidgetStyleOption<QrWidgetStyle>> = [
+  { id: 'classic', label: 'Классика', hint: 'Белая карточка и код комнаты' },
+  { id: 'poster', label: 'Афиша', hint: 'Рамка сканирования и заголовок' },
+  { id: 'minimal', label: 'Минимал', hint: 'Максимальный QR без лишнего' },
+];
+
+export function getWidgetStyleLabel(
+  widget: ScreenWidgetType,
+  widgetStyles: ScreenWidgetStyles | undefined
+): string | null {
+  const styles = widgetStyles ?? DEFAULT_SCREEN_WIDGET_STYLES;
+  if (widget === 'player') {
+    return PLAYER_STYLE_OPTIONS.find((o) => o.id === styles.player)?.label ?? 'Винил';
+  }
+  if (widget === 'lyrics') {
+    return LYRICS_STYLE_OPTIONS.find((o) => o.id === styles.lyrics)?.label ?? 'Фокус';
+  }
+  if (widget === 'queue') {
+    return QUEUE_STYLE_OPTIONS.find((o) => o.id === styles.queue)?.label ?? 'Список';
+  }
+  if (widget === 'qr') {
+    return QR_STYLE_OPTIONS.find((o) => o.id === styles.qr)?.label ?? 'Классика';
+  }
+  return null;
+}
 
 export const SCREEN_SLOT_LABELS: Record<ScreenSlotId, { title: string; subtitle: string }> = {
   main: { title: 'Большое окно', subtitle: 'Левая половина экрана' },

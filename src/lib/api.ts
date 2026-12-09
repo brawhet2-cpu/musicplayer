@@ -9,7 +9,9 @@ import type {
   ScreenSlotId,
   ScreenSlotThemeId,
   ScreenThemeId,
+  ScreenWidgetStyles,
   ScreenWidgetType,
+  SearchSourceFilter,
   TrackItem,
   TrackLyricsResponse,
 } from '../shared/types';
@@ -83,10 +85,13 @@ export async function resolveTrackUrl(url: string): Promise<{ meta: ResolvedTrac
   });
 }
 
-export async function searchTracks(query: string): Promise<{ tracks: ResolvedTrackMeta[] }> {
-  return requestJson<{ tracks: ResolvedTrackMeta[] }>(
-    `/api/search-tracks?q=${encodeURIComponent(query)}`
-  );
+export async function searchTracks(
+  query: string,
+  source: SearchSourceFilter = 'all'
+): Promise<{ tracks: ResolvedTrackMeta[] }> {
+  const sp = new URLSearchParams({ q: query });
+  if (source !== 'all') sp.set('source', source);
+  return requestJson<{ tracks: ResolvedTrackMeta[] }>(`/api/search-tracks?${sp.toString()}`);
 }
 
 // Client-side lyrics cache so preloaded next tracks show lyrics instantly with zero spinner
@@ -297,6 +302,7 @@ export async function updateRoomSettings(
       globalTheme?: ScreenThemeId;
       slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
       slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
+      widgetStyles?: Partial<ScreenWidgetStyles>;
     };
     screenEffects?: Partial<ScreenEffectsConfig>;
     lyricsOffsetSec?: number;

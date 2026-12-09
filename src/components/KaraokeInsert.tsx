@@ -18,6 +18,7 @@ import { fetchTrackLyrics, formatTime, isSafeHttpUrl } from '../lib/api';
 import type {
   CustomLyricsPayload,
   LyricLine,
+  LyricsWidgetStyle,
   TrackItem,
   TrackLyricsResponse,
 } from '../shared/types';
@@ -37,6 +38,8 @@ interface KaraokeInsertProps {
   variant?: 'inline' | 'screen';
   /** Compact density when placed inside a small square tile on ScreenView */
   compact?: boolean;
+  /** Visual presentation style on the Screen window */
+  lyricsStyle?: LyricsWidgetStyle;
   accentColor?: string;
   accentSoftColor?: string;
   onSeek: (seconds: number) => void;
@@ -101,6 +104,7 @@ export function KaraokeInsert({
   onOffsetChange,
   variant = 'inline',
   compact = false,
+  lyricsStyle = 'focus',
   accentColor,
   accentSoftColor,
   onSeek,
@@ -414,8 +418,81 @@ export function KaraokeInsert({
     }
 
     if (lyrics.synced && lyrics.lines.length > 0) {
+      // CINEMA STYLE on Screen: bold centered subtitle spotlight with dark translucent bar + dimmed next cue
+      if (mode === 'screen' && lyricsStyle === 'cinema') {
+        const activeLine = activeLineIndex >= 0 ? lyrics.lines[activeLineIndex] : null;
+        const prevLine = activeLineIndex > 0 ? lyrics.lines[activeLineIndex - 1] : null;
+        const nextLine =
+          activeLineIndex >= 0 ? lyrics.lines[activeLineIndex + 1] ?? null : lyrics.lines[0] ?? null;
+        const activeSweepStyle = {
+          '--karaoke-pct': `${activeLineProgressPct}%`,
+          ...(accentColor ? { '--karaoke-accent': accentColor } : {}),
+          ...(accentSoftColor ? { '--karaoke-accent-soft': accentSoftColor } : {}),
+        } as CSSProperties;
+
+        return (
+          <div className="h-full flex flex-col items-center justify-center text-center gap-4 px-2 sm:px-4">
+            {introCountdownSec !== null ? (
+              <div className="px-3.5 py-1.5 rounded-lg bg-black/40 border border-white/[0.1] text-xs text-slate-300">
+                Вступление ·{' '}
+                <span
+                  className="font-mono tabular-nums font-semibold"
+                  style={{ color: accentColor || '#2DD4BF' }}
+                >
+                  {formatTime(introCountdownSec)}
+                </span>
+              </div>
+            ) : null}
+
+            {prevLine && !compact ? (
+              <p className="text-xs sm:text-sm text-slate-500/70 line-clamp-1 max-w-xl">
+                {prevLine.text}
+              </p>
+            ) : null}
+
+            <div
+              className={`w-full max-w-2xl rounded-2xl bg-black/50 border px-4 ${
+                compact ? 'py-3' : 'py-5 sm:px-6'
+              }`}
+              style={{ borderColor: accentColor ? `${accentColor}44` : 'rgba(45,212,191,0.28)' }}
+            >
+              {activeLine ? (
+                <p
+                  style={activeSweepStyle}
+                  className={`font-[var(--font-display)] font-extrabold tracking-tight leading-snug karaoke-active-sweep ${
+                    compact ? 'text-lg sm:text-xl' : 'text-2xl sm:text-3xl xl:text-4xl'
+                  }`}
+                >
+                  {activeLine.text}
+                </p>
+              ) : (
+                <p
+                  className={`font-[var(--font-display)] font-semibold text-slate-400 ${
+                    compact ? 'text-sm' : 'text-lg sm:text-xl'
+                  }`}
+                >
+                  ···
+                </p>
+              )}
+            </div>
+
+            {nextLine ? (
+              <p
+                className={`font-[var(--font-display)] font-medium text-slate-300/80 max-w-xl line-clamp-2 ${
+                  compact ? 'text-xs' : 'text-base sm:text-lg'
+                }`}
+              >
+                {nextLine.text}
+              </p>
+            ) : null}
+          </div>
+        );
+      }
+
       const scrollRef = mode === 'stage' ? stageScrollRef : inlineScrollRef;
       const lineRefs = mode === 'stage' ? stageLineRefs : inlineLineRefs;
+      const isBookStyle = mode === 'screen' && lyricsStyle === 'book';
+      const isCenteredFocus = mode === 'stage' || (mode === 'screen' && lyricsStyle === 'focus');
 
       return (
         <div className="relative h-full flex flex-col">
@@ -442,8 +519,10 @@ export function KaraokeInsert({
                 ? 'h-[calc(100vh-230px)] px-4 sm:px-10 py-24 space-y-5 text-center'
                 : mode === 'screen'
                   ? compact
-                    ? 'flex-1 min-h-0 px-2 py-10 space-y-2 text-left'
-                    : 'flex-1 min-h-0 px-3 sm:px-6 py-16 space-y-4 text-left'
+                    ? `flex-1 min-h-0 px-2 py-10 space-y-2 ${isCenteredFocus ? 'text-center' : 'text-left'}`
+                    : `flex-1 min-h-0 px-3 sm:px-6 py-16 ${
+                        isBookStyle ? 'space-y-3 text-left' : 'space-y-4 text-center'
+                      }`
                   : 'h-60 sm:h-64 px-2 sm:px-4 py-20 space-y-3'
             }`}
           >
@@ -473,8 +552,21 @@ export function KaraokeInsert({
                     setUserScrolling(false);
                     onSeek(Math.max(0, line.time - offsetSec));
                   }}
-                  className={`block w-full transition-opacity duration-200 rounded-lg px-2 py-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-teal-400/70 ${
-                    mode === 'stage' ? 'text-center' : 'text-left'
+                  style={
+                    isBookStyle
+                      ? {
+                          borderLeftColor: isActive
+                            ? accentColor || '#2DD4BF'
+                            : 'rgba(255,255,255,0.08)',
+                        }
+                      : undefined
+                  }
+                  className={`block w-full transition-opacity duration-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-teal-400/70 ${
+                    isBookStyle
+                      ? `border-l-2 pl-3.5 pr-2 py-1.5 rounded-r-lg text-left ${
+                          isActive ? 'bg-white/[0.04]' : ''
+                        }`
+                      : `rounded-lg px-2 py-1 ${isCenteredFocus ? 'text-center' : 'text-left'}`
                   } ${canSeek ? 'hover:bg-white/[0.04]' : 'cursor-default'}`}
                 >
                   <span
@@ -484,11 +576,15 @@ export function KaraokeInsert({
                         ? isActive
                           ? mode === 'stage'
                             ? 'text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight karaoke-active-sweep scale-[1.02]'
-                            : 'text-xl sm:text-2xl xl:text-3xl font-extrabold tracking-tight karaoke-active-sweep origin-left scale-[1.02]'
+                            : isBookStyle
+                              ? 'text-lg sm:text-2xl font-bold tracking-tight karaoke-active-sweep'
+                              : 'text-xl sm:text-2xl xl:text-3xl font-extrabold tracking-tight karaoke-active-sweep scale-[1.02]'
                           : isNext
                             ? mode === 'stage'
                               ? 'text-xl sm:text-2xl lg:text-3xl font-semibold text-slate-200/80'
-                              : 'text-lg sm:text-xl font-semibold text-slate-200/80'
+                              : isBookStyle
+                                ? 'text-base sm:text-lg font-medium text-slate-200/85'
+                                : 'text-lg sm:text-xl font-semibold text-slate-200/80'
                             : isPast
                               ? 'text-base sm:text-lg font-medium text-slate-500/55'
                               : 'text-base sm:text-lg font-medium text-slate-400/70'
@@ -525,14 +621,19 @@ export function KaraokeInsert({
       );
     }
 
-    // Plain Lyrics View
+    // Plain Lyrics View (adapts to focus / cinema / book on Screen)
+    const plainAlignClass =
+      mode === 'stage' || (mode === 'screen' && lyricsStyle !== 'book')
+        ? 'text-center'
+        : 'text-left';
+
     return (
       <div
         className={`karaoke-scroll-mask overflow-y-auto ${
           mode === 'stage'
             ? 'h-[calc(100vh-230px)] px-4 sm:px-10 py-14 space-y-3 text-center'
             : mode === 'screen'
-              ? 'h-full px-3 sm:px-6 py-10 space-y-3 text-left'
+              ? `h-full px-3 sm:px-6 py-8 space-y-3 ${plainAlignClass}`
               : 'h-60 sm:h-64 px-2 sm:px-4 py-6 space-y-2'
         }`}
       >
@@ -542,9 +643,20 @@ export function KaraokeInsert({
           ) : (
             <p
               key={`plain-${idx}`}
+              style={
+                mode === 'screen' && lyricsStyle === 'book'
+                  ? { borderLeftColor: accentColor ? `${accentColor}44` : 'rgba(45,212,191,0.28)' }
+                  : undefined
+              }
               className={
                 isLarge
-                  ? 'text-lg sm:text-2xl font-medium text-slate-100/90 leading-relaxed font-[var(--font-display)]'
+                  ? `${
+                      mode === 'screen' && lyricsStyle === 'cinema'
+                        ? 'text-xl sm:text-2xl font-bold text-slate-50'
+                        : mode === 'screen' && lyricsStyle === 'book'
+                          ? 'text-base sm:text-xl font-medium text-slate-100/90 border-l-2 pl-3'
+                          : 'text-lg sm:text-2xl font-medium text-slate-100/90'
+                    } leading-relaxed font-[var(--font-display)]`
                   : 'text-sm sm:text-[15px] text-slate-200/90 leading-relaxed'
               }
             >

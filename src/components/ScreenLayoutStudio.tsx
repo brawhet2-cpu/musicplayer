@@ -6,23 +6,31 @@ import {
   Mic,
   Palette,
   QrCode,
+  SlidersHorizontal,
   Waves,
 } from 'lucide-react';
 import { useState } from 'react';
 import {
+  LYRICS_STYLE_OPTIONS,
+  PLAYER_STYLE_OPTIONS,
+  QR_STYLE_OPTIONS,
+  QUEUE_STYLE_OPTIONS,
   SCREEN_LAYOUT_PRESETS,
   SCREEN_SLOT_LABELS,
   SCREEN_THEME_LIST,
   SCREEN_WIDGET_LABELS,
+  getWidgetStyleLabel,
   resolveThemeTokens,
 } from '../shared/screenThemes';
-import type {
-  CrossfadeSettings,
-  ScreenLayoutConfig,
-  ScreenSlotId,
-  ScreenSlotThemeId,
-  ScreenThemeId,
-  ScreenWidgetType,
+import {
+  DEFAULT_SCREEN_WIDGET_STYLES,
+  type CrossfadeSettings,
+  type ScreenLayoutConfig,
+  type ScreenSlotId,
+  type ScreenSlotThemeId,
+  type ScreenThemeId,
+  type ScreenWidgetStyles,
+  type ScreenWidgetType,
 } from '../shared/types';
 
 interface ScreenLayoutStudioProps {
@@ -32,6 +40,7 @@ interface ScreenLayoutStudioProps {
     globalTheme?: ScreenThemeId;
     slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
     slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
+    widgetStyles?: Partial<ScreenWidgetStyles>;
   }) => void;
   onUpdateCrossfade: (patch: Partial<CrossfadeSettings>) => void;
 }
@@ -74,6 +83,7 @@ export function ScreenLayoutStudio({
 }: ScreenLayoutStudioProps) {
   const [selectedSlot, setSelectedSlot] = useState<ScreenSlotId>('main');
   const globalThemeTokens = resolveThemeTokens(layout.globalTheme, layout.globalTheme);
+  const widgetStyles = layout.widgetStyles ?? DEFAULT_SCREEN_WIDGET_STYLES;
 
   const selectedWidget = layout.slots[selectedSlot];
   const selectedSlotThemeId = layout.slotThemes[selectedSlot] ?? 'inherit';
@@ -151,7 +161,7 @@ export function ScreenLayoutStudio({
           ) : null}
         </div>
 
-        <div className={`flex flex-col items-center justify-center text-center my-auto ${compact ? 'gap-1' : 'gap-2'}`}>
+        <div className={`flex flex-col items-center justify-center text-center my-auto ${compact ? 'gap-0.5' : 'gap-1.5'}`}>
           <WidgetIcon widget={widget} color={theme.accent} size={compact ? 'sm' : 'md'} />
           <span
             className={`font-semibold truncate max-w-full ${
@@ -160,6 +170,14 @@ export function ScreenLayoutStudio({
           >
             {SCREEN_WIDGET_LABELS[widget]}
           </span>
+          {!isHidden ? (
+            <span
+              className="text-[10px] truncate max-w-full opacity-85"
+              style={{ color: theme.accentText }}
+            >
+              {getWidgetStyleLabel(widget, widgetStyles)}
+            </span>
+          ) : null}
         </div>
 
         <div className="h-1 w-full rounded-full bg-white/[0.06] overflow-hidden">
@@ -286,6 +304,47 @@ export function ScreenLayoutStudio({
               </div>
             </div>
 
+            {/* Selected Window Visual Style Picker */}
+            {selectedWidget !== 'none' ? (
+              <div className="pt-3 border-t border-white/[0.07] space-y-2">
+                <p className="text-[11px] text-slate-400">
+                  Стиль окна «{SCREEN_WIDGET_LABELS[selectedWidget]}»:
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(selectedWidget === 'player'
+                    ? PLAYER_STYLE_OPTIONS
+                    : selectedWidget === 'lyrics'
+                      ? LYRICS_STYLE_OPTIONS
+                      : selectedWidget === 'queue'
+                        ? QUEUE_STYLE_OPTIONS
+                        : QR_STYLE_OPTIONS
+                  ).map((opt) => {
+                    const currentVal = widgetStyles[selectedWidget];
+                    const active = currentVal === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateLayout({
+                            widgetStyles: { [selectedWidget]: opt.id } as Partial<ScreenWidgetStyles>,
+                          })
+                        }
+                        className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
+                          active
+                            ? 'bg-teal-500/15 border-teal-400/50 text-teal-100'
+                            : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-300'
+                        }`}
+                      >
+                        <p className="text-xs font-semibold truncate">{opt.label}</p>
+                        <p className="text-[10px] text-slate-400 truncate mt-0.5">{opt.hint}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
             {/* Individual Window Color Theme Override */}
             <div className="pt-3 border-t border-white/[0.07] space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -338,6 +397,179 @@ export function ScreenLayoutStudio({
                   );
                 })}
               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 1B: QUICK PER-WINDOW VISUAL STYLES (PLAYER, QR, KARAOKE, QUEUE) */}
+      <div className="pt-5 border-t border-white/[0.07] space-y-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-teal-400" />
+            <h3 className="text-sm font-bold text-slate-100">
+              Стили оформления окон (Плеер · QR-код · Караоке · Очередь)
+            </h3>
+          </div>
+          <p className="text-xs text-slate-400 leading-relaxed max-w-2xl">
+            Меняет не только цвет, но и сам внешний вид каждого окна на Экране — от виниловой пластинки и кассеты до кинотитров и афиши QR.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {/* Player Styles */}
+          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
+                <Disc3 className="w-3.5 h-3.5 text-teal-400" />
+                <span>Плеер</span>
+              </div>
+              <span className="text-[11px] text-teal-300">
+                {getWidgetStyleLabel('player', widgetStyles)}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {PLAYER_STYLE_OPTIONS.map((opt) => {
+                const active = widgetStyles.player === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateLayout({ widgetStyles: { player: opt.id } })}
+                    className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
+                      active
+                        ? 'bg-teal-400 text-[#061314] border-teal-400'
+                        : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-200'
+                    }`}
+                  >
+                    <p className="text-xs font-semibold truncate">{opt.label}</p>
+                    <p
+                      className={`text-[10px] truncate mt-0.5 ${
+                        active ? 'text-[#061314]/80' : 'text-slate-400'
+                      }`}
+                    >
+                      {opt.hint}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* QR Code Styles */}
+          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
+                <QrCode className="w-3.5 h-3.5 text-teal-400" />
+                <span>QR-код</span>
+              </div>
+              <span className="text-[11px] text-teal-300">
+                {getWidgetStyleLabel('qr', widgetStyles)}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {QR_STYLE_OPTIONS.map((opt) => {
+                const active = widgetStyles.qr === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateLayout({ widgetStyles: { qr: opt.id } })}
+                    className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
+                      active
+                        ? 'bg-teal-400 text-[#061314] border-teal-400'
+                        : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-200'
+                    }`}
+                  >
+                    <p className="text-xs font-semibold truncate">{opt.label}</p>
+                    <p
+                      className={`text-[10px] truncate mt-0.5 ${
+                        active ? 'text-[#061314]/80' : 'text-slate-400'
+                      }`}
+                    >
+                      {opt.hint}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Karaoke Styles */}
+          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
+                <Mic className="w-3.5 h-3.5 text-teal-400" />
+                <span>Караоке-текст</span>
+              </div>
+              <span className="text-[11px] text-teal-300">
+                {getWidgetStyleLabel('lyrics', widgetStyles)}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {LYRICS_STYLE_OPTIONS.map((opt) => {
+                const active = widgetStyles.lyrics === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateLayout({ widgetStyles: { lyrics: opt.id } })}
+                    className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
+                      active
+                        ? 'bg-teal-400 text-[#061314] border-teal-400'
+                        : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-200'
+                    }`}
+                  >
+                    <p className="text-xs font-semibold truncate">{opt.label}</p>
+                    <p
+                      className={`text-[10px] truncate mt-0.5 ${
+                        active ? 'text-[#061314]/80' : 'text-slate-400'
+                      }`}
+                    >
+                      {opt.hint}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Queue Styles */}
+          <div className="rounded-xl bg-[#090E14] border border-white/[0.08] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
+                <ListMusic className="w-3.5 h-3.5 text-teal-400" />
+                <span>Очередь</span>
+              </div>
+              <span className="text-[11px] text-teal-300">
+                {getWidgetStyleLabel('queue', widgetStyles)}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {QUEUE_STYLE_OPTIONS.map((opt) => {
+                const active = widgetStyles.queue === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateLayout({ widgetStyles: { queue: opt.id } })}
+                    className={`px-2.5 py-2 rounded-lg border text-left transition-colors ${
+                      active
+                        ? 'bg-teal-400 text-[#061314] border-teal-400'
+                        : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-200'
+                    }`}
+                  >
+                    <p className="text-xs font-semibold truncate">{opt.label}</p>
+                    <p
+                      className={`text-[10px] truncate mt-0.5 ${
+                        active ? 'text-[#061314]/80' : 'text-slate-400'
+                      }`}
+                    >
+                      {opt.hint}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
