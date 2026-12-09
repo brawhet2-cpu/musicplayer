@@ -1,6 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchRoom } from '../lib/api';
-import type { ClientWsMessage, PublicRoomState, ServerWsMessage } from '../shared/types';
+import type {
+  ClientWsMessage,
+  PlaybackTelemetry,
+  PublicRoomState,
+  RemotePlaybackCommand,
+  ServerWsMessage,
+} from '../shared/types';
 
 export interface RoomNotificationEvent {
   event: 'track_submitted' | 'track_approved' | 'track_rejected';
@@ -11,14 +17,17 @@ export interface RoomNotificationEvent {
 
 interface UseRoomSocketOptions {
   roomCode: string | null;
-  role: 'host' | 'guest';
+  role: 'host' | 'screen' | 'guest';
   hostToken?: string;
+  screenCode?: string;
   guestClientId?: string;
   disabled?: boolean;
   onRoomUpdate: (room: PublicRoomState) => void;
   onNotification?: (notif: RoomNotificationEvent) => void;
+  onRemoteCommand?: (command: RemotePlaybackCommand) => void;
+  onTelemetry?: (telemetry: PlaybackTelemetry) => void;
   onNotFound?: (message: string) => void;
-  onSessionInfo?: (expiresAt: number) => void;
+  onSessionInfo?: (expiresAt: number, timeoutSec: number) => void;
   onSessionExpired?: (reason: string) => void;
 }
 
@@ -26,19 +35,30 @@ export function useRoomSocket({
   roomCode,
   role,
   hostToken,
+  screenCode,
   guestClientId,
   disabled = false,
   onRoomUpdate,
   onNotification,
+  onRemoteCommand,
+  onTelemetry,
   onNotFound,
   onSessionInfo,
   onSessionExpired,
-}: UseRoomSocketOptions): { connected: boolean } {
+}: UseRoomSocketOptions): {
+  connected: boolean;
+  sendHostCommand: (command: RemotePlaybackCommand) => void;
+  sendScreenTelemetry: (telemetry: PlaybackTelemetry) => void;
+  notifyScreenTrackEnded: (trackId: string) => void;
+} {
   const [connected, setConnected] = useState(false);
+  const socketRef = useRef<WebSocket | null>(null);
 
   const callbacksRef = useRef({
     onRoomUpdate,
     onNotification,
+    onRemoteCommand,
+    onTelemetry,
     onNotFound,
     onSessionInfo,
     onSessionExpired,
@@ -46,6 +66,8 @@ export function useRoomSocket({
   callbacksRef.current = {
     onRoomUpdate,
     onNotification,
+    onRemoteCommand,
+    onTelemetry,
     onNotFound,
     onSessionInfo,
     onSessionExpired,
@@ -54,6 +76,7 @@ export function useRoomSocket({
   useEffect(() => {
     if (!roomCode || disabled) {
       setConnected(false);
+      socketRef.current = null;
       return;
     }
 
@@ -72,7 +95,7 @@ export function useRoomSocket({
       fallbackPollTimer = setInterval(async () => {
         if (disposed || expired) return;
         try {
-          const { room } = await fetchRoom(roomCode);
+          const { room } = await fetchRoom(roomCode, role === 'host' ? hostToken : undefined);
           callbacksRef.current.onRoomUpdate(room);
         } catch {
           // ignore transient poll failures
@@ -91,6 +114,7 @@ export function useRoomSocket({
       if (disposed || expired) return;
       try {
         socket = new WebSocket(wsUrl);
+        socketRef.current = socket;
       } catch {
         startFallbackPoll();
         scheduleReconnect();
@@ -108,6 +132,7 @@ export function useRoomSocket({
           roomCode,
           role,
           hostToken: role === 'host' ? hostToken : undefined,
+          screenCode: role === 'screen' ? screenCode : undefined,
           guestClientId: role === 'guest' ? guestClientId : undefined,
         };
         socket.send(JSON.stringify(joinMsg));
@@ -126,8 +151,12 @@ export function useRoomSocket({
               submittedBy: data.submittedBy,
               receivedAt: Date.now(),
             });
+          } else if (data.type === 'playback:command') {
+            callbacksRef.current.onRemoteCommand?.(data.command);
+          } else if (data.type === 'playback:telemetry') {
+            callbacksRef.current.onTelemetry?.(data.telemetry);
           } else if (data.type === 'session:info') {
-            callbacksRef.current.onSessionInfo?.(data.expiresAt);
+            callbacksRef.current.onSessionInfo?.(data.expiresAt, data.timeoutSec);
           } else if (data.type === 'session:expired') {
             expired = true;
             setConnected(false);
@@ -145,6 +174,9 @@ export function useRoomSocket({
       socket.onclose = (ev) => {
         if (disposed) return;
         setConnected(false);
+        if (socketRef.current === socket) {
+          socketRef.current = null;
+        }
         if (ev.code === 4001 || expired) {
           expired = true;
           stopFallbackPoll();
@@ -183,8 +215,30 @@ export function useRoomSocket({
         socket.onerror = null;
         socket.close();
       }
+      socketRef.current = null;
     };
-  }, [roomCode, role, hostToken, guestClientId, disabled]);
+  }, [roomCode, role, hostToken, screenCode, guestClientId, disabled]);
 
-  return { connected };
+  const sendHostCommand = useCallback((command: RemotePlaybackCommand) => {
+    const ws = socketRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'host:command', command } satisfies ClientWsMessage));
+    }
+  }, []);
+
+  const sendScreenTelemetry = useCallback((telemetry: PlaybackTelemetry) => {
+    const ws = socketRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'screen:telemetry', telemetry } satisfies ClientWsMessage));
+    }
+  }, []);
+
+  const notifyScreenTrackEnded = useCallback((trackId: string) => {
+    const ws = socketRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'screen:trackEnded', trackId } satisfies ClientWsMessage));
+    }
+  }, []);
+
+  return { connected, sendHostCommand, sendScreenTelemetry, notifyScreenTrackEnded };
 }

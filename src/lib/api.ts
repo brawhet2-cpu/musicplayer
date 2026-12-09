@@ -1,7 +1,9 @@
 import type {
   CreateRoomResponse,
+  JoinCodeLookupResponse,
   PublicRoomState,
   ResolvedTrackMeta,
+  ScreenDisplayConfig,
   TrackItem,
   TrackLyricsResponse,
 } from '../shared/types';
@@ -46,22 +48,6 @@ export function getOrCreateGuestClientId(): string {
   }
 }
 
-export function getSavedGuestName(): string {
-  try {
-    return window.localStorage.getItem('efir_guest_name') || '';
-  } catch {
-    return '';
-  }
-}
-
-export function saveGuestName(name: string): void {
-  try {
-    window.localStorage.setItem('efir_guest_name', name.trim().slice(0, 40));
-  } catch {
-    // ignore storage errors
-  }
-}
-
 export async function createRoom(name?: string): Promise<CreateRoomResponse> {
   return requestJson<CreateRoomResponse>('/api/rooms', {
     method: 'POST',
@@ -69,8 +55,19 @@ export async function createRoom(name?: string): Promise<CreateRoomResponse> {
   });
 }
 
-export async function fetchRoom(code: string): Promise<{ room: PublicRoomState }> {
-  return requestJson<{ room: PublicRoomState }>(`/api/rooms/${encodeURIComponent(code)}`);
+export async function resolveJoinCode(code: string): Promise<JoinCodeLookupResponse> {
+  return requestJson<JoinCodeLookupResponse>(`/api/join-code/${encodeURIComponent(code)}`);
+}
+
+export async function fetchRoom(
+  code: string,
+  hostToken?: string
+): Promise<{ room: PublicRoomState }> {
+  return requestJson<{ room: PublicRoomState }>(
+    `/api/rooms/${encodeURIComponent(code)}`,
+    {},
+    hostToken
+  );
 }
 
 export async function resolveTrackUrl(url: string): Promise<{ meta: ResolvedTrackMeta }> {
@@ -86,12 +83,30 @@ export async function searchTracks(query: string): Promise<{ tracks: ResolvedTra
   );
 }
 
+// Client-side lyrics cache so preloaded next tracks show lyrics instantly with zero spinner
+const CLIENT_LYRICS_CACHE = new Map<string, TrackLyricsResponse>();
+
+function makeLyricsCacheKey(params: {
+  title?: string;
+  artist?: string;
+  duration?: number;
+  q?: string;
+}): string {
+  return `${(params.q ?? '').trim().toLowerCase()}|${(params.title ?? '').trim().toLowerCase()}|${(params.artist ?? '').trim().toLowerCase()}`;
+}
+
 export async function fetchTrackLyrics(params: {
   title?: string;
   artist?: string;
   duration?: number;
   q?: string;
+  skipCache?: boolean;
 }): Promise<TrackLyricsResponse> {
+  const key = makeLyricsCacheKey(params);
+  if (!params.skipCache && CLIENT_LYRICS_CACHE.has(key)) {
+    return CLIENT_LYRICS_CACHE.get(key)!;
+  }
+
   const sp = new URLSearchParams();
   if (params.title) sp.set('title', params.title);
   if (params.artist) sp.set('artist', params.artist);
@@ -99,7 +114,26 @@ export async function fetchTrackLyrics(params: {
     sp.set('duration', String(Math.round(params.duration)));
   }
   if (params.q) sp.set('q', params.q);
-  return requestJson<TrackLyricsResponse>(`/api/lyrics?${sp.toString()}`);
+  const res = await requestJson<TrackLyricsResponse>(`/api/lyrics?${sp.toString()}`);
+
+  if (CLIENT_LYRICS_CACHE.size > 80) {
+    const firstKey = CLIENT_LYRICS_CACHE.keys().next().value;
+    if (firstKey) CLIENT_LYRICS_CACHE.delete(firstKey);
+  }
+  CLIENT_LYRICS_CACHE.set(key, res);
+  return res;
+}
+
+export function prefetchTrackLyrics(track: TrackItem | null | undefined): void {
+  if (!track) return;
+  const key = makeLyricsCacheKey({ title: track.title, artist: track.artist });
+  if (CLIENT_LYRICS_CACHE.has(key)) return;
+  fetchTrackLyrics({
+    title: track.title,
+    artist: track.artist,
+  }).catch(() => {
+    // non-fatal prefetch
+  });
 }
 
 export async function submitTrack(
@@ -245,7 +279,14 @@ export async function clearRoomQueue(
 
 export async function updateRoomSettings(
   code: string,
-  patch: { name?: string; moderationEnabled?: boolean; allowGuestNotes?: boolean },
+  patch: {
+    name?: string;
+    moderationEnabled?: boolean;
+    allowGuestNotes?: boolean;
+    guestTimeoutSec?: number;
+    screenDisplay?: Partial<ScreenDisplayConfig>;
+    lyricsOffsetSec?: number;
+  },
   hostToken: string
 ): Promise<{ room: PublicRoomState }> {
   return requestJson(
@@ -253,6 +294,25 @@ export async function updateRoomSettings(
     {
       method: 'PATCH',
       body: JSON.stringify(patch),
+    },
+    hostToken
+  );
+}
+
+export async function pushCustomLyrics(
+  code: string,
+  payload: {
+    rawText: string | null;
+    title?: string;
+    bindToCurrentTrack?: boolean;
+  },
+  hostToken: string
+): Promise<{ room: PublicRoomState }> {
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(code)}/custom-lyrics`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
     },
     hostToken
   );
@@ -274,6 +334,13 @@ export function formatTime(seconds: number): string {
   const mins = Math.floor(total / 60);
   const secs = total % 60;
   return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+export function formatTimeoutShort(seconds: number): string {
+  if (seconds < 60) return `${seconds} с`;
+  const mins = Math.floor(seconds / 60);
+  const rem = seconds % 60;
+  return rem === 0 ? `${mins} мин` : `${mins}м ${rem}с`;
 }
 
 export function formatRelativeTime(timestamp: number): string {

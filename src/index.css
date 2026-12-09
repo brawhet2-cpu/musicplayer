@@ -10,8 +10,8 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #0C0D10;
-    color: #F4F3EF;
+    background-color: #090E14;
+    color: #EEF2F6;
   }
 
   h1, h2, h3, h4 {
@@ -25,7 +25,7 @@
   }
 }
 
-/* Custom sleek range slider for audio seek and volume */
+/* Custom sleek range slider for audio seek and volume (Midnight + Teal palette) */
 input[type="range"].console-range {
   -webkit-appearance: none;
   appearance: none;
@@ -36,18 +36,18 @@ input[type="range"].console-range {
 input[type="range"].console-range::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(226, 232, 240, 0.14);
 }
 
 input[type="range"].console-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 12px;
-  height: 12px;
-  margin-top: -4px;
+  width: 13px;
+  height: 13px;
+  margin-top: -4.5px;
   border-radius: 9999px;
-  background: #F59E0B;
-  border: 2px solid #0C0D10;
+  background: #2DD4BF;
+  border: 2px solid #090E14;
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -58,15 +58,15 @@ input[type="range"].console-range:hover::-webkit-slider-thumb {
 input[type="range"].console-range::-moz-range-track {
   height: 4px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(226, 232, 240, 0.14);
 }
 
 input[type="range"].console-range::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   border-radius: 9999px;
-  background: #F59E0B;
-  border: 2px solid #0C0D10;
+  background: #2DD4BF;
+  border: 2px solid #090E14;
 }
 
 input[type="range"].console-range-overlay::-webkit-slider-runnable-track {
@@ -77,9 +77,10 @@ input[type="range"].console-range-overlay::-moz-range-track {
   background: transparent;
 }
 
+/* GPU-composited lightweight animations for Screen & Player (transform + opacity only!) */
 @keyframes eqBar {
   0%, 100% {
-    transform: scaleY(0.28);
+    transform: scaleY(0.24);
   }
   50% {
     transform: scaleY(1);
@@ -88,15 +89,72 @@ input[type="range"].console-range-overlay::-moz-range-track {
 
 .eq-bar {
   transform-origin: bottom;
-  animation: eqBar 0.9s ease-in-out infinite;
+  will-change: transform;
+  animation: eqBar 0.85s ease-in-out infinite;
 }
 
-/* Karaoke lyrics viewport mask & progressive line sweep */
+.eq-bar-paused {
+  transform-origin: bottom;
+  transform: scaleY(0.28);
+  transition: transform 250ms ease;
+}
+
+@keyframes auraPulse {
+  0%, 100% {
+    transform: scale(1) translate3d(0, 0, 0);
+    opacity: 0.38;
+  }
+  50% {
+    transform: scale(1.07) translate3d(0, -6px, 0);
+    opacity: 0.62;
+  }
+}
+
+.screen-aura {
+  will-change: transform, opacity;
+  animation: auraPulse 7s ease-in-out infinite;
+}
+
+@keyframes ringBreath {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.32;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.65;
+  }
+}
+
+.screen-ring {
+  will-change: transform, opacity;
+  animation: ringBreath 4.2s ease-in-out infinite;
+}
+
+@keyframes slowOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vinyl-orbit {
+  will-change: transform;
+  animation: slowOrbit 26s linear infinite;
+}
+
+.anim-paused {
+  animation-play-state: paused !important;
+}
+
+/* Karaoke lyrics viewport mask & progressive teal-mint line sweep */
 .karaoke-scroll-mask {
   mask-image: linear-gradient(to bottom, transparent 0%, #000 13%, #000 87%, transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 13%, #000 87%, transparent 100%);
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  scrollbar-color: rgba(148, 163, 184, 0.2) transparent;
 }
 
 .karaoke-scroll-mask::-webkit-scrollbar {
@@ -108,18 +166,18 @@ input[type="range"].console-range-overlay::-moz-range-track {
 }
 
 .karaoke-scroll-mask::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(148, 163, 184, 0.2);
   border-radius: 9999px;
 }
 
 .karaoke-active-sweep {
   background-image: linear-gradient(
     90deg,
-    #FBBF24 0%,
-    #FDE68A calc(var(--karaoke-pct, 0%) - 3%),
-    #F59E0B var(--karaoke-pct, 0%),
-    rgba(244, 243, 239, 0.42) calc(var(--karaoke-pct, 0%) + 4%),
-    rgba(244, 243, 239, 0.42) 100%
+    #2DD4BF 0%,
+    #99F6E4 calc(var(--karaoke-pct, 0%) - 3%),
+    #14B8A6 var(--karaoke-pct, 0%),
+    rgba(238, 242, 246, 0.42) calc(var(--karaoke-pct, 0%) + 4%),
+    rgba(238, 242, 246, 0.42) 100%
   );
   -webkit-background-clip: text;
   background-clip: text;

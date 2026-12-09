@@ -11,10 +11,11 @@ import {
 } from './server/linkResolver.ts';
 import { fetchSyncedLyrics } from './server/lyricsResolver.ts';
 import { RoomStore } from './server/roomStore.ts';
-import {
-  GUEST_SESSION_TTL_MS,
-  type ClientWsMessage,
-  type ServerWsMessage,
+import type {
+  ClientWsMessage,
+  PlaybackTelemetry,
+  RemotePlaybackCommand,
+  ServerWsMessage,
 } from './src/shared/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -26,15 +27,17 @@ const store = new RoomStore();
 interface SocketMeta {
   ws: WebSocket;
   roomCode: string | null;
-  role: 'host' | 'guest';
+  role: 'host' | 'screen' | 'guest';
   guestClientId: string | null;
+  joinedAt: number;
   expiresAt: number | null;
   kickTimer: ReturnType<typeof setTimeout> | null;
 }
 
 const clients = new Set<SocketMeta>();
+const roomTelemetryCache = new Map<string, PlaybackTelemetry>();
 
-// Simple sliding-window rate limiter per IP for URL resolution & submissions
+// Sliding-window rate limiter per IP
 const rateMap = new Map<string, number[]>();
 function isRateLimited(key: string, maxRequests: number, windowMs: number): boolean {
   const now = Date.now();
@@ -48,9 +51,14 @@ function isRateLimited(key: string, maxRequests: number, windowMs: number): bool
   return false;
 }
 
-function getRoomPresence(roomCode: string): { connectedGuests: number; hostOnline: boolean } {
+function getRoomPresence(roomCode: string): {
+  connectedGuests: number;
+  hostOnline: boolean;
+  screenOnline: boolean;
+} {
   const normalized = store.normalizeCode(roomCode);
   let hostOnline = false;
+  let screenOnline = false;
   const guestIds = new Set<string>();
   let anonGuests = 0;
 
@@ -59,6 +67,8 @@ function getRoomPresence(roomCode: string): { connectedGuests: number; hostOnlin
     if (client.roomCode !== normalized) continue;
     if (client.role === 'host') {
       hostOnline = true;
+    } else if (client.role === 'screen') {
+      screenOnline = true;
     } else if (client.guestClientId) {
       guestIds.add(client.guestClientId);
     } else {
@@ -69,20 +79,32 @@ function getRoomPresence(roomCode: string): { connectedGuests: number; hostOnlin
   return {
     connectedGuests: guestIds.size + anonGuests,
     hostOnline,
+    screenOnline,
   };
 }
 
 function broadcastRoom(
   roomCode: string,
-  notification?: { event: 'track_submitted' | 'track_approved' | 'track_rejected'; trackTitle: string; submittedBy: string }
+  notification?: {
+    event: 'track_submitted' | 'track_approved' | 'track_rejected';
+    trackTitle: string;
+    submittedBy: string;
+  }
 ): void {
   const normalized = store.normalizeCode(roomCode);
-  const publicState = store.toPublicState(normalized, getRoomPresence(normalized));
-  if (!publicState) return;
+  const presence = getRoomPresence(normalized);
+  const guestState = store.toPublicState(normalized, presence, false);
+  const privilegedState = store.toPublicState(normalized, presence, true);
+  if (!guestState || !privilegedState) return;
 
-  const statePayload = JSON.stringify({
+  const guestPayload = JSON.stringify({
     type: 'room:state',
-    room: publicState,
+    room: guestState,
+  } satisfies ServerWsMessage);
+
+  const privilegedPayload = JSON.stringify({
+    type: 'room:state',
+    room: privilegedState,
   } satisfies ServerWsMessage);
 
   const notifPayload = notification
@@ -95,11 +117,133 @@ function broadcastRoom(
   for (const client of clients) {
     if (client.ws.readyState !== WebSocket.OPEN) continue;
     if (client.roomCode !== normalized) continue;
-    client.ws.send(statePayload);
+    client.ws.send(client.role === 'guest' ? guestPayload : privilegedPayload);
     if (notifPayload) {
       client.ws.send(notifPayload);
     }
   }
+}
+
+function formatTimeoutLabel(sec: number): string {
+  if (sec < 60) return `${sec} сек.`;
+  const mins = Math.floor(sec / 60);
+  const rem = sec % 60;
+  if (rem === 0) {
+    if (mins === 1) return '1 минута';
+    if (mins >= 2 && mins <= 4) return `${mins} минуты`;
+    return `${mins} минут`;
+  }
+  return `${mins} мин ${rem} сек`;
+}
+
+function scheduleGuestAutoKickForClient(meta: SocketMeta, roomCode: string): void {
+  if (meta.kickTimer) {
+    clearTimeout(meta.kickTimer);
+    meta.kickTimer = null;
+  }
+
+  const timeoutMs = store.getGuestTimeoutMs(roomCode);
+  const timeoutSec = Math.round(timeoutMs / 1000);
+  const elapsed = Date.now() - meta.joinedAt;
+  const remainingMs = Math.max(1500, timeoutMs - elapsed);
+  const expiresAt = Date.now() + remainingMs;
+  meta.expiresAt = expiresAt;
+
+  if (meta.ws.readyState === WebSocket.OPEN) {
+    meta.ws.send(
+      JSON.stringify({
+        type: 'session:info',
+        expiresAt,
+        timeoutSec,
+      } satisfies ServerWsMessage)
+    );
+  }
+
+  meta.kickTimer = setTimeout(() => {
+    const prevRoom = meta.roomCode;
+    meta.kickTimer = null;
+    if (meta.ws.readyState === WebSocket.OPEN) {
+      meta.ws.send(
+        JSON.stringify({
+          type: 'session:expired',
+          reason: `Прошло время сессии (${formatTimeoutLabel(timeoutSec)}) — гость автоматически отключён для разгрузки комнаты.`,
+        } satisfies ServerWsMessage)
+      );
+      meta.ws.close(4001, 'guest_timeout');
+    }
+    clients.delete(meta);
+    if (prevRoom) {
+      broadcastRoom(prevRoom);
+    }
+  }, remainingMs);
+}
+
+function rescheduleGuestsInRoom(roomCode: string): void {
+  const normalized = store.normalizeCode(roomCode);
+  for (const client of clients) {
+    if (client.roomCode === normalized && client.role === 'guest' && client.ws.readyState === WebSocket.OPEN) {
+      scheduleGuestAutoKickForClient(client, normalized);
+    }
+  }
+}
+
+function sanitizeRemoteCommand(raw: unknown): RemotePlaybackCommand | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const cmd = raw as Record<string, unknown>;
+  switch (cmd.action) {
+    case 'play':
+    case 'pause':
+    case 'togglePlay':
+      return { action: cmd.action };
+    case 'seek':
+      if (typeof cmd.seconds === 'number' && Number.isFinite(cmd.seconds)) {
+        return { action: 'seek', seconds: Math.max(0, Math.min(7200, cmd.seconds)) };
+      }
+      return null;
+    case 'setVolume':
+      if (typeof cmd.volume === 'number' && Number.isFinite(cmd.volume)) {
+        return { action: 'setVolume', volume: Math.max(0, Math.min(100, Math.round(cmd.volume))) };
+      }
+      return null;
+    case 'setMuted':
+      if (typeof cmd.muted === 'boolean') {
+        return { action: 'setMuted', muted: cmd.muted };
+      }
+      return null;
+    case 'setRepeatOne':
+      if (typeof cmd.repeatOne === 'boolean') {
+        return { action: 'setRepeatOne', repeatOne: cmd.repeatOne };
+      }
+      return null;
+    default:
+      return null;
+  }
+}
+
+function sanitizeTelemetry(raw: unknown): PlaybackTelemetry | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const t = raw as Record<string, unknown>;
+  return {
+    trackId: typeof t.trackId === 'string' ? t.trackId.slice(0, 48) : null,
+    isPlaying: Boolean(t.isPlaying),
+    isBuffering: Boolean(t.isBuffering),
+    currentTime:
+      typeof t.currentTime === 'number' && Number.isFinite(t.currentTime)
+        ? Math.max(0, Math.min(7200, t.currentTime))
+        : 0,
+    duration:
+      typeof t.duration === 'number' && Number.isFinite(t.duration)
+        ? Math.max(0, Math.min(7200, t.duration))
+        : 0,
+    volume:
+      typeof t.volume === 'number' && Number.isFinite(t.volume)
+        ? Math.max(0, Math.min(100, Math.round(t.volume)))
+        : 85,
+    muted: Boolean(t.muted),
+    preloadedTrackId: typeof t.preloadedTrackId === 'string' ? t.preloadedTrackId.slice(0, 48) : null,
+    autoplayBlocked: Boolean(t.autoplayBlocked),
+    updatedAt: Date.now(),
+  };
 }
 
 function extractBearerToken(req: express.Request): string | undefined {
@@ -119,7 +263,7 @@ function getClientIp(req: express.Request): string {
 
 async function startServer(): Promise<void> {
   const app = express();
-  app.use(express.json({ limit: '64kb' }));
+  app.use(express.json({ limit: '96kb' }));
 
   // Resolve music link metadata safely via allowlisted oEmbed endpoints
   app.post('/api/resolve-track', async (req, res) => {
@@ -172,7 +316,8 @@ async function startServer(): Promise<void> {
     const artist = typeof req.query?.artist === 'string' ? req.query.artist.trim().slice(0, 120) : '';
     const customQuery = typeof req.query?.q === 'string' ? req.query.q.trim().slice(0, 160) : '';
     const rawDuration = typeof req.query?.duration === 'string' ? Number(req.query.duration) : NaN;
-    const durationSec = Number.isFinite(rawDuration) && rawDuration > 0 && rawDuration < 3600 ? rawDuration : undefined;
+    const durationSec =
+      Number.isFinite(rawDuration) && rawDuration > 0 && rawDuration < 3600 ? rawDuration : undefined;
 
     if (!title && !customQuery) {
       res.json({
@@ -199,7 +344,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  // Create a new Host room
+  // Create a new Host/Moderator room (generates both guest code and distinct screen pairing code)
   app.post('/api/rooms', (req, res) => {
     const ip = getClientIp(req);
     if (isRateLimited(`create:${ip}`, 15, 60_000)) {
@@ -207,15 +352,42 @@ async function startServer(): Promise<void> {
       return;
     }
     const name = typeof req.body?.name === 'string' ? req.body.name : undefined;
-    const { code, hostToken } = store.createRoom(name);
-    const room = store.toPublicState(code, getRoomPresence(code));
-    res.status(201).json({ room, hostToken });
+    const { code, screenCode, hostToken } = store.createRoom(name);
+    const room = store.toPublicState(code, getRoomPresence(code), true);
+    res.status(201).json({ room, hostToken, screenCode });
   });
 
-  // Fetch public room state
+  // Smart code lookup: determines whether an entered code is a Guest room code OR a Screen pairing code
+  app.get('/api/join-code/:code', (req, res) => {
+    const ip = getClientIp(req);
+    if (isRateLimited(`joinlookup:${ip}`, 40, 60_000)) {
+      res.status(429).json({ error: 'Слишком много попыток входа. Подождите немного.' });
+      return;
+    }
+    const resolved = store.resolveJoinCode(req.params.code);
+    if (!resolved) {
+      res.status(404).json({ error: 'Комната или код экрана не найдены.' });
+      return;
+    }
+    const includeScreen = resolved.role === 'screen';
+    const room = store.toPublicState(resolved.roomCode, getRoomPresence(resolved.roomCode), includeScreen);
+    if (!room) {
+      res.status(404).json({ error: 'Комната не найдена.' });
+      return;
+    }
+    res.json({
+      role: resolved.role,
+      room,
+      screenCode: resolved.screenCode,
+    });
+  });
+
+  // Fetch public room state (includes screenCode only if caller presents valid Host Bearer token)
   app.get('/api/rooms/:code', (req, res) => {
     const code = store.normalizeCode(req.params.code);
-    const room = store.toPublicState(code, getRoomPresence(code));
+    const bearer = extractBearerToken(req);
+    const isHost = Boolean(bearer && store.verifyHost(code, bearer));
+    const room = store.toPublicState(code, getRoomPresence(code), isHost);
     if (!room) {
       res.status(404).json({ error: 'Комната с таким кодом не найдена.' });
       return;
@@ -223,7 +395,7 @@ async function startServer(): Promise<void> {
     res.json({ room });
   });
 
-  // Submit a track (Guest -> Moderation queue, or Host -> Direct to queue)
+  // Submit a track (Guest -> Moderation queue, or Host/Moderator -> Direct to queue)
   app.post('/api/rooms/:code/tracks', async (req, res) => {
     const ip = getClientIp(req);
     if (isRateLimited(`submit:${ip}`, 20, 60_000)) {
@@ -253,8 +425,6 @@ async function startServer(): Promise<void> {
     try {
       const meta = await resolveTrackMetadata(rawUrl);
 
-      // If service doesn't provide full-length playback (e.g. bare VK link) and a title/artist is given,
-      // match a full-length YouTube stream so the host's built-in player plays the entire song.
       if (!meta.videoId && !meta.audioUrl && meta.provider !== 'soundcloud') {
         const searchHint = [customArtist, customTitle].filter(Boolean).join(' ').trim();
         if (searchHint.length >= 2) {
@@ -271,7 +441,6 @@ async function startServer(): Promise<void> {
         }
       }
 
-      // Preserve fallbackVideoIds & durationText if supplied from full-track search selection
       if (Array.isArray(req.body?.fallbackVideoIds)) {
         const validBackups = (req.body.fallbackVideoIds as unknown[])
           .filter((id): id is string => typeof id === 'string' && /^[a-zA-Z0-9_-]{11}$/.test(id))
@@ -309,7 +478,7 @@ async function startServer(): Promise<void> {
       res.status(201).json({
         track,
         requiresModeration,
-        room: store.toPublicState(code, getRoomPresence(code)),
+        room: store.toPublicState(code, getRoomPresence(code), isHostDirect),
       });
     } catch (err) {
       res.status(400).json({
@@ -318,7 +487,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  // Host-only middleware helper
+  // Host/Moderator-only middleware helper
   function requireHost(req: express.Request, res: express.Response): string | null {
     const code = store.normalizeCode(req.params.code);
     if (!store.hasRoom(code)) {
@@ -327,7 +496,7 @@ async function startServer(): Promise<void> {
     }
     const token = extractBearerToken(req);
     if (!store.verifyHost(code, token)) {
-      res.status(403).json({ error: 'Только хост может управлять очередью и модерацией.' });
+      res.status(403).json({ error: 'Только модератор может управлять очередью и экраном.' });
       return null;
     }
     return code;
@@ -344,7 +513,7 @@ async function startServer(): Promise<void> {
         trackTitle: track.title,
         submittedBy: track.submittedBy,
       });
-      res.json({ track, room: store.toPublicState(code, getRoomPresence(code)) });
+      res.json({ track, room: store.toPublicState(code, getRoomPresence(code), true) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка одобрения.' });
     }
@@ -362,7 +531,7 @@ async function startServer(): Promise<void> {
         trackTitle: track.title,
         submittedBy: track.submittedBy,
       });
-      res.json({ track, room: store.toPublicState(code, getRoomPresence(code)) });
+      res.json({ track, room: store.toPublicState(code, getRoomPresence(code), true) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка отклонения.' });
     }
@@ -375,7 +544,7 @@ async function startServer(): Promise<void> {
     try {
       const track = store.playNow(code, req.params.trackId);
       broadcastRoom(code);
-      res.json({ track, room: store.toPublicState(code, getRoomPresence(code)) });
+      res.json({ track, room: store.toPublicState(code, getRoomPresence(code), true) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка запуска.' });
     }
@@ -385,7 +554,8 @@ async function startServer(): Promise<void> {
   app.post('/api/rooms/:code/tracks/:trackId/move', (req, res) => {
     const code = requireHost(req, res);
     if (!code) return;
-    const direction = req.body?.direction === 'up' ? 'up' : req.body?.direction === 'down' ? 'down' : null;
+    const direction =
+      req.body?.direction === 'up' ? 'up' : req.body?.direction === 'down' ? 'down' : null;
     if (!direction) {
       res.status(400).json({ error: 'Некорректное направление.' });
       return;
@@ -393,7 +563,7 @@ async function startServer(): Promise<void> {
     try {
       store.moveQueuedTrack(code, req.params.trackId, direction);
       broadcastRoom(code);
-      res.json({ room: store.toPublicState(code, getRoomPresence(code)) });
+      res.json({ room: store.toPublicState(code, getRoomPresence(code), true) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка перемещения.' });
     }
@@ -406,7 +576,7 @@ async function startServer(): Promise<void> {
     try {
       const track = store.requeueFromHistory(code, req.params.trackId);
       broadcastRoom(code);
-      res.json({ track, room: store.toPublicState(code, getRoomPresence(code)) });
+      res.json({ track, room: store.toPublicState(code, getRoomPresence(code), true) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка возврата в очередь.' });
     }
@@ -419,7 +589,7 @@ async function startServer(): Promise<void> {
     try {
       store.removeTrack(code, req.params.trackId);
       broadcastRoom(code);
-      res.json({ room: store.toPublicState(code, getRoomPresence(code)) });
+      res.json({ room: store.toPublicState(code, getRoomPresence(code), true) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка удаления.' });
     }
@@ -434,7 +604,7 @@ async function startServer(): Promise<void> {
     try {
       store.advanceTrack(code, expectedCurrentId);
       broadcastRoom(code);
-      res.json({ room: store.toPublicState(code, getRoomPresence(code)) });
+      res.json({ room: store.toPublicState(code, getRoomPresence(code), true) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка переключения.' });
     }
@@ -447,7 +617,7 @@ async function startServer(): Promise<void> {
     try {
       store.previousTrack(code);
       broadcastRoom(code);
-      res.json({ room: store.toPublicState(code, getRoomPresence(code)) });
+      res.json({ room: store.toPublicState(code, getRoomPresence(code), true) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка возврата к треку.' });
     }
@@ -460,18 +630,18 @@ async function startServer(): Promise<void> {
     try {
       store.clearQueue(code);
       broadcastRoom(code);
-      res.json({ room: store.toPublicState(code, getRoomPresence(code)) });
+      res.json({ room: store.toPublicState(code, getRoomPresence(code), true) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка очистки.' });
     }
   });
 
-  // Update room settings (name, moderationEnabled, allowGuestNotes)
+  // Update room settings, guest auto-kick timeout, screen display toggles, and karaoke offset
   app.patch('/api/rooms/:code/settings', (req, res) => {
     const code = requireHost(req, res);
     if (!code) return;
     try {
-      store.updateSettings(code, {
+      const { guestTimeoutChanged } = store.updateSettings(code, {
         name: typeof req.body?.name === 'string' ? req.body.name : undefined,
         moderationEnabled:
           typeof req.body?.moderationEnabled === 'boolean'
@@ -479,11 +649,54 @@ async function startServer(): Promise<void> {
             : undefined,
         allowGuestNotes:
           typeof req.body?.allowGuestNotes === 'boolean' ? req.body.allowGuestNotes : undefined,
+        guestTimeoutSec:
+          typeof req.body?.guestTimeoutSec === 'number' ? req.body.guestTimeoutSec : undefined,
+        screenDisplay:
+          req.body?.screenDisplay && typeof req.body.screenDisplay === 'object'
+            ? {
+                showLyrics:
+                  typeof req.body.screenDisplay.showLyrics === 'boolean'
+                    ? req.body.screenDisplay.showLyrics
+                    : undefined,
+                showQueue:
+                  typeof req.body.screenDisplay.showQueue === 'boolean'
+                    ? req.body.screenDisplay.showQueue
+                    : undefined,
+                showQr:
+                  typeof req.body.screenDisplay.showQr === 'boolean'
+                    ? req.body.screenDisplay.showQr
+                    : undefined,
+              }
+            : undefined,
+        lyricsOffsetSec:
+          typeof req.body?.lyricsOffsetSec === 'number' ? req.body.lyricsOffsetSec : undefined,
       });
+
       broadcastRoom(code);
-      res.json({ room: store.toPublicState(code, getRoomPresence(code)) });
+      if (guestTimeoutChanged) {
+        rescheduleGuestsInRoom(code);
+      }
+      res.json({ room: store.toPublicState(code, getRoomPresence(code), true) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка настроек.' });
+    }
+  });
+
+  // Push or clear custom lyrics prepared by Moderator directly onto the Screen
+  app.post('/api/rooms/:code/custom-lyrics', (req, res) => {
+    const code = requireHost(req, res);
+    if (!code) return;
+    try {
+      const rawText = typeof req.body?.rawText === 'string' ? req.body.rawText : null;
+      const title = typeof req.body?.title === 'string' ? req.body.title : undefined;
+      const bindToCurrentTrack =
+        typeof req.body?.bindToCurrentTrack === 'boolean' ? req.body.bindToCurrentTrack : true;
+
+      store.setCustomLyrics(code, { rawText, title, bindToCurrentTrack });
+      broadcastRoom(code);
+      res.json({ room: store.toPublicState(code, getRoomPresence(code), true) });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка сохранения текста.' });
     }
   });
 
@@ -496,6 +709,7 @@ async function startServer(): Promise<void> {
       roomCode: null,
       role: 'guest',
       guestClientId: null,
+      joinedAt: Date.now(),
       expiresAt: null,
       kickTimer: null,
     };
@@ -508,41 +722,10 @@ async function startServer(): Promise<void> {
       }
     };
 
-    const scheduleGuestAutoKick = () => {
-      clearKickTimer();
-      const expiresAt = Date.now() + GUEST_SESSION_TTL_MS;
-      meta.expiresAt = expiresAt;
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(
-          JSON.stringify({
-            type: 'session:info',
-            expiresAt,
-          } satisfies ServerWsMessage)
-        );
-      }
-      meta.kickTimer = setTimeout(() => {
-        const prevRoom = meta.roomCode;
-        meta.kickTimer = null;
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(
-            JSON.stringify({
-              type: 'session:expired',
-              reason:
-                'Прошло 5 минут — гостевая сессия автоматически завершена, чтобы не нагружать сайт.',
-            } satisfies ServerWsMessage)
-          );
-          ws.close(4001, 'guest_timeout');
-        }
-        clients.delete(meta);
-        if (prevRoom) {
-          broadcastRoom(prevRoom);
-        }
-      }, GUEST_SESSION_TTL_MS);
-    };
-
     ws.on('message', (raw) => {
       try {
         const msg = JSON.parse(raw.toString('utf8')) as ClientWsMessage;
+
         if (msg.type === 'join' && typeof msg.roomCode === 'string') {
           const prevRoom = meta.roomCode;
           const code = store.normalizeCode(msg.roomCode);
@@ -556,24 +739,97 @@ async function startServer(): Promise<void> {
             return;
           }
 
-          const verifiedHost =
-            msg.role === 'host' && store.verifyHost(code, msg.hostToken);
+          const verifiedHost = msg.role === 'host' && store.verifyHost(code, msg.hostToken);
+          const verifiedScreen =
+            !verifiedHost && msg.role === 'screen' && store.verifyScreenCode(code, msg.screenCode);
+
           meta.roomCode = code;
-          meta.role = verifiedHost ? 'host' : 'guest';
+          meta.role = verifiedHost ? 'host' : verifiedScreen ? 'screen' : 'guest';
           meta.guestClientId =
             typeof msg.guestClientId === 'string' ? msg.guestClientId.slice(0, 64) : null;
+          meta.joinedAt = Date.now();
 
-          if (verifiedHost) {
+          if (meta.role === 'host' || meta.role === 'screen') {
             clearKickTimer();
             meta.expiresAt = null;
           } else if (!meta.kickTimer) {
-            scheduleGuestAutoKick();
+            scheduleGuestAutoKickForClient(meta, code);
           }
 
           if (prevRoom && prevRoom !== code) {
             broadcastRoom(prevRoom);
           }
           broadcastRoom(code);
+
+          // Send cached playback telemetry to newly joined Host if Screen is active
+          if (meta.role === 'host') {
+            const cachedTel = roomTelemetryCache.get(code);
+            if (cachedTel && ws.readyState === WebSocket.OPEN) {
+              ws.send(
+                JSON.stringify({
+                  type: 'playback:telemetry',
+                  telemetry: cachedTel,
+                } satisfies ServerWsMessage)
+              );
+            }
+          }
+          return;
+        }
+
+        // Moderator -> Screen real-time remote playback control (strictly requires verified host!)
+        if (msg.type === 'host:command' && meta.role === 'host' && meta.roomCode) {
+          const safeCmd = sanitizeRemoteCommand(msg.command);
+          if (!safeCmd) return;
+          const payload = JSON.stringify({
+            type: 'playback:command',
+            command: safeCmd,
+          } satisfies ServerWsMessage);
+          for (const client of clients) {
+            if (
+              client.ws.readyState === WebSocket.OPEN &&
+              client.roomCode === meta.roomCode &&
+              client.role === 'screen'
+            ) {
+              client.ws.send(payload);
+            }
+          }
+          return;
+        }
+
+        // Screen -> Moderator live playback telemetry (strictly requires verified screen!)
+        if (msg.type === 'screen:telemetry' && meta.role === 'screen' && meta.roomCode) {
+          const safeTel = sanitizeTelemetry(msg.telemetry);
+          if (!safeTel) return;
+          roomTelemetryCache.set(meta.roomCode, safeTel);
+          const payload = JSON.stringify({
+            type: 'playback:telemetry',
+            telemetry: safeTel,
+          } satisfies ServerWsMessage);
+          for (const client of clients) {
+            if (
+              client.ws.readyState === WebSocket.OPEN &&
+              client.roomCode === meta.roomCode &&
+              client.role === 'host'
+            ) {
+              client.ws.send(payload);
+            }
+          }
+          return;
+        }
+
+        // Screen notifies server that the active track finished -> advance queue authoritatively
+        if (
+          msg.type === 'screen:trackEnded' &&
+          meta.role === 'screen' &&
+          meta.roomCode &&
+          typeof msg.trackId === 'string'
+        ) {
+          try {
+            store.advanceTrack(meta.roomCode, msg.trackId.slice(0, 48));
+            broadcastRoom(meta.roomCode);
+          } catch {
+            // ignore race if already advanced
+          }
         }
       } catch {
         // Ignore malformed WebSocket payloads
@@ -585,6 +841,9 @@ async function startServer(): Promise<void> {
       const prevRoom = meta.roomCode;
       clients.delete(meta);
       if (prevRoom) {
+        if (!getRoomPresence(prevRoom).screenOnline) {
+          roomTelemetryCache.delete(prevRoom);
+        }
         broadcastRoom(prevRoom);
       }
     });
@@ -604,7 +863,6 @@ async function startServer(): Promise<void> {
     }
   }, 30_000);
 
-  // Vite dev middleware or production static files
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

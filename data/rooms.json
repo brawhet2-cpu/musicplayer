@@ -1,0 +1,134 @@
+[
+  {
+    "code": "PXMZEF",
+    "screenCode": "TVTQXY",
+    "name": "Smoke Test Room",
+    "hostToken": "e887951f81b5ab9010150fdd79eb4ff610a0ece26296cb2e",
+    "settings": {
+      "moderationEnabled": true,
+      "allowGuestNotes": true,
+      "maxPendingPerGuest": 5,
+      "guestTimeoutSec": 60
+    },
+    "screenDisplay": {
+      "showLyrics": true,
+      "showQueue": false,
+      "showQr": false
+    },
+    "customLyrics": {
+      "trackId": null,
+      "title": "Тест Караоке",
+      "synced": true,
+      "lines": [
+        {
+          "time": 1,
+          "text": "Первая строка"
+        },
+        {
+          "time": 5.5,
+          "text": "Вторая строка"
+        }
+      ],
+      "plainLines": [],
+      "updatedAt": 1796799847214
+    },
+    "lyricsOffsetSec": 0,
+    "nowPlaying": null,
+    "queue": [],
+    "pending": [],
+    "history": [],
+    "createdAt": 1796799847158,
+    "updatedAt": 1796799847214
+  },
+  {
+    "code": "9JY7HX",
+    "screenCode": "TV7G99",
+    "name": "Smoke Test Room",
+    "hostToken": "9303f4c107dff8e6247db7905a8f2a6d159d17c6bee378a6",
+    "settings": {
+      "moderationEnabled": true,
+      "allowGuestNotes": true,
+      "maxPendingPerGuest": 5,
+      "guestTimeoutSec": 60
+    },
+    "screenDisplay": {
+      "showLyrics": true,
+      "showQueue": false,
+      "showQr": false
+    },
+    "customLyrics": {
+      "trackId": null,
+      "title": "Тест Караоке",
+      "synced": true,
+      "lines": [
+        {
+          "time": 1,
+          "text": "Первая строка"
+        },
+        {
+          "time": 5.5,
+          "text": "Вторая строка"
+        }
+      ],
+      "plainLines": [],
+      "updatedAt": 1796799831011
+    },
+    "lyricsOffsetSec": 0,
+    "nowPlaying": null,
+    "queue": [],
+    "pending": [],
+    "history": [],
+    "createdAt": 1796799830969,
+    "updatedAt": 1796799831011
+  },
+  {
+    "code": "FK9GZE",
+    "screenCode": "TVHD3S",
+    "name": "Smoke Test Room",
+    "hostToken": "8fcf92e1b77a0820ec7149be26637be84cab52a4ac1f651e",
+    "settings": {
+      "moderationEnabled": true,
+      "allowGuestNotes": true,
+      "maxPendingPerGuest": 5,
+      "guestTimeoutSec": 120
+    },
+    "screenDisplay": {
+      "showLyrics": true,
+      "showQueue": true,
+      "showQr": true
+    },
+    "customLyrics": null,
+    "lyricsOffsetSec": 0,
+    "nowPlaying": null,
+    "queue": [],
+    "pending": [],
+    "history": [],
+    "createdAt": 1796799814923,
+    "updatedAt": 1796799814923
+  },
+  {
+    "code": "CWW6ZG",
+    "screenCode": "TVF5VH",
+    "name": "Smoke Test Room",
+    "hostToken": "3a58568f64ea24c088445077942d7addf0c148063ab8258e",
+    "settings": {
+      "moderationEnabled": true,
+      "allowGuestNotes": true,
+      "maxPendingPerGuest": 5,
+      "guestTimeoutSec": 120
+    },
+    "screenDisplay": {
+      "showLyrics": true,
+      "showQueue": true,
+      "showQr": true
+    },
+    "customLyrics": null,
+    "lyricsOffsetSec": 0,
+    "nowPlaying": null,
+    "queue": [],
+    "pending": [],
+    "history": [],
+    "createdAt": 1796799791618,
+    "updatedAt": 1796799791618
+  }
+]

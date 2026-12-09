@@ -1,21 +1,38 @@
 import { Loader2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GuestView } from './components/GuestView';
 import { HostView } from './components/HostView';
 import { LandingView } from './components/LandingView';
+import { ScreenView } from './components/ScreenView';
 import { type RoomNotificationEvent, useRoomSocket } from './hooks/useRoomSocket';
-import { createRoom, fetchRoom, getOrCreateGuestClientId } from './lib/api';
-import { GUEST_SESSION_TTL_MS, type PublicRoomState } from './shared/types';
+import {
+  createRoom,
+  fetchRoom,
+  formatTimeoutShort,
+  getOrCreateGuestClientId,
+  resolveJoinCode,
+} from './lib/api';
+import {
+  DEFAULT_GUEST_TIMEOUT_SEC,
+  type PlaybackTelemetry,
+  type PublicRoomState,
+  type RemotePlaybackCommand,
+} from './shared/types';
 
-type ViewMode = 'landing' | 'host' | 'guest';
+type ViewMode = 'landing' | 'host' | 'screen' | 'guest';
 
-function getJoinCodeFromUrl(): string | null {
+function getInitialUrlCode(): { code: string; hintRole: 'screen' | 'auto' } | null {
   try {
     const params = new URLSearchParams(window.location.search);
+    const screenRaw = params.get('screen');
+    if (screenRaw) {
+      const cleaned = screenRaw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+      if (cleaned) return { code: cleaned, hintRole: 'screen' };
+    }
     const raw = params.get('join') || params.get('room');
     if (!raw) return null;
     const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
-    return cleaned || null;
+    return cleaned ? { code: cleaned, hintRole: 'auto' } : null;
   } catch {
     return null;
   }
@@ -26,17 +43,26 @@ export default function App() {
 
   const [mode, setMode] = useState<ViewMode>('landing');
   const [room, setRoom] = useState<PublicRoomState | null>(null);
-  // Host token stays strictly in React memory (never written to localStorage/sessionStorage)
+  // Host token & screen pairing code stay strictly in React memory (never localStorage)
   const [hostToken, setHostToken] = useState<string | null>(null);
   const [hostRoomCode, setHostRoomCode] = useState<string | null>(null);
+  const [activeScreenCode, setActiveScreenCode] = useState<string | null>(null);
 
-  // Guest 5-minute auto-disconnect session state
+  // Real-time Moderator <-> Screen sync state
+  const [screenTelemetry, setScreenTelemetry] = useState<PlaybackTelemetry | null>(null);
+  const commandSeqRef = useRef(0);
+  const [incomingScreenCommand, setIncomingScreenCommand] = useState<{
+    seq: number;
+    command: RemotePlaybackCommand;
+  } | null>(null);
+
+  // Guest configurable auto-disconnect session state
   const [guestSessionExpiresAt, setGuestSessionExpiresAt] = useState<number>(
-    () => Date.now() + GUEST_SESSION_TTL_MS
+    () => Date.now() + DEFAULT_GUEST_TIMEOUT_SEC * 1000
   );
   const [guestExpiredReason, setGuestExpiredReason] = useState<string | null>(null);
 
-  const [bootingJoin, setBootingJoin] = useState<boolean>(() => Boolean(getJoinCodeFromUrl()));
+  const [bootingJoin, setBootingJoin] = useState<boolean>(() => Boolean(getInitialUrlCode()));
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,29 +71,35 @@ export default function App() {
     submittedBy: string;
   } | null>(null);
 
-  const startFreshGuestSession = useCallback(() => {
+  const startFreshGuestSession = useCallback((timeoutSec?: number) => {
+    const sec = timeoutSec ?? DEFAULT_GUEST_TIMEOUT_SEC;
     setGuestExpiredReason(null);
-    setGuestSessionExpiresAt(Date.now() + GUEST_SESSION_TTL_MS);
+    setGuestSessionExpiresAt(Date.now() + sec * 1000);
   }, []);
 
-  // If opened via QR code URL (/?join=CODE), join immediately as Guest
+  // Auto-join from QR URL (/?join=CODE) or Screen pairing link (/?screen=CODE)
   useEffect(() => {
-    const initialCode = getJoinCodeFromUrl();
-    if (!initialCode) return;
+    const initial = getInitialUrlCode();
+    if (!initial) return;
 
     let cancelled = false;
     setBootingJoin(true);
-    fetchRoom(initialCode)
-      .then(({ room: fetched }) => {
+    resolveJoinCode(initial.code)
+      .then((res) => {
         if (cancelled) return;
-        setRoom(fetched);
-        startFreshGuestSession();
-        setMode('guest');
+        setRoom(res.room);
         setError(null);
+        if (res.role === 'screen' && res.screenCode) {
+          setActiveScreenCode(res.screenCode);
+          setMode('screen');
+        } else {
+          startFreshGuestSession(res.room.settings.guestTimeoutSec);
+          setMode('guest');
+        }
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : 'Комната не найдена.');
+        setError(err instanceof Error ? err.message : 'Комната или экран не найдены.');
         setMode('landing');
       })
       .finally(() => {
@@ -91,6 +123,15 @@ export default function App() {
     [mode]
   );
 
+  const handleRemoteCommand = useCallback((command: RemotePlaybackCommand) => {
+    commandSeqRef.current += 1;
+    setIncomingScreenCommand({ seq: commandSeqRef.current, command });
+  }, []);
+
+  const handleTelemetry = useCallback((telemetry: PlaybackTelemetry) => {
+    setScreenTelemetry(telemetry);
+  }, []);
+
   const handleRoomNotFound = useCallback((message: string) => {
     setError(message);
     setRoom(null);
@@ -106,23 +147,35 @@ export default function App() {
   }, []);
 
   const handleLocalGuestExpire = useCallback(() => {
+    const sec = room?.settings.guestTimeoutSec ?? DEFAULT_GUEST_TIMEOUT_SEC;
     setGuestExpiredReason(
-      'Прошло 5 минут — гостевая сессия автоматически завершена, чтобы не нагружать сайт.'
+      `Прошло время сессии (${formatTimeoutShort(sec)}) — гость автоматически отключён для разгрузки комнаты.`
     );
-  }, []);
+  }, [room?.settings.guestTimeoutSec]);
 
-  const { connected } = useRoomSocket({
-    roomCode: room?.code ?? null,
-    role: mode === 'host' ? 'host' : 'guest',
-    hostToken: mode === 'host' ? hostToken ?? undefined : undefined,
-    guestClientId: mode === 'guest' ? guestClientId : undefined,
-    disabled: mode === 'guest' && Boolean(guestExpiredReason),
-    onRoomUpdate: setRoom,
-    onNotification: handleNotification,
-    onNotFound: handleRoomNotFound,
-    onSessionInfo: handleSessionInfo,
-    onSessionExpired: handleSessionExpired,
-  });
+  const socketRole = mode === 'host' ? 'host' : mode === 'screen' ? 'screen' : 'guest';
+
+  const { connected, sendHostCommand, sendScreenTelemetry, notifyScreenTrackEnded } =
+    useRoomSocket({
+      roomCode: room?.code ?? null,
+      role: socketRole,
+      hostToken: mode === 'host' ? hostToken ?? undefined : undefined,
+      screenCode: mode === 'screen' ? activeScreenCode ?? undefined : undefined,
+      guestClientId: mode === 'guest' ? guestClientId : undefined,
+      disabled: mode === 'landing' || (mode === 'guest' && Boolean(guestExpiredReason)),
+      onRoomUpdate: (nextRoom) => {
+        setRoom(nextRoom);
+        if (!nextRoom.screenOnline) {
+          setScreenTelemetry(null);
+        }
+      },
+      onNotification: handleNotification,
+      onRemoteCommand: handleRemoteCommand,
+      onTelemetry: handleTelemetry,
+      onNotFound: handleRoomNotFound,
+      onSessionInfo: handleSessionInfo,
+      onSessionExpired: handleSessionExpired,
+    });
 
   const handleCreateHostRoom = async (roomName: string) => {
     setCreating(true);
@@ -132,6 +185,7 @@ export default function App() {
       setRoom(created.room);
       setHostToken(created.hostToken);
       setHostRoomCode(created.room.code);
+      setActiveScreenCode(created.screenCode);
       setGuestExpiredReason(null);
       setMode('host');
       if (window.location.search) {
@@ -144,17 +198,24 @@ export default function App() {
     }
   };
 
-  const handleJoinGuestRoom = async (code: string) => {
+  // Smart single-field join: Guest code -> Guest mode, Screen code -> Screen mode!
+  const handleJoinByCode = async (code: string) => {
     setJoining(true);
     setError(null);
     try {
-      const { room: fetched } = await fetchRoom(code);
-      setRoom(fetched);
-      startFreshGuestSession();
-      setMode('guest');
-      window.history.replaceState({}, '', `/?join=${encodeURIComponent(fetched.code)}`);
+      const resolved = await resolveJoinCode(code);
+      setRoom(resolved.room);
+      if (resolved.role === 'screen' && resolved.screenCode) {
+        setActiveScreenCode(resolved.screenCode);
+        setMode('screen');
+        window.history.replaceState({}, '', `/?screen=${encodeURIComponent(resolved.screenCode)}`);
+      } else {
+        startFreshGuestSession(resolved.room.settings.guestTimeoutSec);
+        setMode('guest');
+        window.history.replaceState({}, '', `/?join=${encodeURIComponent(resolved.room.code)}`);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Комната с таким кодом не найдена.');
+      setError(err instanceof Error ? err.message : 'Комната или экран с таким кодом не найдены.');
     } finally {
       setJoining(false);
     }
@@ -162,7 +223,7 @@ export default function App() {
 
   const handleSwitchToGuestPreview = () => {
     if (!room) return;
-    startFreshGuestSession();
+    startFreshGuestSession(room.settings.guestTimeoutSec);
     setMode('guest');
   };
 
@@ -174,7 +235,7 @@ export default function App() {
 
   const handleReconnectGuest = () => {
     if (!room) return;
-    startFreshGuestSession();
+    startFreshGuestSession(room.settings.guestTimeoutSec);
     fetchRoom(room.code)
       .then(({ room: refreshed }) => setRoom(refreshed))
       .catch(() => {
@@ -187,6 +248,7 @@ export default function App() {
     setMode('landing');
     setRecentSubmissionAlert(null);
     setGuestExpiredReason(null);
+    setScreenTelemetry(null);
     if (window.location.search) {
       window.history.replaceState({}, '', window.location.pathname);
     }
@@ -194,9 +256,9 @@ export default function App() {
 
   if (bootingJoin) {
     return (
-      <div className="min-h-screen bg-[#0C0D10] text-[#F4F3EF] flex flex-col items-center justify-center gap-3 p-6">
-        <Loader2 className="w-7 h-7 text-amber-400 animate-spin" />
-        <p className="text-sm text-[#9B9EA8]">Подключаемся к комнате эфира...</p>
+      <div className="min-h-screen bg-[#090E14] text-slate-100 flex flex-col items-center justify-center gap-3 p-6">
+        <Loader2 className="w-7 h-7 text-teal-400 animate-spin" />
+        <p className="text-sm text-slate-400">Подключаемся к комнате эфира...</p>
       </div>
     );
   }
@@ -207,11 +269,26 @@ export default function App() {
         room={room}
         hostToken={hostToken}
         connected={connected}
+        screenTelemetry={screenTelemetry}
         recentSubmissionAlert={recentSubmissionAlert}
         onDismissAlert={() => setRecentSubmissionAlert(null)}
+        onSendRemoteCommand={sendHostCommand}
         onRoomChange={setRoom}
         onSwitchToGuestPreview={handleSwitchToGuestPreview}
         onLeaveHost={handleLeave}
+      />
+    );
+  }
+
+  if (mode === 'screen' && room) {
+    return (
+      <ScreenView
+        room={room}
+        connected={connected}
+        incomingCommand={incomingScreenCommand}
+        onTelemetry={sendScreenTelemetry}
+        onTrackEnded={notifyScreenTrackEnded}
+        onLeaveScreen={handleLeave}
       />
     );
   }
@@ -240,7 +317,7 @@ export default function App() {
       joining={joining}
       error={error}
       onCreateHostRoom={handleCreateHostRoom}
-      onJoinGuestRoom={handleJoinGuestRoom}
+      onJoinByCode={handleJoinByCode}
     />
   );
 }

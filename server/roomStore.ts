@@ -1,18 +1,28 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type {
-  PublicRoomState,
-  ResolvedTrackMeta,
-  RoomSettings,
-  TrackItem,
+import {
+  DEFAULT_GUEST_TIMEOUT_SEC,
+  MAX_GUEST_TIMEOUT_SEC,
+  MIN_GUEST_TIMEOUT_SEC,
+  type CustomLyricsPayload,
+  type LyricLine,
+  type PublicRoomState,
+  type ResolvedTrackMeta,
+  type RoomSettings,
+  type ScreenDisplayConfig,
+  type TrackItem,
 } from '../src/shared/types.ts';
 
 interface StoredRoom {
   code: string;
+  screenCode: string;
   name: string;
   hostToken: string;
   settings: RoomSettings;
+  screenDisplay: ScreenDisplayConfig;
+  customLyrics: CustomLyricsPayload | null;
+  lyricsOffsetSec: number;
   nowPlaying: TrackItem | null;
   queue: TrackItem[];
   pending: TrackItem[];
@@ -30,8 +40,20 @@ const MAX_PENDING_SIZE = 60;
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.join(DATA_DIR, 'rooms.json');
 
+const DEFAULT_SCREEN_DISPLAY: ScreenDisplayConfig = {
+  showLyrics: true,
+  showQueue: true,
+  showQr: true,
+};
+
+function clampGuestTimeout(sec: number): number {
+  if (!Number.isFinite(sec)) return DEFAULT_GUEST_TIMEOUT_SEC;
+  return Math.max(MIN_GUEST_TIMEOUT_SEC, Math.min(MAX_GUEST_TIMEOUT_SEC, Math.round(sec)));
+}
+
 export class RoomStore {
   private rooms = new Map<string, StoredRoom>();
+  private screenCodeIndex = new Map<string, string>(); // screenCode -> room.code
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -51,8 +73,44 @@ export class RoomStore {
           typeof (item as StoredRoom).code === 'string' &&
           typeof (item as StoredRoom).hostToken === 'string'
         ) {
-          const room = item as StoredRoom;
+          const rawRoom = item as Partial<StoredRoom> & { code: string; hostToken: string };
+          const screenCode =
+            typeof rawRoom.screenCode === 'string' && rawRoom.screenCode.length >= 4
+              ? this.normalizeCode(rawRoom.screenCode)
+              : this.generateUniqueCode('E');
+
+          const room: StoredRoom = {
+            code: this.normalizeCode(rawRoom.code),
+            screenCode,
+            name: typeof rawRoom.name === 'string' ? rawRoom.name : 'Главная колонка',
+            hostToken: rawRoom.hostToken,
+            settings: {
+              moderationEnabled: rawRoom.settings?.moderationEnabled ?? true,
+              allowGuestNotes: rawRoom.settings?.allowGuestNotes ?? true,
+              maxPendingPerGuest: rawRoom.settings?.maxPendingPerGuest ?? 5,
+              guestTimeoutSec: clampGuestTimeout(
+                rawRoom.settings?.guestTimeoutSec ?? DEFAULT_GUEST_TIMEOUT_SEC
+              ),
+            },
+            screenDisplay: {
+              showLyrics: rawRoom.screenDisplay?.showLyrics ?? true,
+              showQueue: rawRoom.screenDisplay?.showQueue ?? true,
+              showQr: rawRoom.screenDisplay?.showQr ?? true,
+            },
+            customLyrics: rawRoom.customLyrics ?? null,
+            lyricsOffsetSec:
+              typeof rawRoom.lyricsOffsetSec === 'number' && Number.isFinite(rawRoom.lyricsOffsetSec)
+                ? rawRoom.lyricsOffsetSec
+                : 0,
+            nowPlaying: rawRoom.nowPlaying ?? null,
+            queue: Array.isArray(rawRoom.queue) ? rawRoom.queue : [],
+            pending: Array.isArray(rawRoom.pending) ? rawRoom.pending : [],
+            history: Array.isArray(rawRoom.history) ? rawRoom.history : [],
+            createdAt: typeof rawRoom.createdAt === 'number' ? rawRoom.createdAt : Date.now(),
+            updatedAt: typeof rawRoom.updatedAt === 'number' ? rawRoom.updatedAt : Date.now(),
+          };
           this.rooms.set(room.code, room);
+          this.screenCodeIndex.set(room.screenCode, room.code);
         }
       }
     } catch {
@@ -80,16 +138,17 @@ export class RoomStore {
     }, 350);
   }
 
-  private generateRoomCode(): string {
-    for (let attempt = 0; attempt < 20; attempt++) {
-      let code = '';
-      const bytes = crypto.randomBytes(6);
-      for (let i = 0; i < 6; i++) {
+  private generateUniqueCode(prefix = ''): string {
+    const length = Math.max(4, 6 - prefix.length);
+    for (let attempt = 0; attempt < 30; attempt++) {
+      let code = prefix;
+      const bytes = crypto.randomBytes(length);
+      for (let i = 0; i < length; i++) {
         code += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
       }
-      if (!this.rooms.has(code)) return code;
+      if (!this.rooms.has(code) && !this.screenCodeIndex.has(code)) return code;
     }
-    return crypto.randomBytes(4).toString('hex').toUpperCase();
+    return `${prefix}${crypto.randomBytes(4).toString('hex').toUpperCase()}`.slice(0, 8);
   }
 
   public normalizeCode(code: string): string {
@@ -105,32 +164,77 @@ export class RoomStore {
     return crypto.timingSafeEqual(expectedBuf, actualBuf);
   }
 
+  public verifyScreenCode(code: string, candidateScreenCode: string | undefined): boolean {
+    const room = this.rooms.get(this.normalizeCode(code));
+    if (!room || !candidateScreenCode || typeof candidateScreenCode !== 'string') return false;
+    const normalized = this.normalizeCode(candidateScreenCode);
+    const expectedBuf = Buffer.from(room.screenCode, 'utf8');
+    const actualBuf = Buffer.from(normalized, 'utf8');
+    if (expectedBuf.length !== actualBuf.length) return false;
+    return crypto.timingSafeEqual(expectedBuf, actualBuf);
+  }
+
+  public resolveJoinCode(rawCode: string): { role: 'guest' | 'screen'; roomCode: string; screenCode?: string } | null {
+    const normalized = this.normalizeCode(rawCode);
+    if (!normalized) return null;
+
+    if (this.rooms.has(normalized)) {
+      return { role: 'guest', roomCode: normalized };
+    }
+
+    const mappedRoomCode = this.screenCodeIndex.get(normalized);
+    if (mappedRoomCode && this.rooms.has(mappedRoomCode)) {
+      const room = this.rooms.get(mappedRoomCode)!;
+      if (this.verifyScreenCode(mappedRoomCode, normalized)) {
+        return { role: 'screen', roomCode: mappedRoomCode, screenCode: room.screenCode };
+      }
+    }
+
+    return null;
+  }
+
   public hasRoom(code: string): boolean {
     return this.rooms.has(this.normalizeCode(code));
   }
 
+  public getGuestTimeoutMs(code: string): number {
+    const room = this.rooms.get(this.normalizeCode(code));
+    const sec = room?.settings.guestTimeoutSec ?? DEFAULT_GUEST_TIMEOUT_SEC;
+    return clampGuestTimeout(sec) * 1000;
+  }
+
   public toPublicState(
     code: string,
-    presence: { connectedGuests: number; hostOnline: boolean }
+    presence: { connectedGuests: number; hostOnline: boolean; screenOnline: boolean },
+    includeScreenCode = false
   ): PublicRoomState | null {
     const room = this.rooms.get(this.normalizeCode(code));
     if (!room) return null;
-    return {
+    const base: PublicRoomState = {
       code: room.code,
       name: room.name,
       settings: { ...room.settings },
+      screenDisplay: { ...room.screenDisplay },
+      customLyrics: room.customLyrics,
+      lyricsOffsetSec: room.lyricsOffsetSec,
       nowPlaying: room.nowPlaying,
       queue: room.queue,
       pending: room.pending,
       history: room.history,
       connectedGuests: presence.connectedGuests,
       hostOnline: presence.hostOnline,
+      screenOnline: presence.screenOnline,
       createdAt: room.createdAt,
     };
+    if (includeScreenCode) {
+      base.screenCode = room.screenCode;
+    }
+    return base;
   }
 
-  public createRoom(customName?: string): { code: string; hostToken: string } {
-    const code = this.generateRoomCode();
+  public createRoom(customName?: string): { code: string; screenCode: string; hostToken: string } {
+    const code = this.generateUniqueCode();
+    const screenCode = this.generateUniqueCode('TV');
     const hostToken = crypto.randomBytes(24).toString('hex');
     const now = Date.now();
     const safeName =
@@ -140,13 +244,18 @@ export class RoomStore {
 
     const room: StoredRoom = {
       code,
+      screenCode,
       name: safeName,
       hostToken,
       settings: {
         moderationEnabled: true,
         allowGuestNotes: true,
         maxPendingPerGuest: 5,
+        guestTimeoutSec: DEFAULT_GUEST_TIMEOUT_SEC,
       },
+      screenDisplay: { ...DEFAULT_SCREEN_DISPLAY },
+      customLyrics: null,
+      lyricsOffsetSec: 0,
       nowPlaying: null,
       queue: [],
       pending: [],
@@ -156,8 +265,9 @@ export class RoomStore {
     };
 
     this.rooms.set(code, room);
+    this.screenCodeIndex.set(screenCode, code);
     this.schedulePersist();
-    return { code, hostToken };
+    return { code, screenCode, hostToken };
   }
 
   public submitTrack(params: {
@@ -186,7 +296,7 @@ export class RoomStore {
       ).length;
       if (guestPendingCount >= room.settings.maxPendingPerGuest) {
         throw new Error(
-          `У вас уже ${room.settings.maxPendingPerGuest} заявок на проверке. Дождитесь решения хоста.`
+          `У вас уже ${room.settings.maxPendingPerGuest} заявок на проверке. Дождитесь решения модератора.`
         );
       }
     } else if (room.queue.length >= MAX_QUEUE_SIZE) {
@@ -209,7 +319,8 @@ export class RoomStore {
       roomCode: room.code,
       title,
       artist,
-      submittedBy: params.submittedBy.trim().slice(0, 40) || (params.isHostDirect ? 'Хост' : 'Гость'),
+      submittedBy:
+        params.submittedBy.trim().slice(0, 40) || (params.isHostDirect ? 'Модератор' : 'Гость'),
       guestClientId: params.guestClientId.slice(0, 64),
       note: room.settings.allowGuestNotes ? params.note.trim().slice(0, 140) : '',
       status: requiresModeration ? 'pending' : 'queued',
@@ -224,6 +335,7 @@ export class RoomStore {
         track.status = 'playing';
         track.playedAt = now;
         room.nowPlaying = track;
+        room.lyricsOffsetSec = 0;
       } else {
         track.status = 'queued';
         room.queue.push(track);
@@ -250,6 +362,7 @@ export class RoomStore {
       track.status = 'playing';
       track.playedAt = now;
       room.nowPlaying = track;
+      room.lyricsOffsetSec = 0;
     } else {
       track.status = 'queued';
       room.queue.push(track);
@@ -283,7 +396,6 @@ export class RoomStore {
     if (!room) throw new Error('Комната не найдена.');
 
     if (expectedCurrentId && room.nowPlaying && room.nowPlaying.id !== expectedCurrentId) {
-      // Idempotent guard: already advanced
       return room.nowPlaying;
     }
 
@@ -302,6 +414,12 @@ export class RoomStore {
       next.playedAt = Date.now();
       room.nowPlaying = next;
     }
+
+    // Clear track-bound custom lyrics and offset when advancing tracks
+    if (room.customLyrics && room.customLyrics.trackId && room.customLyrics.trackId !== room.nowPlaying?.id) {
+      room.customLyrics = null;
+    }
+    room.lyricsOffsetSec = 0;
 
     room.updatedAt = Date.now();
     this.schedulePersist();
@@ -326,6 +444,7 @@ export class RoomStore {
     prevTrack.status = 'playing';
     prevTrack.playedAt = Date.now();
     room.nowPlaying = prevTrack;
+    room.lyricsOffsetSec = 0;
     room.updatedAt = Date.now();
     this.schedulePersist();
     return room.nowPlaying;
@@ -358,6 +477,7 @@ export class RoomStore {
     found.status = 'playing';
     found.playedAt = Date.now();
     room.nowPlaying = found;
+    room.lyricsOffsetSec = 0;
     room.updatedAt = Date.now();
     this.schedulePersist();
     return found;
@@ -424,6 +544,7 @@ export class RoomStore {
 
     if (!room.nowPlaying) {
       room.nowPlaying = cloned;
+      room.lyricsOffsetSec = 0;
     } else {
       room.queue.push(cloned);
     }
@@ -443,10 +564,19 @@ export class RoomStore {
 
   public updateSettings(
     code: string,
-    patch: { name?: string; moderationEnabled?: boolean; allowGuestNotes?: boolean }
-  ): void {
+    patch: {
+      name?: string;
+      moderationEnabled?: boolean;
+      allowGuestNotes?: boolean;
+      guestTimeoutSec?: number;
+      screenDisplay?: Partial<ScreenDisplayConfig>;
+      lyricsOffsetSec?: number;
+    }
+  ): { guestTimeoutChanged: boolean } {
     const room = this.rooms.get(this.normalizeCode(code));
     if (!room) throw new Error('Комната не найдена.');
+
+    let guestTimeoutChanged = false;
 
     if (typeof patch.name === 'string' && patch.name.trim().length > 0) {
       room.name = patch.name.trim().slice(0, 60);
@@ -457,7 +587,102 @@ export class RoomStore {
     if (typeof patch.allowGuestNotes === 'boolean') {
       room.settings.allowGuestNotes = patch.allowGuestNotes;
     }
+    if (typeof patch.guestTimeoutSec === 'number' && Number.isFinite(patch.guestTimeoutSec)) {
+      const nextTimeout = clampGuestTimeout(patch.guestTimeoutSec);
+      if (nextTimeout !== room.settings.guestTimeoutSec) {
+        room.settings.guestTimeoutSec = nextTimeout;
+        guestTimeoutChanged = true;
+      }
+    }
+    if (patch.screenDisplay && typeof patch.screenDisplay === 'object') {
+      if (typeof patch.screenDisplay.showLyrics === 'boolean') {
+        room.screenDisplay.showLyrics = patch.screenDisplay.showLyrics;
+      }
+      if (typeof patch.screenDisplay.showQueue === 'boolean') {
+        room.screenDisplay.showQueue = patch.screenDisplay.showQueue;
+      }
+      if (typeof patch.screenDisplay.showQr === 'boolean') {
+        room.screenDisplay.showQr = patch.screenDisplay.showQr;
+      }
+    }
+    if (typeof patch.lyricsOffsetSec === 'number' && Number.isFinite(patch.lyricsOffsetSec)) {
+      room.lyricsOffsetSec = Math.max(-30, Math.min(30, Math.round(patch.lyricsOffsetSec * 10) / 10));
+    }
 
+    room.updatedAt = Date.now();
+    this.schedulePersist();
+    return { guestTimeoutChanged };
+  }
+
+  public setCustomLyrics(
+    code: string,
+    payload: {
+      rawText: string | null;
+      title?: string;
+      bindToCurrentTrack?: boolean;
+    }
+  ): void {
+    const room = this.rooms.get(this.normalizeCode(code));
+    if (!room) throw new Error('Комната не найдена.');
+
+    if (payload.rawText === null || payload.rawText.trim().length === 0) {
+      room.customLyrics = null;
+      room.updatedAt = Date.now();
+      this.schedulePersist();
+      return;
+    }
+
+    const safeRaw = payload.rawText.slice(0, 16_000);
+    const timeRe = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+    const syncedLines: LyricLine[] = [];
+    const plainLines: string[] = [];
+
+    for (const rawLine of safeRaw.split(/\r?\n/).slice(0, 400)) {
+      const timestamps: number[] = [];
+      let match: RegExpExecArray | null;
+      timeRe.lastIndex = 0;
+      while ((match = timeRe.exec(rawLine)) !== null) {
+        const mins = Number(match[1]);
+        const secs = Number(match[2]);
+        const fracRaw = match[3] ?? '0';
+        const frac =
+          fracRaw.length === 1
+            ? Number(fracRaw) / 10
+            : fracRaw.length === 2
+              ? Number(fracRaw) / 100
+              : Number(fracRaw.slice(0, 3)) / 1000;
+        if (Number.isFinite(mins) && Number.isFinite(secs) && Number.isFinite(frac)) {
+          timestamps.push(Math.round((mins * 60 + secs + frac) * 100) / 100);
+        }
+      }
+
+      const text = rawLine.replace(timeRe, '').trim().slice(0, 220);
+      if (timestamps.length > 0 && text) {
+        for (const t of timestamps) {
+          syncedLines.push({ time: t, text });
+        }
+      } else if (text) {
+        plainLines.push(text);
+      } else if (plainLines.length > 0 && plainLines[plainLines.length - 1] !== '') {
+        plainLines.push('');
+      }
+    }
+
+    syncedLines.sort((a, b) => a.time - b.time);
+    const isSynced = syncedLines.length >= 2;
+
+    room.customLyrics = {
+      trackId: payload.bindToCurrentTrack === false ? null : (room.nowPlaying?.id ?? null),
+      title:
+        typeof payload.title === 'string' && payload.title.trim()
+          ? payload.title.trim().slice(0, 140)
+          : room.nowPlaying?.title || 'Текст от модератора',
+      synced: isSynced,
+      lines: isSynced ? syncedLines : [],
+      plainLines: isSynced ? [] : plainLines,
+      updatedAt: Date.now(),
+    };
+    room.screenDisplay.showLyrics = true;
     room.updatedAt = Date.now();
     this.schedulePersist();
   }
