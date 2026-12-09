@@ -133,6 +133,7 @@ export function AddTrackModal({
           guestClientId: 'host',
           fallbackVideoIds: track.fallbackVideoIds,
           durationText: track.durationText,
+          providerLabel: track.providerLabel,
         },
         hostToken
       );
@@ -290,6 +291,16 @@ export function AddTrackModal({
                         <p className="text-sm font-medium text-slate-100 truncate">{track.title}</p>
                         <p className="text-xs text-slate-400 truncate">
                           {track.artist}
+                          <span aria-hidden="true"> · </span>
+                          <span
+                            className={
+                              track.providerLabel === 'YouTube Music'
+                                ? 'text-teal-300/90'
+                                : 'text-slate-300'
+                            }
+                          >
+                            {track.providerLabel}
+                          </span>
                           {track.durationText ? (
                             <span className="font-mono tabular-nums"> · {track.durationText}</span>
                           ) : null}
@@ -327,7 +338,8 @@ export function AddTrackModal({
                   <Link2 className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="host-track-url"
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     required
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
@@ -336,7 +348,7 @@ export function AddTrackModal({
                         handleResolve(url);
                       }
                     }}
-                    placeholder="https://www.youtube.com/watch?v=..."
+                    placeholder="Вставьте ссылку или текст «Поделиться»..."
                     className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#090E14] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500"
                   />
                 </div>

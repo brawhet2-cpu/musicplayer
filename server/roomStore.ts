@@ -5,10 +5,13 @@ import {
   DEFAULT_CROSSFADE_ENABLED,
   DEFAULT_CROSSFADE_SEC,
   DEFAULT_GUEST_TIMEOUT_SEC,
+  DEFAULT_SCREEN_EFFECTS,
   MAX_CROSSFADE_SEC,
   MAX_GUEST_TIMEOUT_SEC,
   MIN_CROSSFADE_SEC,
   MIN_GUEST_TIMEOUT_SEC,
+  SCREEN_EFFECT_INTENSITIES,
+  SCREEN_EFFECT_TYPES,
   SCREEN_SLOT_IDS,
   SCREEN_THEME_IDS,
   SCREEN_WIDGET_TYPES,
@@ -19,6 +22,9 @@ import {
   type ResolvedTrackMeta,
   type RoomSettings,
   type ScreenDisplayConfig,
+  type ScreenEffectIntensity,
+  type ScreenEffectsConfig,
+  type ScreenEffectType,
   type ScreenLayoutConfig,
   type ScreenSlotId,
   type ScreenSlotThemeId,
@@ -35,6 +41,7 @@ interface StoredRoom {
   settings: RoomSettings;
   screenDisplay: ScreenDisplayConfig;
   screenLayout: ScreenLayoutConfig;
+  screenEffects: ScreenEffectsConfig;
   customLyrics: CustomLyricsPayload | null;
   lyricsOffsetSec: number;
   nowPlaying: TrackItem | null;
@@ -88,6 +95,32 @@ function isValidSlotThemeId(v: unknown): v is ScreenSlotThemeId {
 
 function isValidWidgetType(v: unknown): v is ScreenWidgetType {
   return typeof v === 'string' && (SCREEN_WIDGET_TYPES as readonly string[]).includes(v);
+}
+
+function isValidEffectType(v: unknown): v is ScreenEffectType {
+  return typeof v === 'string' && (SCREEN_EFFECT_TYPES as readonly string[]).includes(v);
+}
+
+function isValidEffectIntensity(v: unknown): v is ScreenEffectIntensity {
+  return typeof v === 'string' && (SCREEN_EFFECT_INTENSITIES as readonly string[]).includes(v);
+}
+
+function clampEffectNumber(v: unknown, min: number, max: number, fallback: number): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(v * 100) / 100));
+}
+
+function sanitizeScreenEffects(raw: unknown): ScreenEffectsConfig {
+  const base: ScreenEffectsConfig = { ...DEFAULT_SCREEN_EFFECTS };
+  if (!raw || typeof raw !== 'object') return base;
+  const obj = raw as Partial<ScreenEffectsConfig>;
+  if (isValidEffectType(obj.type)) base.type = obj.type;
+  if (isValidEffectIntensity(obj.intensity)) base.intensity = obj.intensity;
+  base.speed = clampEffectNumber(obj.speed, 0.4, 2.0, base.speed);
+  base.wind = clampEffectNumber(obj.wind, -1.0, 1.0, base.wind);
+  base.opacity = clampEffectNumber(obj.opacity, 0.25, 1.0, base.opacity);
+  if (typeof obj.reactToPlayback === 'boolean') base.reactToPlayback = obj.reactToPlayback;
+  return base;
 }
 
 function clampGuestTimeout(sec: number): number {
@@ -230,6 +263,7 @@ export class RoomStore {
             },
             screenDisplay: loadedDisplay,
             screenLayout: loadedLayout,
+            screenEffects: sanitizeScreenEffects(rawRoom.screenEffects),
             customLyrics: rawRoom.customLyrics ?? null,
             lyricsOffsetSec:
               typeof rawRoom.lyricsOffsetSec === 'number' && Number.isFinite(rawRoom.lyricsOffsetSec)
@@ -356,6 +390,7 @@ export class RoomStore {
         slots: { ...room.screenLayout.slots },
         slotThemes: { ...room.screenLayout.slotThemes },
       },
+      screenEffects: { ...room.screenEffects },
       customLyrics: room.customLyrics,
       lyricsOffsetSec: room.lyricsOffsetSec,
       nowPlaying: room.nowPlaying,
@@ -400,6 +435,7 @@ export class RoomStore {
       },
       screenDisplay: { ...DEFAULT_SCREEN_DISPLAY },
       screenLayout: makeDefaultScreenLayout(),
+      screenEffects: { ...DEFAULT_SCREEN_EFFECTS },
       customLyrics: null,
       lyricsOffsetSec: 0,
       nowPlaying: null,
@@ -722,6 +758,7 @@ export class RoomStore {
         slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
         slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
       };
+      screenEffects?: Partial<ScreenEffectsConfig>;
       lyricsOffsetSec?: number;
     }
   ): { guestTimeoutChanged: boolean } {
@@ -791,6 +828,41 @@ export class RoomStore {
             room.screenLayout.slotThemes[slotId] = themeId;
           }
         }
+      }
+    }
+    if (patch.screenEffects && typeof patch.screenEffects === 'object') {
+      if (isValidEffectType(patch.screenEffects.type)) {
+        room.screenEffects.type = patch.screenEffects.type;
+      }
+      if (isValidEffectIntensity(patch.screenEffects.intensity)) {
+        room.screenEffects.intensity = patch.screenEffects.intensity;
+      }
+      if (patch.screenEffects.speed !== undefined) {
+        room.screenEffects.speed = clampEffectNumber(
+          patch.screenEffects.speed,
+          0.4,
+          2.0,
+          room.screenEffects.speed
+        );
+      }
+      if (patch.screenEffects.wind !== undefined) {
+        room.screenEffects.wind = clampEffectNumber(
+          patch.screenEffects.wind,
+          -1.0,
+          1.0,
+          room.screenEffects.wind
+        );
+      }
+      if (patch.screenEffects.opacity !== undefined) {
+        room.screenEffects.opacity = clampEffectNumber(
+          patch.screenEffects.opacity,
+          0.25,
+          1.0,
+          room.screenEffects.opacity
+        );
+      }
+      if (typeof patch.screenEffects.reactToPlayback === 'boolean') {
+        room.screenEffects.reactToPlayback = patch.screenEffects.reactToPlayback;
       }
     }
     if (typeof patch.lyricsOffsetSec === 'number' && Number.isFinite(patch.lyricsOffsetSec)) {

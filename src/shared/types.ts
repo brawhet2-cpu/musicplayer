@@ -78,6 +78,26 @@ export interface ScreenLayoutConfig {
   slotThemes: Record<ScreenSlotId, ScreenSlotThemeId>;
 }
 
+export type ScreenEffectType =
+  | 'none'
+  | 'snow'
+  | 'leaves'
+  | 'sakura'
+  | 'fireflies'
+  | 'rain'
+  | 'stars';
+
+export type ScreenEffectIntensity = 'low' | 'medium' | 'high';
+
+export interface ScreenEffectsConfig {
+  type: ScreenEffectType;
+  intensity: ScreenEffectIntensity;
+  speed: number;
+  wind: number;
+  opacity: number;
+  reactToPlayback: boolean;
+}
+
 export interface CrossfadeSettings {
   enabled: boolean;
   durationSec: number;
@@ -131,6 +151,7 @@ export interface PublicRoomState {
   settings: RoomSettings;
   screenDisplay: ScreenDisplayConfig;
   screenLayout: ScreenLayoutConfig;
+  screenEffects: ScreenEffectsConfig;
   customLyrics: CustomLyricsPayload | null;
   lyricsOffsetSec: number;
   nowPlaying: TrackItem | null;
@@ -189,6 +210,31 @@ export const SCREEN_THEME_IDS: readonly ScreenThemeId[] = [
   'sunset-coral',
   'monochrome-studio',
 ];
+
+export const SCREEN_EFFECT_TYPES: readonly ScreenEffectType[] = [
+  'none',
+  'snow',
+  'leaves',
+  'sakura',
+  'fireflies',
+  'rain',
+  'stars',
+];
+
+export const SCREEN_EFFECT_INTENSITIES: readonly ScreenEffectIntensity[] = [
+  'low',
+  'medium',
+  'high',
+];
+
+export const DEFAULT_SCREEN_EFFECTS: ScreenEffectsConfig = {
+  type: 'none',
+  intensity: 'medium',
+  speed: 1,
+  wind: 0.15,
+  opacity: 0.78,
+  reactToPlayback: true,
+};
 
 export type ServerWsMessage =
   | { type: 'room:state'; room: PublicRoomState }

@@ -612,6 +612,16 @@ export function HostPlayer({
                         <p className="text-xs font-medium text-slate-100 truncate">{res.title}</p>
                         <p className="text-[11px] text-slate-400 truncate">
                           {res.artist}
+                          <span aria-hidden="true"> · </span>
+                          <span
+                            className={
+                              res.providerLabel === 'YouTube Music'
+                                ? 'text-teal-300/90'
+                                : 'text-slate-300'
+                            }
+                          >
+                            {res.providerLabel}
+                          </span>
                           {res.durationText ? ` · ${res.durationText}` : ''}
                         </p>
                       </div>

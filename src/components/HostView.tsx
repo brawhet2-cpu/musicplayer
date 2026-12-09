@@ -43,27 +43,31 @@ import {
   requeueTrack,
   updateRoomSettings,
 } from '../lib/api';
-import type {
-  CrossfadeSettings,
-  PlaybackTelemetry,
-  PublicRoomState,
-  RemotePlaybackCommand,
-  ScreenDisplayConfig,
-  ScreenSlotId,
-  ScreenSlotThemeId,
-  ScreenThemeId,
-  ScreenWidgetType,
-  TrackItem,
+import {
+  DEFAULT_SCREEN_EFFECTS,
+  type CrossfadeSettings,
+  type PlaybackTelemetry,
+  type PublicRoomState,
+  type RemotePlaybackCommand,
+  type ScreenDisplayConfig,
+  type ScreenEffectsConfig,
+  type ScreenSlotId,
+  type ScreenSlotThemeId,
+  type ScreenThemeId,
+  type ScreenWidgetType,
+  type TrackItem,
 } from '../shared/types';
 import { DEFAULT_SCREEN_LAYOUT } from '../shared/screenThemes';
 import { AddTrackModal } from './AddTrackModal';
 import { HostPlayer } from './HostPlayer';
 import { QrCodeCanvas } from './QrCodeCanvas';
 import { QrModal } from './QrModal';
+import { getScreenEffectLabel, ScreenEffectsStudio } from './ScreenEffectsStudio';
 import { ScreenLayoutStudio } from './ScreenLayoutStudio';
 import { TrackCover } from './TrackCover';
 
 type ModeratorTab = 'moderation' | 'queue' | 'screen' | 'history';
+type ScreenStudioSubTab = 'layout' | 'effects' | 'lyrics';
 
 const TIMEOUT_PRESETS = [
   { label: '1 мин', sec: 60 },
@@ -99,6 +103,7 @@ export function HostView({
   onLeaveHost,
 }: HostViewProps) {
   const [activeTab, setActiveTab] = useState<ModeratorTab>('moderation');
+  const [screenSubTab, setScreenSubTab] = useState<ScreenStudioSubTab>('layout');
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [copiedGuest, setCopiedGuest] = useState(false);
@@ -212,6 +217,12 @@ export function HostView({
   }) => {
     runHostAction('screen-layout', () =>
       updateRoomSettings(room.code, { screenLayout: patch }, hostToken)
+    );
+  };
+
+  const handleUpdateScreenEffects = (patch: Partial<ScreenEffectsConfig>) => {
+    runHostAction('screen-effects', () =>
+      updateRoomSettings(room.code, { screenEffects: patch }, hostToken)
     );
   };
 
@@ -664,6 +675,24 @@ export function HostView({
 
                 <button
                   type="button"
+                  onClick={() => {
+                    setActiveTab('screen');
+                    setScreenSubTab('effects');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                    (room.screenEffects?.type ?? 'none') !== 'none'
+                      ? 'bg-teal-500/15 border-teal-400/40 text-teal-200'
+                      : 'bg-white/[0.04] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {(room.screenEffects?.type ?? 'none') !== 'none'
+                    ? getScreenEffectLabel(room.screenEffects.type)
+                    : 'Эффекты'}
+                </button>
+
+                <button
+                  type="button"
                   onClick={() =>
                     handleUpdateScreenDisplay(
                       isPurePlayerMode
@@ -677,7 +706,7 @@ export function HostView({
                       : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/[0.08] text-slate-200'
                   }`}
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <Monitor className="w-3.5 h-3.5" />
                   {isPurePlayerMode ? 'Показать всё' : 'Только плеер'}
                 </button>
               </div>
@@ -810,148 +839,205 @@ export function HostView({
                 )
               ) : null}
 
-              {/* TAB 3: SCREEN LAYOUT, THEMES, CROSSFADE & CUSTOM LYRICS STUDIO */}
+              {/* TAB 3: SCREEN LAYOUT, COLORS, AMBIENT EFFECTS & CUSTOM LYRICS STUDIO */}
               {activeTab === 'screen' ? (
                 <div className="p-5 sm:p-6 space-y-6">
-                  <ScreenLayoutStudio
-                    layout={room.screenLayout ?? DEFAULT_SCREEN_LAYOUT}
-                    crossfade={room.settings.crossfade}
-                    onUpdateLayout={handleUpdateScreenLayout}
-                    onUpdateCrossfade={handleUpdateCrossfade}
-                  />
-
-                  {/* Custom Lyrics Composer -> Push to Screen */}
-                  <div className="pt-6 border-t border-white/[0.07] space-y-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="space-y-1">
-                        <h3 className="text-sm font-bold text-slate-100">
-                          Редактор текста и вывод на Экран
-                        </h3>
-                        <p className="text-xs text-slate-400 max-w-lg leading-relaxed">
-                          Подготовьте текст песни или караоке отдельно (обычный текст или LRC с таймкодами вроде [00:15.20]), а затем нажмите «Вывести на экран».
-                        </p>
-                      </div>
-
-                      {room.nowPlaying ? (
-                        <button
-                          type="button"
-                          onClick={handleLoadCurrentTrackLyricsToDraft}
-                          disabled={loadingTrackLyrics}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
-                        >
-                          {loadingTrackLyrics ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-400" />
-                          ) : (
-                            <Download className="w-3.5 h-3.5 text-teal-400" />
-                          )}
-                          Загрузить текст текущего трека
-                        </button>
+                  {/* Sub-Section Switcher: Layout & Themes | Ambient Effects | Lyrics & Timer */}
+                  <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#090E14] border border-white/[0.07] overflow-x-auto max-w-full">
+                    <button
+                      type="button"
+                      onClick={() => setScreenSubTab('layout')}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        screenSubTab === 'layout'
+                          ? 'bg-[#172130] text-slate-50'
+                          : 'text-slate-400 hover:text-slate-100'
+                      }`}
+                    >
+                      Сетка, цвета и сведение
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setScreenSubTab('effects')}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        screenSubTab === 'effects'
+                          ? 'bg-[#172130] text-slate-50'
+                          : 'text-slate-400 hover:text-slate-100'
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-teal-400" />
+                      Эффекты экрана
+                      {(room.screenEffects?.type ?? 'none') !== 'none' ? (
+                        <span className="text-teal-300">
+                          · {getScreenEffectLabel(room.screenEffects.type)}
+                        </span>
                       ) : null}
-                    </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setScreenSubTab('lyrics')}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        screenSubTab === 'lyrics'
+                          ? 'bg-[#172130] text-slate-50'
+                          : 'text-slate-400 hover:text-slate-100'
+                      }`}
+                    >
+                      Текст и таймер гостей
+                    </button>
+                  </div>
 
-                    <form onSubmit={handlePushCustomLyricsToScreen} className="space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <input
-                          type="text"
-                          maxLength={140}
-                          value={lyricsTitleDraft}
-                          onChange={(e) => setLyricsTitleDraft(e.target.value)}
-                          placeholder="Заголовок текста (необязательно)"
-                          className="px-3.5 py-2.5 rounded-xl bg-[#090E14] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-xs text-slate-100 placeholder:text-slate-500"
-                        />
+                  {screenSubTab === 'layout' ? (
+                    <ScreenLayoutStudio
+                      layout={room.screenLayout ?? DEFAULT_SCREEN_LAYOUT}
+                      crossfade={room.settings.crossfade}
+                      onUpdateLayout={handleUpdateScreenLayout}
+                      onUpdateCrossfade={handleUpdateCrossfade}
+                    />
+                  ) : null}
 
-                        <label className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#090E14] border border-white/[0.08] text-xs text-slate-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={bindLyricsToTrack}
-                            onChange={(e) => setBindLyricsToTrack(e.target.checked)}
-                            className="accent-teal-400 w-4 h-4 rounded"
-                          />
-                          <span>Сбросить при смене трека</span>
-                        </label>
-                      </div>
+                  {screenSubTab === 'effects' ? (
+                    <ScreenEffectsStudio
+                      effects={room.screenEffects ?? DEFAULT_SCREEN_EFFECTS}
+                      globalThemeId={(room.screenLayout ?? DEFAULT_SCREEN_LAYOUT).globalTheme}
+                      onUpdateEffects={handleUpdateScreenEffects}
+                    />
+                  ) : null}
 
-                      <textarea
-                        rows={7}
-                        value={lyricsTextDraft}
-                        onChange={(e) => setLyricsTextDraft(e.target.value)}
-                        placeholder={
-                          'Вставьте или напишите текст песни...\n\nПример караоке с таймкодами:\n[00:12.50] Первая строка песни\n[00:17.10] Вторая строка песни'
-                        }
-                        className="w-full px-3.5 py-3 rounded-xl bg-[#090E14] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-xs font-mono text-slate-100 placeholder:text-slate-500 leading-relaxed resize-y"
-                      />
+                  {screenSubTab === 'lyrics' ? (
+                    <div className="space-y-6">
+                      {/* Custom Lyrics Composer -> Push to Screen */}
+                      <div className="space-y-4">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <h3 className="text-sm font-bold text-slate-100">
+                              Редактор текста и вывод на Экран
+                            </h3>
+                            <p className="text-xs text-slate-400 max-w-lg leading-relaxed">
+                              Подготовьте текст песни или караоке отдельно (обычный текст или LRC с таймкодами вроде [00:15.20]), а затем нажмите «Вывести на экран».
+                            </p>
+                          </div>
 
-                      {lyricsNotice ? (
-                        <p className="text-xs text-teal-300">{lyricsNotice}</p>
-                      ) : null}
-
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                        <div className="text-xs text-slate-400">
-                          {room.customLyrics ? (
-                            <span className="text-teal-300">
-                              Сейчас на экране: «{room.customLyrics.title}»
-                            </span>
-                          ) : (
-                            <span>Сейчас работает автоподбор текста</span>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          {room.customLyrics ? (
+                          {room.nowPlaying ? (
                             <button
                               type="button"
-                              onClick={handleClearCustomLyrics}
-                              disabled={busyId === 'clear-lyrics'}
-                              className="px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-slate-300 transition-colors whitespace-nowrap"
+                              onClick={handleLoadCurrentTrackLyricsToDraft}
+                              disabled={loadingTrackLyrics}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
                             >
-                              Вернуть авто-текст
+                              {loadingTrackLyrics ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-400" />
+                              ) : (
+                                <Download className="w-3.5 h-3.5 text-teal-400" />
+                              )}
+                              Загрузить текст текущего трека
                             </button>
                           ) : null}
+                        </div>
 
-                          <button
-                            type="submit"
-                            disabled={!lyricsTextDraft.trim() || busyId === 'push-lyrics'}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 disabled:opacity-45 text-[#061314] font-semibold text-xs transition-colors whitespace-nowrap"
-                          >
-                            <Send className="w-3.5 h-3.5" />
-                            Вывести на экран
-                          </button>
+                        <form onSubmit={handlePushCustomLyricsToScreen} className="space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <input
+                              type="text"
+                              maxLength={140}
+                              value={lyricsTitleDraft}
+                              onChange={(e) => setLyricsTitleDraft(e.target.value)}
+                              placeholder="Заголовок текста (необязательно)"
+                              className="px-3.5 py-2.5 rounded-xl bg-[#090E14] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-xs text-slate-100 placeholder:text-slate-500"
+                            />
+
+                            <label className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#090E14] border border-white/[0.08] text-xs text-slate-300 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={bindLyricsToTrack}
+                                onChange={(e) => setBindLyricsToTrack(e.target.checked)}
+                                className="accent-teal-400 w-4 h-4 rounded"
+                              />
+                              <span>Сбросить при смене трека</span>
+                            </label>
+                          </div>
+
+                          <textarea
+                            rows={7}
+                            value={lyricsTextDraft}
+                            onChange={(e) => setLyricsTextDraft(e.target.value)}
+                            placeholder={
+                              'Вставьте или напишите текст песни...\n\nПример караоке с таймкодами:\n[00:12.50] Первая строка песни\n[00:17.10] Вторая строка песни'
+                            }
+                            className="w-full px-3.5 py-3 rounded-xl bg-[#090E14] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-xs font-mono text-slate-100 placeholder:text-slate-500 leading-relaxed resize-y"
+                          />
+
+                          {lyricsNotice ? (
+                            <p className="text-xs text-teal-300">{lyricsNotice}</p>
+                          ) : null}
+
+                          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                            <div className="text-xs text-slate-400">
+                              {room.customLyrics ? (
+                                <span className="text-teal-300">
+                                  Сейчас на экране: «{room.customLyrics.title}»
+                                </span>
+                              ) : (
+                                <span>Сейчас работает автоподбор текста</span>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {room.customLyrics ? (
+                                <button
+                                  type="button"
+                                  onClick={handleClearCustomLyrics}
+                                  disabled={busyId === 'clear-lyrics'}
+                                  className="px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-slate-300 transition-colors whitespace-nowrap"
+                                >
+                                  Вернуть авто-текст
+                                </button>
+                              ) : null}
+
+                              <button
+                                type="submit"
+                                disabled={!lyricsTextDraft.trim() || busyId === 'push-lyrics'}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 disabled:opacity-45 text-[#061314] font-semibold text-xs transition-colors whitespace-nowrap"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                                Вывести на экран
+                              </button>
+                            </div>
+                          </div>
+                        </form>
+                      </div>
+
+                      {/* Guest Auto-Disconnect Timeout Configuration */}
+                      <div className="pt-5 border-t border-white/[0.07] space-y-3">
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-100">
+                            Автоотключение гостей по времени
+                          </h3>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            После этого времени неактивные гости автоматически отключаются, чтобы не нагружать комнату. Их треки остаются в очереди.
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          {TIMEOUT_PRESETS.map((preset) => {
+                            const active = room.settings.guestTimeoutSec === preset.sec;
+                            return (
+                              <button
+                                key={preset.sec}
+                                type="button"
+                                onClick={() => handleChangeGuestTimeout(preset.sec)}
+                                className={`px-3.5 py-2 rounded-xl border text-xs font-medium font-mono tabular-nums transition-colors whitespace-nowrap ${
+                                  active
+                                    ? 'bg-teal-400 text-[#061314] border-teal-400 font-semibold'
+                                    : 'bg-[#090E14] hover:bg-[#172130] border-white/[0.09] text-slate-300'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
-                    </form>
-                  </div>
-
-                  {/* Guest Auto-Disconnect Timeout Configuration */}
-                  <div className="pt-5 border-t border-white/[0.07] space-y-3">
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-100">
-                        Автоотключение гостей по времени
-                      </h3>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        После этого времени неактивные гости автоматически отключаются, чтобы не нагружать комнату. Их треки остаются в очереди.
-                      </p>
                     </div>
-
-                    <div className="flex flex-wrap gap-2">
-                      {TIMEOUT_PRESETS.map((preset) => {
-                        const active = room.settings.guestTimeoutSec === preset.sec;
-                        return (
-                          <button
-                            key={preset.sec}
-                            type="button"
-                            onClick={() => handleChangeGuestTimeout(preset.sec)}
-                            className={`px-3.5 py-2 rounded-xl border text-xs font-medium font-mono tabular-nums transition-colors whitespace-nowrap ${
-                              active
-                                ? 'bg-teal-400 text-[#061314] border-teal-400 font-semibold'
-                                : 'bg-[#090E14] hover:bg-[#172130] border-white/[0.09] text-slate-300'
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  ) : null}
                 </div>
               ) : null}
 

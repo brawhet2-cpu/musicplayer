@@ -453,6 +453,12 @@ async function startServer(): Promise<void> {
       if (typeof req.body?.durationText === 'string' && !meta.durationText) {
         meta.durationText = req.body.durationText.slice(0, 16);
       }
+      if (
+        meta.provider === 'youtube' &&
+        (req.body?.providerLabel === 'YouTube Music' || req.body?.providerLabel === 'YouTube')
+      ) {
+        meta.providerLabel = req.body.providerLabel;
+      }
 
       const { track, requiresModeration } = store.submitTrack({
         code,
@@ -688,6 +694,29 @@ async function startServer(): Promise<void> {
                 globalTheme: req.body.screenLayout.globalTheme,
                 slots: req.body.screenLayout.slots,
                 slotThemes: req.body.screenLayout.slotThemes,
+              }
+            : undefined,
+        screenEffects:
+          req.body?.screenEffects && typeof req.body.screenEffects === 'object'
+            ? {
+                type: req.body.screenEffects.type,
+                intensity: req.body.screenEffects.intensity,
+                speed:
+                  typeof req.body.screenEffects.speed === 'number'
+                    ? req.body.screenEffects.speed
+                    : undefined,
+                wind:
+                  typeof req.body.screenEffects.wind === 'number'
+                    ? req.body.screenEffects.wind
+                    : undefined,
+                opacity:
+                  typeof req.body.screenEffects.opacity === 'number'
+                    ? req.body.screenEffects.opacity
+                    : undefined,
+                reactToPlayback:
+                  typeof req.body.screenEffects.reactToPlayback === 'boolean'
+                    ? req.body.screenEffects.reactToPlayback
+                    : undefined,
               }
             : undefined,
         lyricsOffsetSec:

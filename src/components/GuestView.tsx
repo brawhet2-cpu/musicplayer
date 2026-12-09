@@ -213,6 +213,7 @@ export function GuestView({
         guestClientId,
         fallbackVideoIds: track.fallbackVideoIds,
         durationText: track.durationText,
+        providerLabel: track.providerLabel,
       });
       onRoomChange(result.room);
       setSuccessNotice(
@@ -481,6 +482,16 @@ export function GuestView({
                               </p>
                               <p className="text-xs text-slate-400 truncate">
                                 {track.artist}
+                                <span aria-hidden="true"> · </span>
+                                <span
+                                  className={
+                                    track.providerLabel === 'YouTube Music'
+                                      ? 'text-teal-300/90'
+                                      : 'text-slate-300'
+                                  }
+                                >
+                                  {track.providerLabel}
+                                </span>
                                 {track.durationText ? (
                                   <span className="font-mono tabular-nums">
                                     {' '}
@@ -518,14 +529,15 @@ export function GuestView({
                       <Link2 className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         id="guest-url-input"
-                        type="url"
+                        type="text"
+                        inputMode="url"
                         required
                         value={url}
                         onChange={(e) => {
                           setUrl(e.target.value);
                           setSuccessNotice(null);
                         }}
-                        placeholder="Вставьте ссылку на трек..."
+                        placeholder="Вставьте ссылку или текст «Поделиться»..."
                         className="w-full min-h-[48px] pl-10 pr-10 py-3 rounded-xl bg-[#090E14] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500"
                       />
                       {resolving ? (

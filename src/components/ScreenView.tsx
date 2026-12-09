@@ -17,15 +17,17 @@ import {
   resolveThemeTokens,
   type ScreenThemeTokens,
 } from '../shared/screenThemes';
-import type {
-  PlaybackTelemetry,
-  PublicRoomState,
-  RemotePlaybackCommand,
-  ScreenSlotId,
-  ScreenWidgetType,
+import {
+  DEFAULT_SCREEN_EFFECTS,
+  type PlaybackTelemetry,
+  type PublicRoomState,
+  type RemotePlaybackCommand,
+  type ScreenSlotId,
+  type ScreenWidgetType,
 } from '../shared/types';
 import { KaraokeInsert } from './KaraokeInsert';
 import { QrCodeCanvas } from './QrCodeCanvas';
+import { ScreenEffectsCanvas } from './ScreenEffectsCanvas';
 import { FALLBACK_DECK_ART, TrackCover } from './TrackCover';
 
 interface ScreenViewProps {
@@ -52,6 +54,7 @@ export function ScreenView({
   const track = room.nowPlaying;
   const nextTrack = room.queue[0] ?? null;
   const layout = room.screenLayout ?? DEFAULT_SCREEN_LAYOUT;
+  const effects = room.screenEffects ?? DEFAULT_SCREEN_EFFECTS;
   const globalTheme = resolveThemeTokens(layout.globalTheme, layout.globalTheme);
 
   const player = useGaplessPlayer({
@@ -360,6 +363,17 @@ export function ScreenView({
           }}
         />
       </div>
+
+      {/* Optimized Single-Canvas Ambient Particle Effects (snow, leaves, sakura, fireflies, rain, stars) */}
+      {effects.type !== 'none' ? (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[15] overflow-hidden">
+          <ScreenEffectsCanvas
+            config={effects}
+            isPlaying={player.isPlaying}
+            accentColor={globalTheme.accent}
+          />
+        </div>
+      ) : null}
 
       {/* Persistent Offscreen A/B YouTube Preload & Crossfade Decks (320x180) */}
       <div className="fixed -left-[9999px] top-0 w-[320px] h-[180px] pointer-events-none">

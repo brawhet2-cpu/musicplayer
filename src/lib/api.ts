@@ -5,6 +5,7 @@ import type {
   PublicRoomState,
   ResolvedTrackMeta,
   ScreenDisplayConfig,
+  ScreenEffectsConfig,
   ScreenSlotId,
   ScreenSlotThemeId,
   ScreenThemeId,
@@ -152,6 +153,7 @@ export async function submitTrack(
     note?: string;
     fallbackVideoIds?: string[];
     durationText?: string | null;
+    providerLabel?: string;
   },
   hostToken?: string
 ): Promise<{ track: TrackItem; requiresModeration: boolean; room: PublicRoomState }> {
@@ -296,6 +298,7 @@ export async function updateRoomSettings(
       slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
       slotThemes?: Partial<Record<ScreenSlotId, ScreenSlotThemeId>>;
     };
+    screenEffects?: Partial<ScreenEffectsConfig>;
     lyricsOffsetSec?: number;
   },
   hostToken: string

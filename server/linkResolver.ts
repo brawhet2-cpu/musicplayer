@@ -16,6 +16,19 @@ const SOUNDCLOUD_HOSTS = new Set([
   'm.soundcloud.com',
 ]);
 
+const MUSIC_SHORTLINK_HOSTS = new Set([
+  'on.soundcloud.com',
+  'snd.sc',
+  'spotify.link',
+  'spoti.fi',
+  'ya.cc',
+  'clck.ru',
+  'vk.cc',
+  'apple.co',
+  'zvuk.cc',
+  'music.ya.ru',
+]);
+
 const SPOTIFY_HOSTS = new Set(['open.spotify.com']);
 
 const YANDEX_HOSTS = new Set([
@@ -69,13 +82,25 @@ function isPrivateOrLocalHostname(hostname: string): boolean {
   return false;
 }
 
+/**
+ * Extracts a clean external music URL even if the user pasted mobile share text like:
+ * "Listen to Midnight City by M83 on #SoundCloud https://on.soundcloud.com/abc123"
+ */
 export function validateExternalMusicUrl(rawInput: string): URL | null {
   const trimmed = rawInput.trim();
-  if (!trimmed || trimmed.length > 1200) return null;
+  if (!trimmed || trimmed.length > 1500) return null;
 
   let candidate = trimmed;
-  if (!/^https?:\/\//i.test(candidate)) {
-    if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(\/|$)/.test(candidate)) {
+
+  // If pasted text contains commentary + URL (mobile Share button), pull out the first http(s) URL
+  const embeddedUrlMatch = trimmed.match(/https?:\/\/[^\s<>"')\]}]+/i);
+  if (embeddedUrlMatch) {
+    candidate = embeddedUrlMatch[0].replace(/[.,;!?]+$/, '');
+  } else if (!/^https?:\/\//i.test(candidate)) {
+    const domainMatch = trimmed.match(/\b([a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+\/[^\s<>"')\]}]*)/);
+    if (domainMatch) {
+      candidate = `https://${domainMatch[1].replace(/[.,;!?]+$/, '')}`;
+    } else if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(\/|$)/.test(candidate)) {
       candidate = `https://${candidate}`;
     } else {
       return null;
@@ -94,6 +119,121 @@ export function validateExternalMusicUrl(rawInput: string): URL | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Parses optional artist/title embedded in mobile share text (e.g. SoundCloud "Listen to X by Y on #SoundCloud")
+ */
+function extractShareTextHint(rawInput: string): { title: string; artist: string | null } | null {
+  const withoutUrl = rawInput.replace(/https?:\/\/\S+/gi, ' ').replace(/\s+/g, ' ').trim();
+  if (withoutUrl.length < 3) return null;
+
+  const scEn = withoutUrl.match(/^Listen to\s+(.+?)\s+by\s+(.+?)(?:\s+on\s+#?SoundCloud.*)?$/i);
+  if (scEn) {
+    return {
+      title: sanitizeText(scEn[1], '', 160),
+      artist: sanitizeText(scEn[2], '', 100) || null,
+    };
+  }
+  const scRu = withoutUrl.match(/^Слушай(?:те)?\s+(.+?)\s+(?:от|—|-)\s+(.+?)(?:\s+(?:на|в)\s+#?SoundCloud.*)?$/i);
+  if (scRu) {
+    return {
+      title: sanitizeText(scRu[1], '', 160),
+      artist: sanitizeText(scRu[2], '', 100) || null,
+    };
+  }
+  const cleaned = withoutUrl
+    .replace(/\s*(?:on|в|на)\s+#?(?:SoundCloud|Spotify|Яндекс Музык[ае]|VK Музык[ае]|Apple Music).*$/i, '')
+    .trim();
+  if (cleaned.length >= 3 && cleaned.length <= 160) {
+    const split = cleanRussianPlatformTitle(cleaned);
+    if (split.title) return split;
+  }
+  return null;
+}
+
+/**
+ * Safely expands allowlisted music share/short links (on.soundcloud.com, spotify.link, ya.cc, vk.cc, etc.)
+ * by manually following up to 5 hops and verifying non-private public hostnames on EVERY hop.
+ */
+async function expandMusicShortLink(initialUrl: URL): Promise<URL> {
+  if (!MUSIC_SHORTLINK_HOSTS.has(initialUrl.hostname.toLowerCase())) {
+    return initialUrl;
+  }
+
+  let current = initialUrl;
+  for (let hop = 0; hop < 5; hop++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    try {
+      const res = await fetch(current.toString(), {
+        method: 'GET',
+        redirect: 'manual',
+        headers: {
+          Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+          'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.6',
+          'User-Agent':
+            'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+        },
+        signal: controller.signal,
+      });
+
+      const status = res.status;
+      if (status >= 300 && status < 400) {
+        const location = res.headers.get('location');
+        if (!location) break;
+        const resolved = new URL(location, current.toString());
+        if (
+          (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') ||
+          isPrivateOrLocalHostname(resolved.hostname)
+        ) {
+          break;
+        }
+        current = resolved;
+        // Stop early once we landed on a real destination music platform!
+        if (!MUSIC_SHORTLINK_HOSTS.has(current.hostname.toLowerCase())) {
+          return current;
+        }
+        continue;
+      }
+
+      if (status >= 200 && status < 300) {
+        const html = (await res.text()).slice(0, 100_000);
+        const candidates = [
+          html.match(/<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)["']/i)?.[1],
+          html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:url["']/i)?.[1],
+          html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i)?.[1],
+          html.match(/<link[^>]+href=["']([^"']+)["'][^>]+rel=["']canonical["']/i)?.[1],
+          html.match(/<meta[^>]+http-equiv=["']refresh["'][^>]+content=["'][^"']*url=([^"';\s]+)/i)?.[1],
+          html.match(/https:\/\/(?:www\.|m\.)?soundcloud\.com\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+(?:\/s-[a-zA-Z0-9_-]+)?/i)?.[0],
+          html.match(/https:\/\/open\.spotify\.com\/(?:track|album|playlist)\/[a-zA-Z0-9]{10,40}/i)?.[0],
+          html.match(/https:\/\/music\.yandex\.(?:ru|com|by|kz)\/album\/\d+\/track\/\d+/i)?.[0],
+        ];
+        for (const rawTarget of candidates) {
+          if (!rawTarget) continue;
+          try {
+            const target = new URL(rawTarget.replace(/&amp;/g, '&'), current.toString());
+            if (
+              (target.protocol === 'http:' || target.protocol === 'https:') &&
+              !isPrivateOrLocalHostname(target.hostname) &&
+              !MUSIC_SHORTLINK_HOSTS.has(target.hostname.toLowerCase())
+            ) {
+              return target;
+            }
+          } catch {
+            // ignore invalid candidate
+          }
+        }
+      }
+      break;
+    } catch {
+      break;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  return current;
 }
 
 function safeHttpsUrl(candidate: unknown): string | null {
@@ -216,6 +356,7 @@ export interface FullTrackSearchHit {
   videoId: string;
   title: string;
   artist: string;
+  sourceLabel: 'YouTube Music' | 'YouTube';
   durationText: string;
   durationSeconds: number;
   thumbnailUrl: string;
@@ -303,7 +444,14 @@ export async function searchYouTubeFullTracks(
 
         seenIds.add(videoId);
         const title = sanitizeText(v?.title?.runs?.[0]?.text, `Трек (${videoId})`, 160);
-        const artist = sanitizeText(v?.ownerText?.runs?.[0]?.text, 'YouTube', 100);
+        const rawArtist = sanitizeText(v?.ownerText?.runs?.[0]?.text, 'YouTube', 100);
+        const isTopicChannel = /\s*-\s*Topic$/i.test(rawArtist);
+        const artist = isTopicChannel
+          ? rawArtist.replace(/\s*-\s*Topic$/i, '').trim() || rawArtist
+          : rawArtist;
+        const sourceLabel: 'YouTube Music' | 'YouTube' = isTopicChannel
+          ? 'YouTube Music'
+          : 'YouTube';
         const rawThumb =
           v?.thumbnail?.thumbnails?.[v.thumbnail.thumbnails.length - 1]?.url ??
           `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
@@ -314,6 +462,7 @@ export async function searchYouTubeFullTracks(
           videoId,
           title,
           artist,
+          sourceLabel,
           durationText,
           durationSeconds,
           thumbnailUrl,
@@ -411,8 +560,8 @@ export async function searchPlayableTracks(query: string): Promise<ResolvedTrack
 
       return {
         url: `https://www.youtube.com/watch?v=${hit.videoId}`,
-        provider: 'search',
-        providerLabel: 'Полный трек',
+        provider: 'youtube',
+        providerLabel: hit.sourceLabel,
         title: hit.title,
         artist: hit.artist,
         durationText: hit.durationText,
@@ -453,22 +602,62 @@ function extractYouTubeId(url: URL): string | null {
   return null;
 }
 
+/**
+ * Detects opaque random shortlink/ID slugs (e.g. "xY7zK9pQ2", "7f3a91c8", "s-AbC12")
+ * so we NEVER feed random hashes into YouTube search and return an unrelated track!
+ */
+function isOpaqueSlug(value: string): boolean {
+  const s = value.trim();
+  if (!s || s.length < 3) return true;
+  if (/^\d+$/.test(s)) return true;
+  if (/^[0-9a-f]{8,}$/i.test(s)) return true;
+  if (s.includes(' ')) return false;
+  // Single token with both digits and letters (like shortlink codes "abC83kLp") or mixed internal uppercase ("xYzAbCdE")
+  const hasDigit = /\d/.test(s);
+  const hasLetter = /[a-zA-Z]/.test(s);
+  const hasCyrillic = /[а-яА-ЯёЁ]/.test(s);
+  if (!hasCyrillic && hasLetter && hasDigit) return true;
+  if (!hasCyrillic && /[a-z][A-Z]/.test(s) && /[A-Z][a-z]/.test(s)) return true;
+  return false;
+}
+
 function readableTitleFromPath(url: URL, fallback: string): string {
   const parts = url.pathname.split('/').filter(Boolean);
-  const last = parts[parts.length - 1];
+  // Skip SoundCloud secret share token suffix (/s-XXXXX) when reading track slug
+  let last = parts[parts.length - 1];
+  if (last && /^s-[a-zA-Z0-9_-]{4,}$/.test(last) && parts.length >= 2) {
+    last = parts[parts.length - 2];
+  }
   if (!last) return fallback;
   try {
     const decoded = decodeURIComponent(last)
       .replace(/\.[a-z0-9]{2,5}$/i, '')
       .replace(/[-_+]+/g, ' ')
       .trim();
-    if (decoded.length >= 2 && !/^\d+$/.test(decoded)) {
+    if (decoded.length >= 2 && !isOpaqueSlug(decoded)) {
       return decoded.slice(0, 140);
     }
   } catch {
     // ignore malformed URI sequences
   }
   return fallback;
+}
+
+function cleanSoundCloudTitle(rawTitle: string): { title: string; artist: string | null } {
+  const stripped = rawTitle
+    .replace(/^Stream\s+/i, '')
+    .replace(/\s*\|\s*Listen online for free on SoundCloud.*$/i, '')
+    .replace(/\s+on SoundCloud.*$/i, '')
+    .trim();
+
+  const byMatch = stripped.match(/^(.+?)\s+by\s+(.+)$/i);
+  if (byMatch) {
+    return {
+      title: byMatch[1].trim().slice(0, 160),
+      artist: byMatch[2].trim().slice(0, 100),
+    };
+  }
+  return cleanRussianPlatformTitle(stripped);
 }
 
 function cleanRussianPlatformTitle(rawTitle: string): { title: string; artist: string | null } {
@@ -545,11 +734,13 @@ async function lookupItunesTrackById(trackId: string): Promise<{
 }
 
 export async function resolveTrackMetadata(rawUrl: string): Promise<ResolvedTrackMeta> {
-  const parsed = validateExternalMusicUrl(rawUrl);
-  if (!parsed) {
+  const initialParsed = validateExternalMusicUrl(rawUrl);
+  if (!initialParsed) {
     throw new Error('Укажите корректную ссылку на трек (http или https).');
   }
 
+  const shareTextHint = extractShareTextHint(rawUrl);
+  const parsed = await expandMusicShortLink(initialParsed);
   const host = parsed.hostname.toLowerCase();
   const normalizedUrl = parsed.toString();
 
@@ -874,32 +1065,100 @@ export async function resolveTrackMetadata(rawUrl: string): Promise<ResolvedTrac
     };
   }
 
-  // 9. SoundCloud — full-length Widget playback
-  if (SOUNDCLOUD_HOSTS.has(host)) {
-    const cleanUrl = `${parsed.origin}${parsed.pathname}`;
+  // 9. SoundCloud (including expanded on.soundcloud.com & snd.sc share links!)
+  if (SOUNDCLOUD_HOSTS.has(host) || host === 'on.soundcloud.com' || host === 'snd.sc') {
+    const isUnexpandedShortlink = host === 'on.soundcloud.com' || host === 'snd.sc';
+    const canonicalScUrl = isUnexpandedShortlink
+      ? normalizedUrl
+      : `https://soundcloud.com${parsed.pathname.replace(/\/+$/, '')}`;
+
     const oembed = await fetchJsonWithTimeout(
-      `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(cleanUrl)}`
+      `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(canonicalScUrl)}`
     );
-    const title = sanitizeText(oembed?.title, readableTitleFromPath(parsed, 'Трек SoundCloud'), 160);
-    const artist = sanitizeText(oembed?.author_name, 'SoundCloud', 100);
-    const thumbnailUrl = safeHttpsUrl(oembed?.thumbnail_url);
-    const embedUrl = `https://w.soundcloud.com/player/?url=${encodeURIComponent(
-      cleanUrl
-    )}&color=%23f59e0b&auto_play=true&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&visual=false`;
+
+    let title = sanitizeText(oembed?.title, '', 160);
+    let artist = sanitizeText(oembed?.author_name, '', 100);
+    let thumbnailUrl = safeHttpsUrl(oembed?.thumbnail_url);
+
+    // Fallback to page og:title / og:image when oEmbed fails on mobile/secret links
+    if (!title && !isUnexpandedShortlink) {
+      const pageMeta = await fetchAllowlistedPageMeta(canonicalScUrl);
+      if (pageMeta.title) {
+        const cleaned = cleanSoundCloudTitle(pageMeta.title);
+        if (cleaned.title && !/^soundcloud$/i.test(cleaned.title)) {
+          title = cleaned.title;
+        }
+        if (cleaned.artist && !artist) {
+          artist = cleaned.artist;
+        }
+      }
+      if (!thumbnailUrl && pageMeta.image) {
+        thumbnailUrl = pageMeta.image;
+      }
+    }
+
+    // If shortlink couldn't be expanded by server, use embedded mobile Share text hint if present
+    if (!title && shareTextHint?.title) {
+      title = shareTextHint.title;
+      if (!artist && shareTextHint.artist) artist = shareTextHint.artist;
+    }
+
+    // Clean "Track by Artist" inside SoundCloud oEmbed titles (SoundCloud oEmbed often appends " by Author")
+    if (title && artist) {
+      const suffix = ` by ${artist}`;
+      if (title.toLowerCase().endsWith(suffix.toLowerCase())) {
+        title = title.slice(0, -suffix.length).trim();
+      }
+    }
+
+    // Extract readable slug from canonical /artist/track path as last resort (never from random shortlink hash)
+    if (!title && !isUnexpandedShortlink) {
+      const pathParts = parsed.pathname.split('/').filter(Boolean);
+      const trackSlug = readableTitleFromPath(parsed, '');
+      if (trackSlug) title = trackSlug;
+      if (!artist && pathParts[0] && !isOpaqueSlug(pathParts[0])) {
+        artist = decodeURIComponent(pathParts[0]).replace(/[-_]+/g, ' ').trim().slice(0, 100);
+      }
+    }
+
+    const finalTitle = title || 'Трек SoundCloud';
+    const finalArtist = artist || 'SoundCloud';
+
+    // If unexpanded shortlink had a shareTextHint, match full track on YouTube so it actually plays!
+    let videoId: string | null = null;
+    let fallbackVideoIds: string[] = [];
+    let durationText: string | null = null;
+    if (isUnexpandedShortlink && title) {
+      const ytMatch = await findFullLengthYouTubeMatch(
+        artist ? `${artist} ${title}` : title
+      );
+      if (ytMatch) {
+        videoId = ytMatch.videoId;
+        fallbackVideoIds = ytMatch.fallbackVideoIds;
+        durationText = ytMatch.durationText;
+        if (!thumbnailUrl) thumbnailUrl = ytMatch.thumbnailUrl;
+      }
+    }
+
+    const embedUrl = !isUnexpandedShortlink
+      ? `https://w.soundcloud.com/player/?url=${encodeURIComponent(
+          canonicalScUrl
+        )}&color=%232dd4bf&auto_play=true&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&visual=false`
+      : null;
 
     return {
-      url: cleanUrl,
+      url: canonicalScUrl,
       provider: 'soundcloud',
       providerLabel: 'SoundCloud',
-      title,
-      artist,
-      durationText: null,
+      title: finalTitle,
+      artist: finalArtist,
+      durationText,
       thumbnailUrl,
       embedUrl,
-      videoId: null,
-      fallbackVideoIds: [],
+      videoId,
+      fallbackVideoIds,
       audioUrl: null,
-      autoAdvanceSupported: true,
+      autoAdvanceSupported: Boolean(embedUrl || videoId),
     };
   }
 
@@ -1056,18 +1315,29 @@ export async function resolveTrackMetadata(rawUrl: string): Promise<ResolvedTrac
     };
   }
 
-  // 14. Generic music link -> try matching full-length song from URL slug
+  // 14. Generic music link -> NEVER search YouTube using opaque shortlink hashes or random IDs!
   const provider: TrackProvider = 'link';
   const cleanHost = host.replace(/^www\./, '');
-  const guessedTitle = readableTitleFromPath(parsed, '');
-  const ytMatch = guessedTitle ? await findFullLengthYouTubeMatch(guessedTitle) : null;
+  const guessedTitle = shareTextHint?.title || readableTitleFromPath(parsed, '');
+  const guessedArtist = shareTextHint?.artist || null;
+
+  // Only attempt YouTube matching if we have a genuinely human-readable title (never an opaque hash!)
+  const hasRealReadableTitle = Boolean(
+    guessedTitle &&
+      guessedTitle.length >= 4 &&
+      !isOpaqueSlug(guessedTitle) &&
+      !MUSIC_SHORTLINK_HOSTS.has(host)
+  );
+  const ytMatch = hasRealReadableTitle
+    ? await findFullLengthYouTubeMatch(guessedArtist ? `${guessedArtist} ${guessedTitle}` : guessedTitle)
+    : null;
 
   return {
     url: normalizedUrl,
     provider,
     providerLabel: cleanHost,
     title: ytMatch?.title ?? (guessedTitle || `Трек с ${cleanHost}`),
-    artist: ytMatch?.artist ?? cleanHost,
+    artist: ytMatch?.artist ?? (guessedArtist || cleanHost),
     durationText: ytMatch?.durationText ?? null,
     thumbnailUrl: ytMatch?.thumbnailUrl ?? null,
     embedUrl: null,

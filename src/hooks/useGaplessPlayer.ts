@@ -171,8 +171,11 @@ export function useGaplessPlayer({
   const [preloadedTrackId, setPreloadedTrackId] = useState<string | null>(null);
   const [isCrossfading, setIsCrossfading] = useState(false);
 
-  const [videoCandidateList, setVideoCandidateList] = useState<string[]>([]);
-  const [videoCandidateIdx, setVideoCandidateIdx] = useState(0);
+  const [videoCandidateState, setVideoCandidateState] = useState<{
+    trackId: string | null;
+    list: string[];
+    idx: number;
+  }>({ trackId: null, list: [], idx: 0 });
   const [searchingBackup, setSearchingBackup] = useState(false);
   const [overrideAudioUrl, setOverrideAudioUrl] = useState<string | null>(null);
 
@@ -211,13 +214,12 @@ export function useGaplessPlayer({
 
   const endedTriggeredForRef = useRef<string | null>(null);
   const searchedExtraBackupsRef = useRef(false);
-  const candidateListRef = useRef<string[]>([]);
-  candidateListRef.current = videoCandidateList;
-  const candidateIdxRef = useRef<number>(0);
-  candidateIdxRef.current = videoCandidateIdx;
+  const candidateStateRef = useRef(videoCandidateState);
+  candidateStateRef.current = videoCandidateState;
 
   // Tracks seamless handoff: when a pre-started deck is ALREADY playing track.id!
   const seamlesslyPlayingTrackIdRef = useRef<string | null>(null);
+  const audioHandoffRef = useRef<{ trackId: string; resumeAtSec: number } | null>(null);
   const crossfadeJobRef = useRef<ActiveCrossfade | null>(null);
 
   const cancelCrossfade = useCallback((stopOutgoing = true) => {
@@ -250,7 +252,11 @@ export function useGaplessPlayer({
   // Reset per-track metadata strictly when track.id changes
   useEffect(() => {
     const current = latestTrackRef.current;
-    const isSeamless = Boolean(current && seamlesslyPlayingTrackIdRef.current === current.id);
+    const isSeamless = Boolean(
+      current &&
+        (seamlesslyPlayingTrackIdRef.current === current.id ||
+          crossfadeJobRef.current?.toTrackId === current.id)
+    );
 
     if (!isSeamless) {
       // Manual skip or fresh start -> abort any running crossfade cleanly
@@ -260,9 +266,20 @@ export function useGaplessPlayer({
       setIsPlaying(false);
       setIsBuffering(Boolean(current && enabledRef.current));
     } else {
-      // Deck is ALREADY playing smoothly! Keep isPlaying true and zero spinner!
+      // Incoming deck is ALREADY playing smoothly! Keep playing with zero spinner and preserve outgoing fade.
       setIsPlaying(true);
       setIsBuffering(false);
+      try {
+        const curSlot = decksRef.current[activeDeckRef.current];
+        if (curSlot.player && curSlot.trackId === current?.id) {
+          const ct = curSlot.player.getCurrentTime();
+          const dur = curSlot.player.getDuration();
+          if (Number.isFinite(ct) && ct >= 0) setCurrentTime(ct);
+          if (Number.isFinite(dur) && dur > 0) setDuration(dur);
+        }
+      } catch {
+        // ignore
+      }
     }
 
     setAutoplayBlocked(false);
@@ -277,11 +294,9 @@ export function useGaplessPlayer({
         current.videoId,
         ...(current.fallbackVideoIds ?? []).filter((id) => id !== current.videoId),
       ];
-      setVideoCandidateList(uniqueIds);
-      setVideoCandidateIdx(0);
+      setVideoCandidateState({ trackId: current.id, list: uniqueIds, idx: 0 });
     } else {
-      setVideoCandidateList([]);
-      setVideoCandidateIdx(0);
+      setVideoCandidateState({ trackId: current?.id ?? null, list: [], idx: 0 });
     }
   }, [track?.id, cancelCrossfade]);
 
@@ -292,7 +307,15 @@ export function useGaplessPlayer({
     }
   }, [nextTrack?.id, nextTrack]);
 
-  const activeVideoId = videoCandidateList[videoCandidateIdx] ?? null;
+  // Synchronous videoId derivation: on the VERY FIRST render of a new track, never return the previous track's stale videoId!
+  const activeVideoId = useMemo(() => {
+    if (!track) return null;
+    if (videoCandidateState.trackId === track.id) {
+      return videoCandidateState.list[videoCandidateState.idx] ?? null;
+    }
+    return track.videoId ?? null;
+  }, [track, videoCandidateState]);
+
   const activeAudioUrl = overrideAudioUrl ?? track?.audioUrl ?? null;
 
   const engineMode: EngineMode = useMemo(() => {
@@ -409,7 +432,7 @@ export function useGaplessPlayer({
       toSlot.warming = false;
       toSlot.trackId = toTrack.id;
 
-      // Start incoming deck smoothly from 0:00
+      // Start incoming deck smoothly from 0:00 (skip redundant seekTo if warm buffer is already parked at 0:00)
       try {
         if (toSlot.videoId !== toTrack.videoId) {
           toSlot.videoId = toTrack.videoId;
@@ -417,7 +440,15 @@ export function useGaplessPlayer({
           toSlot.player.setVolume(0);
           toSlot.player.loadVideoById(toTrack.videoId, 0);
         } else {
-          toSlot.player.seekTo(0, true);
+          let currentPos = 0;
+          try {
+            currentPos = toSlot.player.getCurrentTime() || 0;
+          } catch {
+            currentPos = 0;
+          }
+          if (!toSlot.warmed || currentPos > 0.6) {
+            toSlot.player.seekTo(0, true);
+          }
           toSlot.player.playVideo();
         }
 
@@ -705,10 +736,11 @@ export function useGaplessPlayer({
             if (!enabledRef.current || activeDeckRef.current !== deckKey) return;
             setIsPlaying(false);
             const curTrack = latestTrackRef.current;
-            const list = candidateListRef.current;
-            const idx = candidateIdxRef.current;
-            if (idx + 1 < list.length) {
-              setVideoCandidateIdx(idx + 1);
+            const st = candidateStateRef.current;
+            const list = st.trackId === curTrack?.id ? st.list : curTrack?.videoId ? [curTrack.videoId] : [];
+            const idx = st.trackId === curTrack?.id ? st.idx : 0;
+            if (idx + 1 < list.length && curTrack) {
+              setVideoCandidateState({ trackId: curTrack.id, list, idx: idx + 1 });
               return;
             }
             if (!searchedExtraBackupsRef.current && curTrack) {
@@ -722,8 +754,11 @@ export function useGaplessPlayer({
                       .map((t) => t.videoId)
                       .filter((id): id is string => Boolean(id && !list.includes(id)));
                     if (newIds.length > 0) {
-                      setVideoCandidateList((prev) => [...prev, ...newIds]);
-                      setVideoCandidateIdx(list.length);
+                      setVideoCandidateState({
+                        trackId: curTrack.id,
+                        list: [...list, ...newIds],
+                        idx: list.length,
+                      });
                     } else {
                       setIsBuffering(false);
                     }
@@ -757,25 +792,35 @@ export function useGaplessPlayer({
       return;
     }
 
-    // SEAMLESS HANDOFF CHECK: Crossfade or zero-gap cut ALREADY started this exact track on activeDeck!
-    if (seamlesslyPlayingTrackIdRef.current === track.id) {
-      seamlesslyPlayingTrackIdRef.current = null;
-      const curSlot = decksRef.current[activeDeckRef.current];
-      if (curSlot.player && curSlot.videoId === activeVideoId) {
-        curSlot.trackId = track.id;
-        setIsPlaying(true);
-        setIsBuffering(false);
-        try {
-          const d = curSlot.player.getDuration();
-          if (Number.isFinite(d) && d > 0) setDuration(d);
-        } catch {
-          // ignore
-        }
-        return;
+    const curKey = activeDeckRef.current;
+    const curSlot = decksRef.current[curKey];
+
+    // SEAMLESS HANDOFF GUARD: Crossfade or zero-gap cut ALREADY started this exact track & videoId on activeDeck!
+    // Never call loadVideoById, seekTo, or pauseVideo — let it keep playing seamlessly without restarting!
+    const isAlreadyPlayingThisTrack =
+      Boolean(curSlot.player && curSlot.videoId === activeVideoId && !curSlot.warming) &&
+      (curSlot.trackId === track.id ||
+        seamlesslyPlayingTrackIdRef.current === track.id ||
+        crossfadeJobRef.current?.toTrackId === track.id);
+
+    if (isAlreadyPlayingThisTrack) {
+      if (seamlesslyPlayingTrackIdRef.current === track.id) {
+        seamlesslyPlayingTrackIdRef.current = null;
       }
+      curSlot.trackId = track.id;
+      setIsPlaying(true);
+      setIsBuffering(false);
+      try {
+        const d = curSlot.player?.getDuration();
+        if (d && Number.isFinite(d) && d > 0) setDuration(d);
+        const ct = curSlot.player?.getCurrentTime();
+        if (ct !== undefined && Number.isFinite(ct) && ct >= 0) setCurrentTime(ct);
+      } catch {
+        // ignore
+      }
+      return;
     }
 
-    const curKey = activeDeckRef.current;
     const otherKey: DeckKey = curKey === 'A' ? 'B' : 'A';
     const otherSlot = decksRef.current[otherKey];
 
@@ -803,7 +848,15 @@ export function useGaplessPlayer({
         if (mutedRef.current) otherSlot.player.mute();
         else otherSlot.player.unMute();
         otherSlot.player.setVolume(volumeRef.current);
-        otherSlot.player.seekTo(0, true);
+        let pos = 0;
+        try {
+          pos = otherSlot.player.getCurrentTime() || 0;
+        } catch {
+          pos = 0;
+        }
+        if (!otherSlot.warmed || pos > 0.6) {
+          otherSlot.player.seekTo(0, true);
+        }
         otherSlot.player.playVideo();
       } catch {
         otherSlot.player.loadVideoById(activeVideoId, 0);
@@ -976,8 +1029,7 @@ export function useGaplessPlayer({
                 if (cancelled) return;
                 const fullIds = tracks.map((t) => t.videoId).filter((id): id is string => Boolean(id));
                 if (fullIds.length > 0) {
-                  setVideoCandidateList(fullIds);
-                  setVideoCandidateIdx(0);
+                  setVideoCandidateState({ trackId: activeTrackId, list: fullIds, idx: 0 });
                 } else {
                   setDuration(sec);
                   widget.play();
@@ -1049,6 +1101,27 @@ export function useGaplessPlayer({
     const audio = audioRef.current;
     if (!enabled || !audio || !track || engineMode !== 'audio' || !activeAudioUrl) return;
     audio.volume = mutedRef.current ? 0 : volumeRef.current / 100;
+
+    const handoff = audioHandoffRef.current;
+    if (handoff && handoff.trackId === track.id && handoff.resumeAtSec > 0.1) {
+      audioHandoffRef.current = null;
+      const resumeSec = handoff.resumeAtSec;
+      const applyResume = () => {
+        try {
+          if (Number.isFinite(audio.duration) && resumeSec < audio.duration - 1) {
+            audio.currentTime = resumeSec;
+          }
+        } catch {
+          // ignore
+        }
+      };
+      if (audio.readyState >= 1) {
+        applyResume();
+      } else {
+        audio.addEventListener('loadedmetadata', applyResume, { once: true });
+      }
+    }
+
     const playPromise = audio.play();
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {
@@ -1107,6 +1180,8 @@ export function useGaplessPlayer({
             clearInterval(timer);
             crossfadeJobRef.current = null;
             setIsCrossfading(false);
+            const resumeAtSec = Number.isFinite(preload.currentTime) ? preload.currentTime : 0;
+            audioHandoffRef.current = { trackId: next.id, resumeAtSec };
             audio.pause();
             preload.pause();
             endedTriggeredForRef.current = curTrack.id;
@@ -1266,9 +1341,13 @@ export function useGaplessPlayer({
 
   const selectManualTrackStream = useCallback(
     (videoId?: string | null, fallbackIds?: string[], audioUrl?: string | null) => {
+      const curId = latestTrackRef.current?.id ?? null;
       if (videoId) {
-        setVideoCandidateList([videoId, ...(fallbackIds ?? [])]);
-        setVideoCandidateIdx(0);
+        setVideoCandidateState({
+          trackId: curId,
+          list: [videoId, ...(fallbackIds ?? [])],
+          idx: 0,
+        });
       } else if (audioUrl) {
         setOverrideAudioUrl(audioUrl);
       }
@@ -1289,8 +1368,7 @@ export function useGaplessPlayer({
           .then(({ tracks }) => {
             const fullIds = tracks.map((t) => t.videoId).filter((id): id is string => Boolean(id));
             if (fullIds.length > 0) {
-              setVideoCandidateList(fullIds);
-              setVideoCandidateIdx(0);
+              setVideoCandidateState({ trackId: cur.id, list: fullIds, idx: 0 });
             } else {
               setDuration(dur);
             }
