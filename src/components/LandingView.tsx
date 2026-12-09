@@ -198,10 +198,10 @@ export function LandingView({
           className="pt-8 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-[#8D909B]"
         >
           <p>
-            Поддержка ссылок: YouTube · YouTube Music · SoundCloud · Spotify · Яндекс Музыка · Apple Music · VK Музыка · Vimeo · прямые MP3/WAV
+            Платформы: Яндекс Музыка · VK Музыка · Звук · МТС Музыка · ОК Музыка · RuTube · Zaycev.net · YouTube · SoundCloud · Spotify · Apple Music · MP3
           </p>
           <p className="whitespace-nowrap shrink-0">
-            Автопереход очереди для YouTube, SoundCloud и аудиофайлов
+            Поиск песен по названию · полное воспроизведение в плеере хоста
           </p>
         </section>
       </main>

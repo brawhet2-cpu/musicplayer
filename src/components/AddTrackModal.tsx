@@ -132,6 +132,8 @@ export function AddTrackModal({
           artist: track.artist,
           submittedBy: 'Хост',
           guestClientId: 'host',
+          fallbackVideoIds: track.fallbackVideoIds,
+          durationText: track.durationText,
         },
         hostToken
       );
@@ -288,7 +290,12 @@ export function AddTrackModal({
                       />
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-[#F4F3EF] truncate">{track.title}</p>
-                        <p className="text-xs text-[#8D909B] truncate">{track.artist}</p>
+                        <p className="text-xs text-[#8D909B] truncate">
+                          {track.artist}
+                          {track.durationText ? (
+                            <span className="font-mono tabular-nums"> · {track.durationText}</span>
+                          ) : null}
+                        </p>
                       </div>
                     </div>
                     <button
@@ -315,7 +322,7 @@ export function AddTrackModal({
           <form onSubmit={handleSubmitLink} className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="host-track-url" className="block text-xs font-medium text-[#B4B7C0]">
-                Ссылка на трек (YouTube, SoundCloud, Spotify, Яндекс Музыка, Apple Music, MP3)
+                Яндекс Музыка, VK Музыка, Звук, МТС Музыка, ОК, RuTube, YouTube, SoundCloud, Spotify, MP3
               </label>
               <div className="flex gap-2">
                 <div className="relative flex-1">

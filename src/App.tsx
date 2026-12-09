@@ -5,7 +5,7 @@ import { HostView } from './components/HostView';
 import { LandingView } from './components/LandingView';
 import { type RoomNotificationEvent, useRoomSocket } from './hooks/useRoomSocket';
 import { createRoom, fetchRoom, getOrCreateGuestClientId } from './lib/api';
-import type { PublicRoomState } from './shared/types';
+import { GUEST_SESSION_TTL_MS, type PublicRoomState } from './shared/types';
 
 type ViewMode = 'landing' | 'host' | 'guest';
 
@@ -30,6 +30,12 @@ export default function App() {
   const [hostToken, setHostToken] = useState<string | null>(null);
   const [hostRoomCode, setHostRoomCode] = useState<string | null>(null);
 
+  // Guest 5-minute auto-disconnect session state
+  const [guestSessionExpiresAt, setGuestSessionExpiresAt] = useState<number>(
+    () => Date.now() + GUEST_SESSION_TTL_MS
+  );
+  const [guestExpiredReason, setGuestExpiredReason] = useState<string | null>(null);
+
   const [bootingJoin, setBootingJoin] = useState<boolean>(() => Boolean(getJoinCodeFromUrl()));
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -38,6 +44,11 @@ export default function App() {
     trackTitle: string;
     submittedBy: string;
   } | null>(null);
+
+  const startFreshGuestSession = useCallback(() => {
+    setGuestExpiredReason(null);
+    setGuestSessionExpiresAt(Date.now() + GUEST_SESSION_TTL_MS);
+  }, []);
 
   // If opened via QR code URL (/?join=CODE), join immediately as Guest
   useEffect(() => {
@@ -50,6 +61,7 @@ export default function App() {
       .then(({ room: fetched }) => {
         if (cancelled) return;
         setRoom(fetched);
+        startFreshGuestSession();
         setMode('guest');
         setError(null);
       })
@@ -65,7 +77,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [startFreshGuestSession]);
 
   const handleNotification = useCallback(
     (notif: RoomNotificationEvent) => {
@@ -85,14 +97,31 @@ export default function App() {
     setMode('landing');
   }, []);
 
+  const handleSessionInfo = useCallback((expiresAt: number) => {
+    setGuestSessionExpiresAt(expiresAt);
+  }, []);
+
+  const handleSessionExpired = useCallback((reason: string) => {
+    setGuestExpiredReason(reason);
+  }, []);
+
+  const handleLocalGuestExpire = useCallback(() => {
+    setGuestExpiredReason(
+      'Прошло 5 минут — гостевая сессия автоматически завершена, чтобы не нагружать сайт.'
+    );
+  }, []);
+
   const { connected } = useRoomSocket({
     roomCode: room?.code ?? null,
     role: mode === 'host' ? 'host' : 'guest',
     hostToken: mode === 'host' ? hostToken ?? undefined : undefined,
     guestClientId: mode === 'guest' ? guestClientId : undefined,
+    disabled: mode === 'guest' && Boolean(guestExpiredReason),
     onRoomUpdate: setRoom,
     onNotification: handleNotification,
     onNotFound: handleRoomNotFound,
+    onSessionInfo: handleSessionInfo,
+    onSessionExpired: handleSessionExpired,
   });
 
   const handleCreateHostRoom = async (roomName: string) => {
@@ -103,8 +132,8 @@ export default function App() {
       setRoom(created.room);
       setHostToken(created.hostToken);
       setHostRoomCode(created.room.code);
+      setGuestExpiredReason(null);
       setMode('host');
-      // Keep clean root URL for host
       if (window.location.search) {
         window.history.replaceState({}, '', window.location.pathname);
       }
@@ -121,6 +150,7 @@ export default function App() {
     try {
       const { room: fetched } = await fetchRoom(code);
       setRoom(fetched);
+      startFreshGuestSession();
       setMode('guest');
       window.history.replaceState({}, '', `/?join=${encodeURIComponent(fetched.code)}`);
     } catch (err) {
@@ -132,18 +162,31 @@ export default function App() {
 
   const handleSwitchToGuestPreview = () => {
     if (!room) return;
+    startFreshGuestSession();
     setMode('guest');
   };
 
   const handleReturnToHost = () => {
     if (!room || !hostToken || hostRoomCode !== room.code) return;
+    setGuestExpiredReason(null);
     setMode('host');
+  };
+
+  const handleReconnectGuest = () => {
+    if (!room) return;
+    startFreshGuestSession();
+    fetchRoom(room.code)
+      .then(({ room: refreshed }) => setRoom(refreshed))
+      .catch(() => {
+        // socket will sync state on reconnect
+      });
   };
 
   const handleLeave = () => {
     setRoom(null);
     setMode('landing');
     setRecentSubmissionAlert(null);
+    setGuestExpiredReason(null);
     if (window.location.search) {
       window.history.replaceState({}, '', window.location.pathname);
     }
@@ -179,9 +222,13 @@ export default function App() {
         room={room}
         guestClientId={guestClientId}
         connected={connected}
+        sessionExpiresAt={guestSessionExpiresAt}
+        sessionExpiredReason={guestExpiredReason}
         canReturnToHost={Boolean(hostToken && hostRoomCode === room.code)}
         onReturnToHost={handleReturnToHost}
         onLeaveRoom={handleLeave}
+        onReconnectGuest={handleReconnectGuest}
+        onLocalExpire={handleLocalGuestExpire}
         onRoomChange={setRoom}
       />
     );

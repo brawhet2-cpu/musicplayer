@@ -5,8 +5,14 @@ export type TrackProvider =
   | 'yandex'
   | 'apple'
   | 'vk'
+  | 'zvuk'
+  | 'mts'
+  | 'ok'
+  | 'rutube'
+  | 'zaycev'
   | 'vimeo'
   | 'audio'
+  | 'search'
   | 'link';
 
 export type TrackStatus =
@@ -22,9 +28,11 @@ export interface ResolvedTrackMeta {
   providerLabel: string;
   title: string;
   artist: string;
+  durationText?: string | null;
   thumbnailUrl: string | null;
   embedUrl: string | null;
   videoId: string | null;
+  fallbackVideoIds?: string[];
   audioUrl: string | null;
   autoAdvanceSupported: boolean;
 }
@@ -66,10 +74,30 @@ export interface CreateRoomResponse {
   hostToken: string;
 }
 
+export const GUEST_SESSION_TTL_MS = 5 * 60 * 1000;
+
 export type ServerWsMessage =
   | { type: 'room:state'; room: PublicRoomState }
   | { type: 'room:notification'; event: 'track_submitted' | 'track_approved' | 'track_rejected'; trackTitle: string; submittedBy: string }
+  | { type: 'session:info'; expiresAt: number }
+  | { type: 'session:expired'; reason: string }
   | { type: 'error'; message: string };
 
 export type ClientWsMessage =
   | { type: 'join'; roomCode: string; role: 'host' | 'guest'; hostToken?: string; guestClientId?: string };
+
+export interface LyricLine {
+  time: number;
+  text: string;
+}
+
+export interface TrackLyricsResponse {
+  found: boolean;
+  synced: boolean;
+  instrumental: boolean;
+  matchedTitle?: string;
+  matchedArtist?: string;
+  matchedDuration?: number | null;
+  lines: LyricLine[];
+  plainLines: string[];
+}

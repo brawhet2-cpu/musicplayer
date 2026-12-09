@@ -5,12 +5,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
 import {
-  findPlayableAudioFallback,
+  findFullLengthYouTubeMatch,
   resolveTrackMetadata,
   searchPlayableTracks,
 } from './server/linkResolver.ts';
+import { fetchSyncedLyrics } from './server/lyricsResolver.ts';
 import { RoomStore } from './server/roomStore.ts';
-import type { ClientWsMessage, ServerWsMessage } from './src/shared/types.ts';
+import {
+  GUEST_SESSION_TTL_MS,
+  type ClientWsMessage,
+  type ServerWsMessage,
+} from './src/shared/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,6 +28,8 @@ interface SocketMeta {
   roomCode: string | null;
   role: 'host' | 'guest';
   guestClientId: string | null;
+  expiresAt: number | null;
+  kickTimer: ReturnType<typeof setTimeout> | null;
 }
 
 const clients = new Set<SocketMeta>();
@@ -153,6 +160,45 @@ async function startServer(): Promise<void> {
     }
   });
 
+  // Fetch synced karaoke lyrics (LRC) or plain lyrics safely via allowlisted LRCLIB endpoint
+  app.get('/api/lyrics', async (req, res) => {
+    const ip = getClientIp(req);
+    if (isRateLimited(`lyrics:${ip}`, 45, 60_000)) {
+      res.status(429).json({ error: 'Слишком много запросов текста. Подождите пару секунд.' });
+      return;
+    }
+
+    const title = typeof req.query?.title === 'string' ? req.query.title.trim().slice(0, 160) : '';
+    const artist = typeof req.query?.artist === 'string' ? req.query.artist.trim().slice(0, 120) : '';
+    const customQuery = typeof req.query?.q === 'string' ? req.query.q.trim().slice(0, 160) : '';
+    const rawDuration = typeof req.query?.duration === 'string' ? Number(req.query.duration) : NaN;
+    const durationSec = Number.isFinite(rawDuration) && rawDuration > 0 && rawDuration < 3600 ? rawDuration : undefined;
+
+    if (!title && !customQuery) {
+      res.json({
+        found: false,
+        synced: false,
+        instrumental: false,
+        lines: [],
+        plainLines: [],
+      });
+      return;
+    }
+
+    try {
+      const lyrics = await fetchSyncedLyrics({ title, artist, customQuery, durationSec });
+      res.json(lyrics);
+    } catch {
+      res.json({
+        found: false,
+        synced: false,
+        instrumental: false,
+        lines: [],
+        plainLines: [],
+      });
+    }
+  });
+
   // Create a new Host room
   app.post('/api/rooms', (req, res) => {
     const ip = getClientIp(req);
@@ -207,20 +253,35 @@ async function startServer(): Promise<void> {
     try {
       const meta = await resolveTrackMetadata(rawUrl);
 
-      // If service doesn't provide direct playback (e.g. VK/Yandex) and a title/artist is given,
-      // resolve a playable audio stream so the host's built-in player can play it directly.
+      // If service doesn't provide full-length playback (e.g. bare VK link) and a title/artist is given,
+      // match a full-length YouTube stream so the host's built-in player plays the entire song.
       if (!meta.videoId && !meta.audioUrl && meta.provider !== 'soundcloud') {
         const searchHint = [customArtist, customTitle].filter(Boolean).join(' ').trim();
         if (searchHint.length >= 2) {
-          const fallbackMatch = await findPlayableAudioFallback(searchHint);
-          if (fallbackMatch) {
-            meta.audioUrl = fallbackMatch.audioUrl;
+          const ytMatch = await findFullLengthYouTubeMatch(searchHint);
+          if (ytMatch) {
+            meta.videoId = ytMatch.videoId;
+            meta.fallbackVideoIds = ytMatch.fallbackVideoIds;
+            meta.durationText = ytMatch.durationText;
             meta.autoAdvanceSupported = true;
-            if (!meta.thumbnailUrl && fallbackMatch.thumbnailUrl) {
-              meta.thumbnailUrl = fallbackMatch.thumbnailUrl;
+            if (!meta.thumbnailUrl) {
+              meta.thumbnailUrl = ytMatch.thumbnailUrl;
             }
           }
         }
+      }
+
+      // Preserve fallbackVideoIds & durationText if supplied from full-track search selection
+      if (Array.isArray(req.body?.fallbackVideoIds)) {
+        const validBackups = (req.body.fallbackVideoIds as unknown[])
+          .filter((id): id is string => typeof id === 'string' && /^[a-zA-Z0-9_-]{11}$/.test(id))
+          .slice(0, 4);
+        if (validBackups.length > 0 && (!meta.fallbackVideoIds || meta.fallbackVideoIds.length === 0)) {
+          meta.fallbackVideoIds = validBackups;
+        }
+      }
+      if (typeof req.body?.durationText === 'string' && !meta.durationText) {
+        meta.durationText = req.body.durationText.slice(0, 16);
       }
 
       const { track, requiresModeration } = store.submitTrack({
@@ -435,8 +496,49 @@ async function startServer(): Promise<void> {
       roomCode: null,
       role: 'guest',
       guestClientId: null,
+      expiresAt: null,
+      kickTimer: null,
     };
     clients.add(meta);
+
+    const clearKickTimer = () => {
+      if (meta.kickTimer) {
+        clearTimeout(meta.kickTimer);
+        meta.kickTimer = null;
+      }
+    };
+
+    const scheduleGuestAutoKick = () => {
+      clearKickTimer();
+      const expiresAt = Date.now() + GUEST_SESSION_TTL_MS;
+      meta.expiresAt = expiresAt;
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          JSON.stringify({
+            type: 'session:info',
+            expiresAt,
+          } satisfies ServerWsMessage)
+        );
+      }
+      meta.kickTimer = setTimeout(() => {
+        const prevRoom = meta.roomCode;
+        meta.kickTimer = null;
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(
+            JSON.stringify({
+              type: 'session:expired',
+              reason:
+                'Прошло 5 минут — гостевая сессия автоматически завершена, чтобы не нагружать сайт.',
+            } satisfies ServerWsMessage)
+          );
+          ws.close(4001, 'guest_timeout');
+        }
+        clients.delete(meta);
+        if (prevRoom) {
+          broadcastRoom(prevRoom);
+        }
+      }, GUEST_SESSION_TTL_MS);
+    };
 
     ws.on('message', (raw) => {
       try {
@@ -461,6 +563,13 @@ async function startServer(): Promise<void> {
           meta.guestClientId =
             typeof msg.guestClientId === 'string' ? msg.guestClientId.slice(0, 64) : null;
 
+          if (verifiedHost) {
+            clearKickTimer();
+            meta.expiresAt = null;
+          } else if (!meta.kickTimer) {
+            scheduleGuestAutoKick();
+          }
+
           if (prevRoom && prevRoom !== code) {
             broadcastRoom(prevRoom);
           }
@@ -472,6 +581,7 @@ async function startServer(): Promise<void> {
     });
 
     ws.on('close', () => {
+      clearKickTimer();
       const prevRoom = meta.roomCode;
       clients.delete(meta);
       if (prevRoom) {
@@ -480,6 +590,7 @@ async function startServer(): Promise<void> {
     });
 
     ws.on('error', () => {
+      clearKickTimer();
       clients.delete(meta);
     });
   });

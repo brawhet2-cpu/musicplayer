@@ -69,6 +69,14 @@ input[type="range"].console-range::-moz-range-thumb {
   border: 2px solid #0C0D10;
 }
 
+input[type="range"].console-range-overlay::-webkit-slider-runnable-track {
+  background: transparent;
+}
+
+input[type="range"].console-range-overlay::-moz-range-track {
+  background: transparent;
+}
+
 @keyframes eqBar {
   0%, 100% {
     transform: scaleY(0.28);
@@ -81,6 +89,41 @@ input[type="range"].console-range::-moz-range-thumb {
 .eq-bar {
   transform-origin: bottom;
   animation: eqBar 0.9s ease-in-out infinite;
+}
+
+/* Karaoke lyrics viewport mask & progressive line sweep */
+.karaoke-scroll-mask {
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 13%, #000 87%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 13%, #000 87%, transparent 100%);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+.karaoke-scroll-mask::-webkit-scrollbar {
+  width: 5px;
+}
+
+.karaoke-scroll-mask::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.karaoke-scroll-mask::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+.karaoke-active-sweep {
+  background-image: linear-gradient(
+    90deg,
+    #FBBF24 0%,
+    #FDE68A calc(var(--karaoke-pct, 0%) - 3%),
+    #F59E0B var(--karaoke-pct, 0%),
+    rgba(244, 243, 239, 0.42) calc(var(--karaoke-pct, 0%) + 4%),
+    rgba(244, 243, 239, 0.42) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

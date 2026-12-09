@@ -14,9 +14,12 @@ interface UseRoomSocketOptions {
   role: 'host' | 'guest';
   hostToken?: string;
   guestClientId?: string;
+  disabled?: boolean;
   onRoomUpdate: (room: PublicRoomState) => void;
   onNotification?: (notif: RoomNotificationEvent) => void;
   onNotFound?: (message: string) => void;
+  onSessionInfo?: (expiresAt: number) => void;
+  onSessionExpired?: (reason: string) => void;
 }
 
 export function useRoomSocket({
@@ -24,22 +27,38 @@ export function useRoomSocket({
   role,
   hostToken,
   guestClientId,
+  disabled = false,
   onRoomUpdate,
   onNotification,
   onNotFound,
+  onSessionInfo,
+  onSessionExpired,
 }: UseRoomSocketOptions): { connected: boolean } {
   const [connected, setConnected] = useState(false);
 
-  const callbacksRef = useRef({ onRoomUpdate, onNotification, onNotFound });
-  callbacksRef.current = { onRoomUpdate, onNotification, onNotFound };
+  const callbacksRef = useRef({
+    onRoomUpdate,
+    onNotification,
+    onNotFound,
+    onSessionInfo,
+    onSessionExpired,
+  });
+  callbacksRef.current = {
+    onRoomUpdate,
+    onNotification,
+    onNotFound,
+    onSessionInfo,
+    onSessionExpired,
+  };
 
   useEffect(() => {
-    if (!roomCode) {
+    if (!roomCode || disabled) {
       setConnected(false);
       return;
     }
 
     let disposed = false;
+    let expired = false;
     let socket: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let fallbackPollTimer: ReturnType<typeof setInterval> | null = null;
@@ -49,16 +68,16 @@ export function useRoomSocket({
     const wsUrl = `${protocol}//${window.location.host}/ws`;
 
     const startFallbackPoll = () => {
-      if (fallbackPollTimer) return;
+      if (fallbackPollTimer || expired || disposed) return;
       fallbackPollTimer = setInterval(async () => {
-        if (disposed) return;
+        if (disposed || expired) return;
         try {
           const { room } = await fetchRoom(roomCode);
           callbacksRef.current.onRoomUpdate(room);
         } catch {
           // ignore transient poll failures
         }
-      }, 4500);
+      }, 5000);
     };
 
     const stopFallbackPoll = () => {
@@ -69,7 +88,7 @@ export function useRoomSocket({
     };
 
     const connect = () => {
-      if (disposed) return;
+      if (disposed || expired) return;
       try {
         socket = new WebSocket(wsUrl);
       } catch {
@@ -79,7 +98,7 @@ export function useRoomSocket({
       }
 
       socket.onopen = () => {
-        if (disposed || !socket) return;
+        if (disposed || expired || !socket) return;
         attempt = 0;
         setConnected(true);
         stopFallbackPoll();
@@ -107,6 +126,14 @@ export function useRoomSocket({
               submittedBy: data.submittedBy,
               receivedAt: Date.now(),
             });
+          } else if (data.type === 'session:info') {
+            callbacksRef.current.onSessionInfo?.(data.expiresAt);
+          } else if (data.type === 'session:expired') {
+            expired = true;
+            setConnected(false);
+            stopFallbackPoll();
+            if (reconnectTimer) clearTimeout(reconnectTimer);
+            callbacksRef.current.onSessionExpired?.(data.reason);
           } else if (data.type === 'error') {
             callbacksRef.current.onNotFound?.(data.message);
           }
@@ -115,9 +142,14 @@ export function useRoomSocket({
         }
       };
 
-      socket.onclose = () => {
+      socket.onclose = (ev) => {
         if (disposed) return;
         setConnected(false);
+        if (ev.code === 4001 || expired) {
+          expired = true;
+          stopFallbackPoll();
+          return;
+        }
         startFallbackPoll();
         scheduleReconnect();
       };
@@ -129,7 +161,7 @@ export function useRoomSocket({
     };
 
     const scheduleReconnect = () => {
-      if (disposed || reconnectTimer) return;
+      if (disposed || expired || reconnectTimer) return;
       const delay = Math.min(10_000, 1000 * Math.pow(1.6, attempt));
       attempt += 1;
       reconnectTimer = setTimeout(() => {
@@ -152,7 +184,7 @@ export function useRoomSocket({
         socket.close();
       }
     };
-  }, [roomCode, role, hostToken, guestClientId]);
+  }, [roomCode, role, hostToken, guestClientId, disabled]);
 
   return { connected };
 }

@@ -3,6 +3,7 @@ import type {
   PublicRoomState,
   ResolvedTrackMeta,
   TrackItem,
+  TrackLyricsResponse,
 } from '../shared/types';
 
 async function requestJson<T>(
@@ -85,15 +86,33 @@ export async function searchTracks(query: string): Promise<{ tracks: ResolvedTra
   );
 }
 
+export async function fetchTrackLyrics(params: {
+  title?: string;
+  artist?: string;
+  duration?: number;
+  q?: string;
+}): Promise<TrackLyricsResponse> {
+  const sp = new URLSearchParams();
+  if (params.title) sp.set('title', params.title);
+  if (params.artist) sp.set('artist', params.artist);
+  if (params.duration && Number.isFinite(params.duration) && params.duration > 0) {
+    sp.set('duration', String(Math.round(params.duration)));
+  }
+  if (params.q) sp.set('q', params.q);
+  return requestJson<TrackLyricsResponse>(`/api/lyrics?${sp.toString()}`);
+}
+
 export async function submitTrack(
   code: string,
   payload: {
     url: string;
     title?: string;
     artist?: string;
-    submittedBy: string;
+    submittedBy?: string;
     guestClientId: string;
     note?: string;
+    fallbackVideoIds?: string[];
+    durationText?: string | null;
   },
   hostToken?: string
 ): Promise<{ track: TrackItem; requiresModeration: boolean; room: PublicRoomState }> {

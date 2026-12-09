@@ -2,6 +2,7 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  Mic,
   Pause,
   Play,
   Plus,
@@ -13,9 +14,10 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatTime, isSafeHttpUrl, searchTracks } from '../lib/api';
 import type { ResolvedTrackMeta, TrackItem } from '../shared/types';
+import { KaraokeInsert } from './KaraokeInsert';
 import { FALLBACK_DECK_ART, TrackCover } from './TrackCover';
 
 interface YtPlayerInstance {
@@ -140,18 +142,24 @@ export function HostPlayer({
   onOpenQrModal,
 }: HostPlayerProps) {
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(85);
   const [muted, setMuted] = useState(false);
   const [repeatOne, setRepeatOne] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
+  const [karaokeOpen, setKaraokeOpen] = useState(true);
   const [preferWidget, setPreferWidget] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
-  const [fallbackAudioUrl, setFallbackAudioUrl] = useState<string | null>(null);
-  const [fallbackLoading, setFallbackLoading] = useState(false);
 
-  // Inline resolver when a bare link (e.g. VK without title) needs an in-player stream
+  // Full-length YouTube backup videoId rotation (if a video disables embedding)
+  const [videoCandidateList, setVideoCandidateList] = useState<string[]>([]);
+  const [videoCandidateIdx, setVideoCandidateIdx] = useState(0);
+  const [searchingBackup, setSearchingBackup] = useState(false);
+  const [overrideAudioUrl, setOverrideAudioUrl] = useState<string | null>(null);
+
+  // Inline full-track search when a bare link (e.g. VK without title) needs a stream
   const [inlineQuery, setInlineQuery] = useState('');
   const [inlineResults, setInlineResults] = useState<ResolvedTrackMeta[]>([]);
   const [inlineSearching, setInlineSearching] = useState(false);
@@ -167,71 +175,88 @@ export function HostPlayer({
   const onEndedRef = useRef(onTrackEnded);
   onEndedRef.current = onTrackEnded;
   const endedTriggeredForRef = useRef<string | null>(null);
+  const searchedExtraBackupsRef = useRef<boolean>(false);
+  const latestTrackRef = useRef<TrackItem | null>(track);
+  latestTrackRef.current = track;
 
-  const activeAudioUrl = fallbackAudioUrl ?? track?.audioUrl ?? null;
-
-  const engineMode: EngineMode = (() => {
-    if (!track) return 'unresolved';
-    if (fallbackAudioUrl && isSafeHttpUrl(fallbackAudioUrl)) return 'audio';
-    if (track.provider === 'youtube' && track.videoId) return 'youtube';
-    if (track.provider === 'soundcloud' && track.embedUrl && isSafeHttpUrl(track.embedUrl)) {
-      return 'soundcloud';
-    }
-    if (preferWidget && track.embedUrl && isSafeHttpUrl(track.embedUrl)) return 'embed';
-    if (activeAudioUrl && isSafeHttpUrl(activeAudioUrl)) return 'audio';
-    if (track.embedUrl && isSafeHttpUrl(track.embedUrl)) return 'embed';
-    return 'unresolved';
-  })();
-
-  const hasBothAudioAndWidget = Boolean(
-    track &&
-      activeAudioUrl &&
-      track.embedUrl &&
-      track.provider !== 'youtube' &&
-      track.provider !== 'soundcloud'
-  );
-
-  // Reset per-track local playback state
+  // Initialize candidate list strictly when track.id changes (NEVER on WebSocket room:state refreshes!)
   useEffect(() => {
+    const current = latestTrackRef.current;
     setCurrentTime(0);
     setDuration(0);
     setIsPlaying(false);
+    setIsBuffering(Boolean(current));
     setAutoplayBlocked(false);
     setPreferWidget(false);
-    setFallbackAudioUrl(null);
-    setFallbackLoading(false);
+    setOverrideAudioUrl(null);
+    setSearchingBackup(false);
     setInlineResults([]);
-    setInlineQuery(track?.title && !track.title.startsWith('Трек') ? track.title : '');
+    setInlineQuery(current?.title && !current.title.startsWith('Трек') ? current.title : '');
     endedTriggeredForRef.current = null;
-  }, [track?.id, track?.title]);
+    searchedExtraBackupsRef.current = false;
 
-  const handleEngineFinished = useCallback(
-    (trackId: string) => {
-      if (repeatOneRef.current) {
-        setCurrentTime(0);
-        if (ytPlayerRef.current) {
-          ytPlayerRef.current.seekTo(0, true);
-          ytPlayerRef.current.playVideo();
-        } else if (audioRef.current) {
-          audioRef.current.currentTime = 0;
-          audioRef.current.play().catch(() => setAutoplayBlocked(true));
-        } else if (scWidgetRef.current) {
-          scWidgetRef.current.seekTo(0);
-          scWidgetRef.current.play();
-        }
-        return;
-      }
+    if (current?.videoId) {
+      const uniqueIds = [
+        current.videoId,
+        ...(current.fallbackVideoIds ?? []).filter((id) => id !== current.videoId),
+      ];
+      setVideoCandidateList(uniqueIds);
+      setVideoCandidateIdx(0);
+    } else {
+      setVideoCandidateList([]);
+      setVideoCandidateIdx(0);
+    }
+  }, [track?.id]);
 
-      if (endedTriggeredForRef.current === trackId) return;
-      endedTriggeredForRef.current = trackId;
-      onEndedRef.current(trackId);
-    },
-    []
+  const activeVideoId = videoCandidateList[videoCandidateIdx] ?? null;
+  const activeAudioUrl = overrideAudioUrl ?? track?.audioUrl ?? null;
+
+  const engineMode: EngineMode = useMemo(() => {
+    if (!track) return 'unresolved';
+    if (preferWidget && track.embedUrl && isSafeHttpUrl(track.embedUrl) && track.provider !== 'youtube') {
+      return 'embed';
+    }
+    if (activeVideoId) return 'youtube';
+    if (track.provider === 'soundcloud' && track.embedUrl && isSafeHttpUrl(track.embedUrl)) {
+      return 'soundcloud';
+    }
+    if (activeAudioUrl && isSafeHttpUrl(activeAudioUrl)) return 'audio';
+    if (track.embedUrl && isSafeHttpUrl(track.embedUrl)) return 'embed';
+    return 'unresolved';
+  }, [track, preferWidget, activeVideoId, activeAudioUrl]);
+
+  const hasWidgetSwitch = Boolean(
+    track &&
+      activeVideoId &&
+      track.embedUrl &&
+      track.provider !== 'youtube' &&
+      track.provider !== 'search'
   );
 
-  // 1. YouTube IFrame Player API engine
+  const handleEngineFinished = useCallback((trackId: string) => {
+    if (repeatOneRef.current) {
+      setCurrentTime(0);
+      if (ytPlayerRef.current) {
+        ytPlayerRef.current.seekTo(0, true);
+        ytPlayerRef.current.playVideo();
+      } else if (audioRef.current) {
+        audioRef.current.currentTime = 0;
+        audioRef.current.play().catch(() => setAutoplayBlocked(true));
+      } else if (scWidgetRef.current) {
+        scWidgetRef.current.seekTo(0);
+        scWidgetRef.current.play();
+      }
+      return;
+    }
+
+    if (endedTriggeredForRef.current === trackId) return;
+    endedTriggeredForRef.current = trackId;
+    onEndedRef.current(trackId);
+  }, []);
+
+  // 1. YouTube Full-Length Engine (plays YouTube, Search, Yandex, VK, Zvuk, MTS, Spotify, Apple in FULL!)
   useEffect(() => {
-    if (!track || engineMode !== 'youtube' || !track.videoId) {
+    if (!track || engineMode !== 'youtube' || !activeVideoId) {
       if (ytPlayerRef.current) {
         try {
           ytPlayerRef.current.destroy();
@@ -247,8 +272,9 @@ export function HostPlayer({
     let pollInterval: ReturnType<typeof setInterval> | null = null;
     let autoplayCheckTimer: ReturnType<typeof setTimeout> | null = null;
     const activeTrackId = track.id;
-    const videoId = track.videoId;
-    const trackTitle = track.title;
+    const trackSearchQuery = `${track.artist && track.artist !== 'YouTube' ? track.artist : ''} ${track.title}`.trim();
+
+    setIsBuffering(true);
 
     loadYouTubeApi().then(() => {
       if (cancelled || !ytMountRef.current || !window.YT?.Player) return;
@@ -259,7 +285,7 @@ export function HostPlayer({
       ytMountRef.current.appendChild(targetDiv);
 
       const player = new window.YT.Player(targetDiv, {
-        videoId,
+        videoId: activeVideoId,
         width: '100%',
         height: '100%',
         playerVars: {
@@ -283,45 +309,66 @@ export function HostPlayer({
               try {
                 const state = e.target.getPlayerState();
                 if (state !== 1 && state !== 3) {
+                  setIsBuffering(false);
                   setAutoplayBlocked(true);
                 }
               } catch {
                 // ignore
               }
-            }, 1700);
+            }, 1800);
           },
           onStateChange: (e) => {
             if (cancelled) return;
             if (e.data === 1) {
               setIsPlaying(true);
+              setIsBuffering(false);
               setAutoplayBlocked(false);
               setDuration(e.target.getDuration() || 0);
             } else if (e.data === 2) {
               setIsPlaying(false);
+              setIsBuffering(false);
+            } else if (e.data === 3) {
+              setIsBuffering(true);
             } else if (e.data === 0) {
               setIsPlaying(false);
+              setIsBuffering(false);
               handleEngineFinished(activeTrackId);
             }
           },
           onError: () => {
             if (cancelled) return;
             setIsPlaying(false);
-            // Seamlessly switch to built-in direct audio fallback if YouTube blocks embedding
-            setFallbackLoading(true);
-            searchTracks(trackTitle)
-              .then(({ tracks }) => {
-                if (cancelled) return;
-                const found = tracks.find((t) => t.audioUrl);
-                if (found?.audioUrl) {
-                  setFallbackAudioUrl(found.audioUrl);
-                }
-              })
-              .catch(() => {
-                // ignore
-              })
-              .finally(() => {
-                if (!cancelled) setFallbackLoading(false);
-              });
+            // Try next full-length backup videoId automatically
+            if (videoCandidateIdx + 1 < videoCandidateList.length) {
+              setVideoCandidateIdx((idx) => idx + 1);
+              return;
+            }
+            // Fetch additional full-length mirrors if we haven't yet
+            if (!searchedExtraBackupsRef.current && trackSearchQuery.length >= 2) {
+              searchedExtraBackupsRef.current = true;
+              setSearchingBackup(true);
+              searchTracks(`${trackSearchQuery} audio`)
+                .then(({ tracks }) => {
+                  if (cancelled) return;
+                  const newIds = tracks
+                    .map((t) => t.videoId)
+                    .filter((id): id is string => Boolean(id && !videoCandidateList.includes(id)));
+                  if (newIds.length > 0) {
+                    setVideoCandidateList((prev) => [...prev, ...newIds]);
+                    setVideoCandidateIdx(videoCandidateList.length);
+                  } else {
+                    setIsBuffering(false);
+                  }
+                })
+                .catch(() => {
+                  if (!cancelled) setIsBuffering(false);
+                })
+                .finally(() => {
+                  if (!cancelled) setSearchingBackup(false);
+                });
+            } else {
+              setIsBuffering(false);
+            }
           },
         },
       });
@@ -338,7 +385,7 @@ export function HostPlayer({
         } catch {
           // ignore
         }
-      }, 450);
+      }, 120);
     });
 
     return () => {
@@ -355,9 +402,9 @@ export function HostPlayer({
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [track?.id, track?.videoId, engineMode, handleEngineFinished]);
+  }, [track?.id, activeVideoId, engineMode, handleEngineFinished]);
 
-  // 2. SoundCloud Widget API engine (unified into our active deck!)
+  // 2. SoundCloud Full-Length Widget API Engine
   useEffect(() => {
     if (!track || engineMode !== 'soundcloud' || !track.embedUrl) {
       scWidgetRef.current = null;
@@ -377,18 +424,53 @@ export function HostPlayer({
         if (cancelled) return;
         widget.setVolume(muted ? 0 : volume);
         widget.getDuration((ms) => {
-          if (!cancelled && Number.isFinite(ms)) setDuration(ms / 1000);
+          if (cancelled || !Number.isFinite(ms)) return;
+          const sec = ms / 1000;
+          // SoundCloud Go+ tracks are capped at 30s — automatically upgrade to full-length track!
+          if (sec > 0 && sec <= 35 && !searchedExtraBackupsRef.current) {
+            searchedExtraBackupsRef.current = true;
+            widget.pause();
+            setSearchingBackup(true);
+            const q = `${track.artist && track.artist !== 'SoundCloud' ? track.artist : ''} ${track.title}`.trim();
+            searchTracks(q)
+              .then(({ tracks }) => {
+                if (cancelled) return;
+                const fullIds = tracks.map((t) => t.videoId).filter((id): id is string => Boolean(id));
+                if (fullIds.length > 0) {
+                  setVideoCandidateList(fullIds);
+                  setVideoCandidateIdx(0);
+                } else {
+                  setDuration(sec);
+                  widget.play();
+                }
+              })
+              .catch(() => {
+                if (!cancelled) {
+                  setDuration(sec);
+                  widget.play();
+                }
+              })
+              .finally(() => {
+                if (!cancelled) setSearchingBackup(false);
+              });
+            return;
+          }
+          setDuration(sec);
+          widget.play();
         });
-        widget.play();
       });
       widget.bind(window.SC.Widget.Events.PLAY, () => {
         if (!cancelled) {
           setIsPlaying(true);
+          setIsBuffering(false);
           setAutoplayBlocked(false);
         }
       });
       widget.bind(window.SC.Widget.Events.PAUSE, () => {
-        if (!cancelled) setIsPlaying(false);
+        if (!cancelled) {
+          setIsPlaying(false);
+          setIsBuffering(false);
+        }
       });
       widget.bind(window.SC.Widget.Events.FINISH, () => {
         if (!cancelled) {
@@ -402,7 +484,7 @@ export function HostPlayer({
         scWidgetRef.current.getPosition((ms) => {
           if (!cancelled && Number.isFinite(ms)) setCurrentTime(ms / 1000);
         });
-      }, 500);
+      }, 200);
     });
 
     return () => {
@@ -423,7 +505,7 @@ export function HostPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [track?.id, track?.embedUrl, engineMode, handleEngineFinished]);
 
-  // 3. Direct HTML5 Audio engine
+  // 3. Direct HTML5 Audio Full-Length Engine (MP3/WAV/OGG/FLAC)
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !track || engineMode !== 'audio' || !activeAudioUrl) return;
@@ -431,13 +513,14 @@ export function HostPlayer({
     const playPromise = audio.play();
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {
+        setIsBuffering(false);
         setAutoplayBlocked(true);
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [track?.id, activeAudioUrl, engineMode]);
 
-  // Sync volume & mute across active engines
+  // Sync volume & mute
   useEffect(() => {
     if (ytPlayerRef.current) {
       try {
@@ -513,7 +596,7 @@ export function HostPlayer({
     }
   };
 
-  // Spacebar play/pause shortcut for host desk
+  // Spacebar play/pause shortcut
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || !track) return;
@@ -554,7 +637,10 @@ export function HostPlayer({
   const hasNativeControls =
     engineMode === 'youtube' || engineMode === 'audio' || engineMode === 'soundcloud';
 
-  // Always-visible active player shell when queue is idle
+  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const effectiveVolume = muted ? 0 : volume;
+
+  // Always-visible active player deck even when idle
   if (!track) {
     return (
       <section className="rounded-2xl bg-[#14161B] border border-white/[0.08] overflow-hidden">
@@ -569,26 +655,24 @@ export function HostPlayer({
             </div>
 
             <div className="min-w-0 flex-1 space-y-2">
-              <p className="text-xs font-medium text-amber-400">Активный плеер хоста · ожидание</p>
+              <p className="text-xs font-medium text-amber-400">Плеер хоста · готов к запуску</p>
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#F4F3EF]">
-                Плеер готов к воспроизведению
+                Выберите первый трек или покажите QR гостям
               </h2>
               <p className="text-sm text-[#9B9EA8] leading-relaxed max-w-lg">
-                Добавьте трек прямо сюда или покажите QR-код гостям — одобренные песни автоматически включатся в этом плеере и пойдут по очереди.
+                Песни играют целиком прямо в этом плеере с синхронизированным текстом караоке и автоматически сменяют друг друга по очереди.
               </p>
             </div>
           </div>
 
-          {/* Idle Timeline */}
-          <div className="space-y-1.5 opacity-55">
-            <div className="w-full h-1 rounded-full bg-white/[0.12]" />
+          <div className="space-y-1.5 opacity-45">
+            <div className="w-full h-1.5 rounded-full bg-white/[0.12]" />
             <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#7F828E]">
               <span>0:00</span>
               <span>0:00</span>
             </div>
           </div>
 
-          {/* Active Deck Transport & Quick Launch */}
           <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-white/[0.07]">
             <div className="flex items-center gap-2.5">
               <button
@@ -602,7 +686,7 @@ export function HostPlayer({
               <button
                 type="button"
                 onClick={onOpenAddModal}
-                aria-label="Выбрать и включить первый трек"
+                aria-label="Выбрать и включить трек"
                 className="w-12 h-12 rounded-full bg-amber-500 hover:bg-amber-400 text-[#0C0D10] flex items-center justify-center transition-colors shrink-0"
               >
                 <Play className="w-5 h-5 fill-current ml-0.5" />
@@ -624,7 +708,7 @@ export function HostPlayer({
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0C0D10] font-semibold text-xs transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4" />
-                Включить трек
+                Найти или добавить трек
               </button>
               <button
                 type="button"
@@ -668,16 +752,14 @@ export function HostPlayer({
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#9B9EA8]">
               <span className="text-amber-400 font-medium">
-                {isPlaying ? 'Играет на колонках' : 'На паузе'}
+                {isPlaying ? 'Играет полностью' : isBuffering ? 'Загрузка трека...' : 'На паузе'}
               </span>
               <span aria-hidden="true">·</span>
               <span>{track.providerLabel}</span>
-              <span aria-hidden="true">·</span>
-              <span>от {track.submittedBy}</span>
               {hasNativeControls ? (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-emerald-400/90">Автоочередь</span>
+                  <span className="text-emerald-400/90">Автопереход очереди</span>
                 </>
               ) : null}
             </div>
@@ -690,13 +772,26 @@ export function HostPlayer({
 
             {track.note ? (
               <p className="text-xs text-amber-200/80 pt-0.5 line-clamp-2">
-                Комментарий гостя: «{track.note}»
+                Комментарий: «{track.note}»
               </p>
             ) : null}
           </div>
 
-          {/* Contextual In-Player Mode Controls (No external site redirects!) */}
+          {/* Contextual In-Player View Toggle */}
           <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setKaraokeOpen((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                karaokeOpen
+                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                  : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.08] text-[#D6D8DF]'
+              }`}
+            >
+              <Mic className="w-3.5 h-3.5" />
+              {karaokeOpen ? 'Караоке вкл.' : 'Караоке'}
+            </button>
+
             {engineMode === 'youtube' ? (
               <button
                 type="button"
@@ -704,11 +799,11 @@ export function HostPlayer({
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-[#D6D8DF] transition-colors whitespace-nowrap shrink-0"
               >
                 {showVideo ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                {showVideo ? 'Скрыть клип' : 'Показать клип'}
+                {showVideo ? 'Скрыть клип' : 'Клип'}
               </button>
             ) : null}
 
-            {hasBothAudioAndWidget ? (
+            {hasWidgetSwitch ? (
               <div className="inline-flex items-center p-0.5 rounded-lg bg-[#0C0D10] border border-white/[0.08]">
                 <button
                   type="button"
@@ -717,7 +812,7 @@ export function HostPlayer({
                     !preferWidget ? 'bg-[#1F222A] text-[#F4F3EF]' : 'text-[#8D909B] hover:text-[#F4F3EF]'
                   }`}
                 >
-                  Аудиоплеер
+                  Плеер
                 </button>
                 <button
                   type="button"
@@ -733,11 +828,11 @@ export function HostPlayer({
           </div>
         </div>
 
-        {/* Autoplay unlock prompt (only if browser policy pauses initial unclicked audio) */}
+        {/* Autoplay unlock notice (only once before host interacts) */}
         {autoplayBlocked && hasNativeControls ? (
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-sm">
             <span className="text-amber-100">
-              Нажмите «Включить звук» один раз — дальше очередь будет играть автоматически.
+              Нажмите «Включить звук» один раз — дальше все треки из очереди будут запускаться сами.
             </span>
             <button
               type="button"
@@ -749,27 +844,27 @@ export function HostPlayer({
           </div>
         ) : null}
 
-        {fallbackLoading ? (
+        {searchingBackup ? (
           <div className="flex items-center gap-2 text-xs text-amber-300">
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            Подбираем прямой аудиопоток для встроенного плеера...
+            Подбираем доступную полную версию трека...
           </div>
         ) : null}
 
-        {/* Hidden or visible YouTube engine mount */}
-        {engineMode === 'youtube' && track.videoId ? (
+        {/* Offscreen full-size (320x180) or visible YouTube full-track mount — never 1px x 1px */}
+        {engineMode === 'youtube' && activeVideoId ? (
           <div
             className={
               showVideo
                 ? 'w-full aspect-video rounded-xl overflow-hidden bg-black border border-white/10'
-                : 'w-px h-px overflow-hidden opacity-0 pointer-events-none absolute -z-10'
+                : 'fixed -left-[9999px] top-0 w-[320px] h-[180px] pointer-events-none'
             }
           >
             <div ref={ytMountRef} className="w-full h-full" />
           </div>
         ) : null}
 
-        {/* Native HTML5 Audio engine */}
+        {/* Native HTML5 Audio engine (with automatic upgrade if an old 30s preview URL is encountered) */}
         {engineMode === 'audio' && activeAudioUrl && isSafeHttpUrl(activeAudioUrl) ? (
           <audio
             ref={audioRef}
@@ -777,30 +872,55 @@ export function HostPlayer({
             src={activeAudioUrl}
             onPlay={() => {
               setIsPlaying(true);
+              setIsBuffering(false);
               setAutoplayBlocked(false);
             }}
             onPause={() => setIsPlaying(false)}
+            onWaiting={() => setIsBuffering(true)}
+            onPlaying={() => setIsBuffering(false)}
             onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-            onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+            onLoadedMetadata={(e) => {
+              const dur = e.currentTarget.duration || 0;
+              if (dur > 0 && dur <= 32 && !searchedExtraBackupsRef.current) {
+                searchedExtraBackupsRef.current = true;
+                e.currentTarget.pause();
+                setSearchingBackup(true);
+                const q = `${track.artist || ''} ${track.title}`.trim();
+                searchTracks(q)
+                  .then(({ tracks }) => {
+                    const fullIds = tracks.map((t) => t.videoId).filter((id): id is string => Boolean(id));
+                    if (fullIds.length > 0) {
+                      setVideoCandidateList(fullIds);
+                      setVideoCandidateIdx(0);
+                    } else {
+                      setDuration(dur);
+                    }
+                  })
+                  .catch(() => setDuration(dur))
+                  .finally(() => setSearchingBackup(false));
+                return;
+              }
+              setDuration(dur);
+            }}
             onEnded={() => handleEngineFinished(track.id)}
             className="hidden"
           />
         ) : null}
 
-        {/* Hidden SoundCloud Widget driven by our unified player controls */}
+        {/* Offscreen SoundCloud Widget controlled by unified deck */}
         {engineMode === 'soundcloud' && track.embedUrl && isSafeHttpUrl(track.embedUrl) ? (
           <iframe
             ref={scIframeRef}
             title={track.title}
             src={track.embedUrl}
-            width="100%"
+            width="320"
             height="166"
             allow="autoplay"
-            className="w-px h-px overflow-hidden opacity-0 pointer-events-none absolute -z-10 border-0"
+            className="fixed -left-[9999px] top-0 w-[320px] h-[166px] pointer-events-none border-0"
           />
         ) : null}
 
-        {/* Embedded Service Player (e.g. Yandex Music iframe or toggled Spotify/Apple widget) */}
+        {/* Optional service embed player (e.g. RuTube / Yandex widget when toggled) */}
         {engineMode === 'embed' && track.embedUrl && isSafeHttpUrl(track.embedUrl) ? (
           <div className="rounded-xl overflow-hidden border border-white/[0.08] bg-[#0F1014]">
             <iframe
@@ -808,7 +928,7 @@ export function HostPlayer({
               title={track.title}
               src={track.embedUrl}
               width="100%"
-              height={track.provider === 'vimeo' ? '260' : track.provider === 'apple' ? '175' : '152'}
+              height={track.provider === 'vimeo' || track.provider === 'rutube' ? '260' : '152'}
               allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
               loading="lazy"
               className="block w-full border-0"
@@ -816,11 +936,11 @@ export function HostPlayer({
           </div>
         ) : null}
 
-        {/* In-Player Audio Matcher if a bare link without metadata couldn't auto-stream */}
+        {/* In-Player Full-Track Matcher if a bare VK link had no title */}
         {engineMode === 'unresolved' ? (
           <div className="p-4 rounded-xl bg-[#0C0D10] border border-white/[0.08] space-y-3">
             <p className="text-xs text-[#B4B7C0]">
-              Сервис {track.providerLabel} скрывает аудиопоток по этой ссылке. Найдите трек по названию — и он сразу заиграет в этом плеере:
+              Сервис {track.providerLabel} скрывает название по этой ссылке. Введите песню — и она сразу включится целиком в этом плеере:
             </p>
             <form onSubmit={handleInlineSearch} className="flex gap-2">
               <div className="relative flex-1">
@@ -838,7 +958,7 @@ export function HostPlayer({
                 disabled={inlineSearching || inlineQuery.trim().length < 2}
                 className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-[#0C0D10] font-semibold text-xs whitespace-nowrap"
               >
-                {inlineSearching ? 'Поиск...' : 'Найти аудио'}
+                {inlineSearching ? 'Поиск...' : 'Найти полную'}
               </button>
             </form>
             {inlineResults.length > 0 ? (
@@ -852,14 +972,24 @@ export function HostPlayer({
                       <TrackCover src={res.thumbnailUrl} alt={res.title} className="w-8 h-8 rounded" />
                       <div className="min-w-0">
                         <p className="text-xs font-medium text-[#F4F3EF] truncate">{res.title}</p>
-                        <p className="text-[11px] text-[#8D909B] truncate">{res.artist}</p>
+                        <p className="text-[11px] text-[#8D909B] truncate">
+                          {res.artist}
+                          {res.durationText ? ` · ${res.durationText}` : ''}
+                        </p>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => {
-                        if (res.audioUrl) {
-                          setFallbackAudioUrl(res.audioUrl);
+                        if (res.videoId) {
+                          setVideoCandidateList([
+                            res.videoId,
+                            ...(res.fallbackVideoIds ?? []),
+                          ]);
+                          setVideoCandidateIdx(0);
+                          setInlineResults([]);
+                        } else if (res.audioUrl) {
+                          setOverrideAudioUrl(res.audioUrl);
                           setInlineResults([]);
                         }
                       }}
@@ -874,27 +1004,37 @@ export function HostPlayer({
           </div>
         ) : null}
 
-        {/* Unified Interactive Seek Bar */}
+        {/* Filled Progress Timeline with always-interactive thumb */}
         {hasNativeControls ? (
           <div className="space-y-1.5">
-            <input
-              type="range"
-              min={0}
-              max={duration > 0 ? duration : 100}
-              step={0.5}
-              value={Math.min(currentTime, duration || 100)}
-              onChange={(e) => handleSeek(Number(e.target.value))}
-              aria-label="Перемотка трека"
-              className="console-range w-full"
-            />
+            <div className="relative h-5 flex items-center">
+              <div className="w-full h-1.5 rounded-full bg-white/[0.12] overflow-hidden pointer-events-none">
+                <div
+                  className="h-full bg-amber-500 rounded-full transition-[width] duration-200"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={duration > 0 ? duration : 100}
+                step={0.5}
+                value={Math.min(currentTime, duration || 100)}
+                onChange={(e) => handleSeek(Number(e.target.value))}
+                aria-label="Перемотка трека"
+                className="console-range console-range-overlay absolute inset-0 w-full"
+              />
+            </div>
             <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#8D909B]">
               <span>{formatTime(currentTime)}</span>
-              <span>{duration > 0 ? formatTime(duration) : '—:—'}</span>
+              <span>
+                {duration > 0 ? formatTime(duration) : track.durationText || '—:—'}
+              </span>
             </div>
           </div>
         ) : null}
 
-        {/* Unified Active Transport Deck */}
+        {/* Active Transport Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-white/[0.07]">
           <div className="flex items-center gap-2.5">
             <button
@@ -914,7 +1054,9 @@ export function HostPlayer({
                 aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
                 className="w-12 h-12 rounded-full bg-amber-500 hover:bg-amber-400 text-[#0C0D10] flex items-center justify-center transition-colors shrink-0 shadow-lg shadow-amber-500/15"
               >
-                {isPlaying ? (
+                {isBuffering && !isPlaying ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : isPlaying ? (
                   <Pause className="w-5 h-5 fill-current" />
                 ) : (
                   <Play className="w-5 h-5 fill-current ml-0.5" />
@@ -962,25 +1104,49 @@ export function HostPlayer({
                   <Volume2 className="w-4 h-4" />
                 )}
               </button>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={muted ? 0 : volume}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  setVolume(next);
-                  if (next > 0 && muted) setMuted(false);
-                }}
-                aria-label="Громкость колонок"
-                className="console-range flex-1"
-              />
+              <div className="relative flex-1 h-5 flex items-center">
+                <div className="w-full h-1.5 rounded-full bg-white/[0.12] overflow-hidden pointer-events-none">
+                  <div
+                    className="h-full bg-amber-500 rounded-full"
+                    style={{ width: `${effectiveVolume}%` }}
+                  />
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={effectiveVolume}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setVolume(next);
+                    if (next > 0 && muted) setMuted(false);
+                  }}
+                  aria-label="Громкость колонок"
+                  className="console-range console-range-overlay absolute inset-0 w-full"
+                />
+              </div>
               <span className="text-xs font-mono tabular-nums text-[#8D909B] w-8 text-right">
-                {muted ? 0 : volume}
+                {effectiveVolume}
               </span>
             </div>
           ) : null}
         </div>
+
+        {/* Synced Karaoke Lyrics Insert */}
+        {karaokeOpen ? (
+          <KaraokeInsert
+            track={track}
+            currentTime={currentTime}
+            duration={duration}
+            isPlaying={isPlaying}
+            canSeek={hasNativeControls}
+            queueLength={queueLength}
+            onSeek={handleSeek}
+            onTogglePlay={handleTogglePlay}
+            onSkipNext={onSkipNext}
+            onSkipPrev={handlePrevOrRestart}
+          />
+        ) : null}
       </div>
     </section>
   );
