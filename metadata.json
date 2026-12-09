@@ -1,0 +1,6 @@
+{
+  "name": "Эфир — Общий музыкальный плеер",
+  "description": "Музыкальный плеер для хоста с колонками: гости сканируют QR-код, отправляют треки по ссылке с любого сервиса, а хост модерирует и включает их по очереди.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
