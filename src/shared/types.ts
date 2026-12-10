@@ -225,8 +225,20 @@ export interface RoomSettings {
   moderationEnabled: boolean;
   allowGuestNotes: boolean;
   maxPendingPerGuest: number;
+  /** 0 = unlimited; 1..50 = max tracks a guest can submit in one session */
+  maxTracksPerGuestSession: number;
   guestTimeoutSec: number;
   crossfade: CrossfadeSettings;
+}
+
+export interface GuestSessionInfo {
+  startedAt: number;
+  expiresAt: number;
+  timeoutSec: number;
+  tracksSubmitted: number;
+  maxTracks: number;
+  remainingTracks: number | null;
+  expired: boolean;
 }
 
 export interface PlaybackTelemetry {
@@ -283,11 +295,15 @@ export interface JoinCodeLookupResponse {
   role: 'guest' | 'screen';
   room: PublicRoomState;
   screenCode?: string;
+  guestSession?: GuestSessionInfo;
 }
 
 export const DEFAULT_GUEST_TIMEOUT_SEC = 120;
 export const MIN_GUEST_TIMEOUT_SEC = 30;
 export const MAX_GUEST_TIMEOUT_SEC = 1800;
+
+export const DEFAULT_MAX_TRACKS_PER_GUEST_SESSION = 0;
+export const MAX_TRACKS_PER_GUEST_SESSION_LIMIT = 50;
 
 export const DEFAULT_CROSSFADE_ENABLED = true;
 export const DEFAULT_CROSSFADE_SEC = 6;
@@ -458,7 +474,14 @@ export type ServerWsMessage =
     }
   | { type: 'playback:command'; command: RemotePlaybackCommand }
   | { type: 'playback:telemetry'; telemetry: PlaybackTelemetry }
-  | { type: 'session:info'; expiresAt: number; timeoutSec: number }
+  | {
+      type: 'session:info';
+      expiresAt: number;
+      timeoutSec: number;
+      tracksSubmitted?: number;
+      maxTracks?: number;
+      remainingTracks?: number | null;
+    }
   | { type: 'session:expired'; reason: string }
   | { type: 'error'; message: string };
 

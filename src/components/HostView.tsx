@@ -25,7 +25,7 @@ import {
   Waves,
   X,
 } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   advanceNextTrack,
   approveTrack,
@@ -41,8 +41,10 @@ import {
   rejectTrack,
   removeTrack,
   requeueTrack,
+  resetGuestLimits,
   updateRoomSettings,
 } from '../lib/api';
+import { loadHostUiState, saveHostUiState } from '../lib/storage';
 import {
   DEFAULT_SCREEN_EFFECTS,
   type CrossfadeSettings,
@@ -109,8 +111,11 @@ export function HostView({
   onSwitchToGuestPreview,
   onLeaveHost,
 }: HostViewProps) {
-  const [activeTab, setActiveTab] = useState<ModeratorTab>('moderation');
-  const [screenSubTab, setScreenSubTab] = useState<ScreenStudioSubTab>('layout');
+  const savedUi = loadHostUiState(room.code);
+  const [activeTab, setActiveTab] = useState<ModeratorTab>(savedUi.activeTab ?? 'moderation');
+  const [screenSubTab, setScreenSubTab] = useState<ScreenStudioSubTab>(
+    savedUi.screenSubTab ?? 'layout'
+  );
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addModalMode, setAddModalMode] = useState<AddTrackModalMode>('search');
   const openAddModal = (mode: AddTrackModalMode = 'search') => {
@@ -124,13 +129,31 @@ export function HostView({
   const [actionError, setActionError] = useState<string | null>(null);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(room.name);
+  const [guestLimitInput, setGuestLimitInput] = useState<string>(() =>
+    String(room.settings.maxTracksPerGuestSession ?? 0)
+  );
+  const [guestLimitNotice, setGuestLimitNotice] = useState<string | null>(null);
 
   // Moderator's separate custom lyrics draft studio
-  const [lyricsTitleDraft, setLyricsTitleDraft] = useState('');
-  const [lyricsTextDraft, setLyricsTextDraft] = useState('');
-  const [bindLyricsToTrack, setBindLyricsToTrack] = useState(true);
+  const [lyricsTitleDraft, setLyricsTitleDraft] = useState(savedUi.lyricsTitleDraft ?? '');
+  const [lyricsTextDraft, setLyricsTextDraft] = useState(savedUi.lyricsTextDraft ?? '');
+  const [bindLyricsToTrack, setBindLyricsToTrack] = useState(savedUi.bindLyricsToTrack ?? true);
   const [loadingTrackLyrics, setLoadingTrackLyrics] = useState(false);
   const [lyricsNotice, setLyricsNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    saveHostUiState(room.code, {
+      activeTab,
+      screenSubTab,
+      lyricsTextDraft,
+      lyricsTitleDraft,
+      bindLyricsToTrack,
+    });
+  }, [room.code, activeTab, screenSubTab, lyricsTextDraft, lyricsTitleDraft, bindLyricsToTrack]);
+
+  useEffect(() => {
+    setGuestLimitInput(String(room.settings.maxTracksPerGuestSession ?? 0));
+  }, [room.settings.maxTracksPerGuestSession]);
 
   const guestJoinUrl = `${window.location.origin}/?join=${encodeURIComponent(room.code)}`;
   const screenJoinUrl = room.screenCode
@@ -214,6 +237,21 @@ export function HostView({
     runHostAction(`timeout-${sec}`, () =>
       updateRoomSettings(room.code, { guestTimeoutSec: sec }, hostToken)
     );
+  };
+
+  const handleChangeGuestTrackLimit = (limit: number) => {
+    const safeLimit = Math.max(0, Math.min(50, Math.round(limit)));
+    setGuestLimitInput(String(safeLimit));
+    setGuestLimitNotice(null);
+    runHostAction(`guest-limit-${safeLimit}`, () =>
+      updateRoomSettings(room.code, { maxTracksPerGuestSession: safeLimit }, hostToken)
+    );
+  };
+
+  const handleResetGuestTrackCounters = async () => {
+    setGuestLimitNotice(null);
+    await runHostAction('reset-guest-limits', () => resetGuestLimits(room.code, hostToken));
+    setGuestLimitNotice('Счётчики загруженных треков у активных гостей обнулены.');
   };
 
   const handleUpdateScreenDisplay = (patch: Partial<ScreenDisplayConfig>) => {
@@ -1107,6 +1145,94 @@ export function HostView({
                           })}
                         </div>
                       </div>
+
+                      <div className="pt-5 border-t border-white/[0.07] space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <h3 className="text-sm font-bold text-slate-100">
+                              Лимит треков на гостя за одну сессию
+                            </h3>
+                            <p className="text-xs text-slate-400 mt-0.5 max-w-xl">
+                              Ограничение хранится на сервере и привязано к сессии гостя — обычное обновление страницы (F5) не сбрасывает счётчик и таймер.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busyId === 'reset-guest-limits'}
+                            onClick={handleResetGuestTrackCounters}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.09] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Сбросить счётчики гостей
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(
+                            [
+                              { value: 0, label: 'Без лимита' },
+                              { value: 1, label: '1' },
+                              { value: 2, label: '2' },
+                              { value: 3, label: '3' },
+                              { value: 5, label: '5' },
+                              { value: 10, label: '10' },
+                              { value: 15, label: '15' },
+                              { value: 20, label: '20' },
+                            ] as const
+                          ).map((preset) => {
+                            const active =
+                              (room.settings.maxTracksPerGuestSession ?? 0) === preset.value;
+                            return (
+                              <button
+                                key={preset.value}
+                                type="button"
+                                onClick={() => handleChangeGuestTrackLimit(preset.value)}
+                                className={`px-3.5 py-2 rounded-xl border text-xs font-medium font-mono tabular-nums transition-colors whitespace-nowrap ${
+                                  active
+                                    ? 'bg-teal-400 text-[#061314] border-teal-400 font-semibold'
+                                    : 'bg-[#090E14] hover:bg-[#172130] border-white/[0.09] text-slate-300'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            );
+                          })}
+
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const num = Number(guestLimitInput);
+                              if (Number.isFinite(num)) {
+                                handleChangeGuestTrackLimit(num);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 ml-auto"
+                          >
+                            <label htmlFor="guest-track-limit-custom" className="text-xs text-slate-400">
+                              Своё:
+                            </label>
+                            <input
+                              id="guest-track-limit-custom"
+                              type="number"
+                              min={0}
+                              max={50}
+                              value={guestLimitInput}
+                              onChange={(e) => setGuestLimitInput(e.target.value)}
+                              className="w-16 px-2.5 py-1.5 rounded-lg bg-[#090E14] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-xs font-mono text-slate-100"
+                            />
+                            <button
+                              type="submit"
+                              className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.09] text-xs font-medium text-slate-200 transition-colors"
+                            >
+                              ОК
+                            </button>
+                          </form>
+                        </div>
+
+                        {guestLimitNotice ? (
+                          <p className="text-xs text-emerald-300">{guestLimitNotice}</p>
+                        ) : null}
+                      </div>
                     </div>
                   ) : null}
                 </div>
@@ -1217,7 +1343,10 @@ export function HostView({
                 <div>
                   <h2 className="text-base font-bold text-slate-50">QR-код для гостей</h2>
                   <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                    Сессия гостя: {formatTimeoutShort(room.settings.guestTimeoutSec)}
+                    Сессия гостя: {formatTimeoutShort(room.settings.guestTimeoutSec)} ·{' '}
+                    {(room.settings.maxTracksPerGuestSession ?? 0) > 0
+                      ? `Лимит: ${room.settings.maxTracksPerGuestSession} трек.`
+                      : 'Без лимита треков'}
                   </p>
                 </div>
                 <button

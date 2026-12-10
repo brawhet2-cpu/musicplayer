@@ -11,6 +11,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { resolvePlaylistUrl, submitTracksBulk } from '../lib/api';
 import type {
+  GuestSessionInfo,
   PlaylistTrackCandidate,
   PublicRoomState,
   ResolvedPlaylistResponse,
@@ -26,7 +27,7 @@ interface PlaylistBulkImporterProps {
   isHost: boolean;
   moderationEnabled?: boolean;
   initialPlaylistUrl?: string;
-  onAdded: (room: PublicRoomState, summary: string) => void;
+  onAdded: (room: PublicRoomState, summary: string, guestSession?: GuestSessionInfo) => void;
 }
 
 export function isLikelyPlaylistLinkClient(raw: string): boolean {
@@ -55,7 +56,8 @@ export function PlaylistBulkImporter({
   initialPlaylistUrl = '',
   onAdded,
 }: PlaylistBulkImporterProps) {
-  const safeLimit = Math.max(1, Math.min(30, maxSelectable));
+  const safeLimit = Math.max(0, Math.min(40, maxSelectable));
+  const quotaExhausted = safeLimit <= 0;
 
   const [subMode, setSubMode] = useState<'url' | 'list'>('url');
   const [playlistUrl, setPlaylistUrl] = useState(initialPlaylistUrl);
@@ -121,8 +123,12 @@ export function PlaylistBulkImporter({
       if (next.has(id)) {
         next.delete(id);
       } else {
+        if (safeLimit <= 0) {
+          setError('Лимит треков за текущую сессию исчерпан.');
+          return prev;
+        }
         if (next.size >= safeLimit) {
-          setError(`За один раз можно добавить до ${safeLimit} треков.`);
+          setError(`Можно добавить не более ${safeLimit} треков.`);
           return prev;
         }
         next.add(id);
@@ -178,7 +184,7 @@ export function PlaylistBulkImporter({
         ? `Отправлено на модерацию: ${res.addedCount}${skippedPart}.`
         : `Добавлено треков в эфир: ${res.addedCount}${skippedPart}.`;
 
-      onAdded(res.room, summary);
+      onAdded(res.room, summary, res.guestSession);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось добавить выбранные треки.');
     } finally {
@@ -188,6 +194,10 @@ export function PlaylistBulkImporter({
 
   const handleSubmitLines = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (quotaExhausted) {
+      setError('Лимит треков за текущую сессию исчерпан.');
+      return;
+    }
     if (parsedLines.length === 0) {
       setError('Добавьте хотя бы одну строку с названием песни или ссылкой.');
       return;
@@ -213,7 +223,7 @@ export function PlaylistBulkImporter({
         : `Добавлено треков в эфир: ${res.addedCount}${skippedPart}.`;
 
       setBulkText('');
-      onAdded(res.room, summary);
+      onAdded(res.room, summary, res.guestSession);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось добавить список песен.');
     } finally {
@@ -412,7 +422,7 @@ export function PlaylistBulkImporter({
                 </span>
                 <button
                   type="button"
-                  disabled={submitting || selectedIds.size === 0}
+                  disabled={submitting || selectedIds.size === 0 || quotaExhausted}
                   onClick={handleSubmitPlaylist}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 disabled:opacity-45 text-[#061314] font-semibold text-xs transition-colors whitespace-nowrap"
                 >
@@ -423,7 +433,9 @@ export function PlaylistBulkImporter({
                   )}
                   {submitting
                     ? 'Подбираем полные треки…'
-                    : `${actionVerb} (${selectedIds.size})`}
+                    : quotaExhausted
+                      ? 'Лимит исчерпан'
+                      : `${actionVerb} (${selectedIds.size})`}
                 </button>
               </div>
             </div>
@@ -456,7 +468,7 @@ export function PlaylistBulkImporter({
 
           <button
             type="submit"
-            disabled={submitting || parsedLines.length === 0}
+            disabled={submitting || parsedLines.length === 0 || quotaExhausted}
             className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-400 hover:bg-teal-300 disabled:opacity-45 text-[#061314] font-semibold text-sm transition-colors"
           >
             {submitting ? (
@@ -466,7 +478,9 @@ export function PlaylistBulkImporter({
             )}
             {submitting
               ? 'Подбираем и добавляем треки…'
-              : `${actionVerb} списком (${parsedLines.length})`}
+              : quotaExhausted
+                ? 'Лимит треков за сессию исчерпан'
+                : `${actionVerb} списком (${parsedLines.length})`}
           </button>
         </form>
       )}

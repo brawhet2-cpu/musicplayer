@@ -298,9 +298,13 @@ async function resolveYouTubePlaylist(parsed: URL): Promise<ResolvedPlaylistResp
   let coverUrl: string | null = null;
 
   // 1. Primary: parse ytInitialData from public playlist HTML
-  const html = await fetchTextSafe(canonicalUrl, {
-    Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+667',
-  });
+  const html = await fetchTextSafe(
+    canonicalUrl,
+    {
+      Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+667',
+    },
+    2_500_000
+  );
   if (html) {
     const initialData =
       extractJsonObjectAfter(html, 'var ytInitialData = ') ??
@@ -663,8 +667,99 @@ async function resolveAudiusPlaylist(parsed: URL): Promise<ResolvedPlaylistRespo
   };
 }
 
+let cachedSoundCloudClientId: { value: string; expiresAt: number } | null = null;
+
+async function extractSoundCloudClientId(
+  pageHtml: string,
+  hydration?: Array<Record<string, unknown>>
+): Promise<string | null> {
+  if (hydration) {
+    const apiClient = hydration.find((h) => h.hydratable === 'apiClient');
+    const apiData =
+      apiClient?.data && typeof apiClient.data === 'object'
+        ? (apiClient.data as Record<string, unknown>)
+        : null;
+    if (typeof apiData?.id === 'string' && /^[a-zA-Z0-9]{20,48}$/.test(apiData.id)) {
+      cachedSoundCloudClientId = {
+        value: apiData.id,
+        expiresAt: Date.now() + 6 * 60 * 60 * 1000,
+      };
+      return apiData.id;
+    }
+  }
+
+  if (cachedSoundCloudClientId && cachedSoundCloudClientId.expiresAt > Date.now()) {
+    return cachedSoundCloudClientId.value;
+  }
+
+  const inlineMatch = pageHtml.match(/client_id["']?\s*[:=]\s*["']([a-zA-Z0-9]{24,40})["']/);
+  if (inlineMatch?.[1]) {
+    cachedSoundCloudClientId = {
+      value: inlineMatch[1],
+      expiresAt: Date.now() + 12 * 60 * 60 * 1000,
+    };
+    return inlineMatch[1];
+  }
+
+  // SoundCloud places its public web client_id in one of the last a-v2.sndcdn.com/assets/*.js bundles
+  const scriptUrls = Array.from(
+    pageHtml.matchAll(/<script[^>]+src=["'](https:\/\/a-v2\.sndcdn\.com\/assets\/[^"']+\.js)["']/gi)
+  )
+    .map((m) => m[1])
+    .slice(-5)
+    .reverse();
+
+  for (const scriptUrl of scriptUrls) {
+    const js = await fetchTextSafe(scriptUrl, {}, 1_200_000);
+    if (!js) continue;
+    const match =
+      js.match(/client_id\s*:\s*["']([a-zA-Z0-9]{24,40})["']/) ??
+      js.match(/client_id=([a-zA-Z0-9]{24,40})/);
+    if (match?.[1]) {
+      cachedSoundCloudClientId = {
+        value: match[1],
+        expiresAt: Date.now() + 12 * 60 * 60 * 1000,
+      };
+      return match[1];
+    }
+  }
+  return null;
+}
+
+function buildSoundCloudCandidate(
+  item: Record<string, unknown>,
+  fallbackUrl: string,
+  fallbackCover: string | null,
+  idx: number
+): PlaylistTrackCandidate | null {
+  const trackTitle = sanitizeText(item.title, '', 160);
+  if (!trackTitle) return null;
+  const userObj =
+    item.user && typeof item.user === 'object' ? (item.user as Record<string, unknown>) : null;
+  const artist = sanitizeText(userObj?.username, 'SoundCloud', 100);
+  const permalink = safeHttpsUrl(item.permalink_url) ?? fallbackUrl;
+  const art = safeHttpsUrl(
+    typeof item.artwork_url === 'string'
+      ? item.artwork_url.replace('-large.', '-t500x500.')
+      : null
+  );
+  return {
+    id: makeCandidateId(String(item.id ?? permalink), idx),
+    url: permalink,
+    provider: 'soundcloud',
+    providerLabel: 'SoundCloud',
+    title: trackTitle,
+    artist,
+    durationText: formatDurationMs(item.duration),
+    thumbnailUrl: art ?? fallbackCover,
+    videoId: null,
+    audioUrl: null,
+    embedUrl: null,
+  };
+}
+
 async function resolveSoundCloudPlaylist(parsed: URL): Promise<ResolvedPlaylistResponse> {
-  const html = await fetchTextSafe(parsed.toString(), {}, 700_000);
+  const html = await fetchTextSafe(parsed.toString(), {}, 1_200_000);
   if (!html) {
     throw new Error('Не удалось загрузить плейлист SoundCloud.');
   }
@@ -672,6 +767,7 @@ async function resolveSoundCloudPlaylist(parsed: URL): Promise<ResolvedPlaylistR
   let title = 'Плейлист SoundCloud';
   let coverUrl: string | null = null;
   const tracks: PlaylistTrackCandidate[] = [];
+  const seenUrls = new Set<string>();
 
   const hydrationMatch = html.match(/window\.__sc_hydration\s*=\s*(\[[\s\S]*?\]);\s*<\/script>/i);
   if (hydrationMatch) {
@@ -689,36 +785,85 @@ async function resolveSoundCloudPlaylist(parsed: URL): Promise<ResolvedPlaylistR
             ? data.artwork_url.replace('-large.', '-t500x500.')
             : null
         );
-        const rawTracks = Array.isArray(data.tracks) ? data.tracks : [];
+
+        // SoundCloud __sc_hydration only hydrates the first 5 tracks with full metadata;
+        // tracks 6..N are bare { id: 123456 } stubs that must be fetched via api-v2/tracks?ids=...
+        const rawTracks = (Array.isArray(data.tracks) ? data.tracks : []).slice(
+          0,
+          MAX_PLAYLIST_TRACKS
+        );
+        const hydratedById = new Map<string, Record<string, unknown>>();
+        const missingIds: string[] = [];
+
         for (const raw of rawTracks) {
           if (!raw || typeof raw !== 'object') continue;
           const item = raw as Record<string, unknown>;
-          const trackTitle = sanitizeText(item.title, '', 160);
-          if (!trackTitle) continue;
-          const userObj =
-            item.user && typeof item.user === 'object'
-              ? (item.user as Record<string, unknown>)
-              : null;
-          const artist = sanitizeText(userObj?.username, 'SoundCloud', 100);
-          const permalink = safeHttpsUrl(item.permalink_url) ?? parsed.toString();
-          const art = safeHttpsUrl(
-            typeof item.artwork_url === 'string'
-              ? item.artwork_url.replace('-large.', '-t500x500.')
-              : null
+          const idStr =
+            typeof item.id === 'number' || typeof item.id === 'string' ? String(item.id) : '';
+          if (sanitizeText(item.title, '', 160)) {
+            if (idStr) hydratedById.set(idStr, item);
+          } else if (idStr && /^\d+$/.test(idStr)) {
+            missingIds.push(idStr);
+          }
+        }
+
+        if (missingIds.length > 0) {
+          const clientId = await extractSoundCloudClientId(html, hydration);
+          if (clientId) {
+            try {
+              const controller = new AbortController();
+              const timeout = setTimeout(() => controller.abort(), PLAYLIST_FETCH_TIMEOUT_MS);
+              try {
+                const apiRes = await fetch(
+                  `https://api-v2.soundcloud.com/tracks?ids=${encodeURIComponent(missingIds.join(','))}&client_id=${encodeURIComponent(clientId)}`,
+                  {
+                    headers: {
+                      Accept: 'application/json',
+                      'User-Agent':
+                        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+                    },
+                    signal: controller.signal,
+                  }
+                );
+                if (apiRes.ok) {
+                  const arr = (await apiRes.json()) as unknown;
+                  if (Array.isArray(arr)) {
+                    for (const entry of arr) {
+                      if (!entry || typeof entry !== 'object') continue;
+                      const obj = entry as Record<string, unknown>;
+                      const idStr =
+                        typeof obj.id === 'number' || typeof obj.id === 'string'
+                          ? String(obj.id)
+                          : '';
+                      if (idStr) hydratedById.set(idStr, obj);
+                    }
+                  }
+                }
+              } finally {
+                clearTimeout(timeout);
+              }
+            } catch {
+              // Fall through to noscript HTML merge below
+            }
+          }
+        }
+
+        for (const raw of rawTracks) {
+          if (!raw || typeof raw !== 'object') continue;
+          const item = raw as Record<string, unknown>;
+          const idStr =
+            typeof item.id === 'number' || typeof item.id === 'string' ? String(item.id) : '';
+          const fullItem = (idStr ? hydratedById.get(idStr) : undefined) ?? item;
+          const candidate = buildSoundCloudCandidate(
+            fullItem,
+            parsed.toString(),
+            coverUrl,
+            tracks.length
           );
-          tracks.push({
-            id: makeCandidateId(String(item.id ?? permalink), tracks.length),
-            url: permalink,
-            provider: 'soundcloud',
-            providerLabel: 'SoundCloud',
-            title: trackTitle,
-            artist,
-            durationText: formatDurationMs(item.duration),
-            thumbnailUrl: art ?? coverUrl,
-            videoId: null,
-            audioUrl: null,
-            embedUrl: null,
-          });
+          if (candidate) {
+            tracks.push(candidate);
+            seenUrls.add(candidate.url.toLowerCase());
+          }
           if (tracks.length >= MAX_PLAYLIST_TRACKS) break;
         }
       }
@@ -727,12 +872,16 @@ async function resolveSoundCloudPlaylist(parsed: URL): Promise<ResolvedPlaylistR
     }
   }
 
-  // Fallback: parse public noscript track list links in SoundCloud HTML
-  if (tracks.length === 0) {
-    const ogTitle = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1];
-    if (ogTitle) title = sanitizeText(ogTitle, title, 140);
-    const ogImage = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)?.[1];
-    coverUrl = safeHttpsUrl(ogImage);
+  // Merge public noscript track list links in SoundCloud HTML (covers remaining tracks if API hydration skipped)
+  if (tracks.length < MAX_PLAYLIST_TRACKS) {
+    if (title === 'Плейлист SoundCloud') {
+      const ogTitle = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1];
+      if (ogTitle) title = sanitizeText(ogTitle, title, 140);
+    }
+    if (!coverUrl) {
+      const ogImage = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)?.[1];
+      coverUrl = safeHttpsUrl(ogImage);
+    }
 
     const itemMatches = html.matchAll(
       /<article[^>]*itemprop=["']track["'][\s\S]*?<a[^>]+itemprop=["']url["'][^>]+href=["']([^"']+)["'][^>]*>([^<]+)<\/a>/gi
@@ -742,6 +891,8 @@ async function resolveSoundCloudPlaylist(parsed: URL): Promise<ResolvedPlaylistR
       const trackTitle = sanitizeText(m[2], '', 160);
       if (!trackTitle) continue;
       const fullUrl = relHref.startsWith('http') ? relHref : `https://soundcloud.com${relHref}`;
+      if (seenUrls.has(fullUrl.toLowerCase())) continue;
+      seenUrls.add(fullUrl.toLowerCase());
       const artistSlug = relHref.split('/').filter(Boolean)[0] ?? 'SoundCloud';
       tracks.push({
         id: makeCandidateId(fullUrl, tracks.length),

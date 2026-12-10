@@ -5,6 +5,7 @@ import {
   DEFAULT_CROSSFADE_ENABLED,
   DEFAULT_CROSSFADE_SEC,
   DEFAULT_GUEST_TIMEOUT_SEC,
+  DEFAULT_MAX_TRACKS_PER_GUEST_SESSION,
   DEFAULT_SCREEN_EFFECTS,
   DEFAULT_SCREEN_WIDGET_STYLES,
   DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
@@ -13,6 +14,7 @@ import {
   LYRICS_WIDGET_STYLES,
   MAX_CROSSFADE_SEC,
   MAX_GUEST_TIMEOUT_SEC,
+  MAX_TRACKS_PER_GUEST_SESSION_LIMIT,
   MIN_CROSSFADE_SEC,
   MIN_GUEST_TIMEOUT_SEC,
   PLAYER_WIDGET_STYLES,
@@ -26,6 +28,7 @@ import {
   type CrossfadeSettings,
   type CustomLyricsPayload,
   type CustomThemeColors,
+  type GuestSessionInfo,
   type LyricLine,
   type LyricsWidgetStyle,
   type PlayerWidgetStyle,
@@ -58,6 +61,12 @@ import {
   normalizeWindowFramesMap,
 } from '../src/shared/screenThemes.ts';
 
+interface StoredGuestSession {
+  startedAt: number;
+  expiresAt: number;
+  tracksSubmitted: number;
+}
+
 interface StoredRoom {
   code: string;
   screenCode: string;
@@ -73,6 +82,7 @@ interface StoredRoom {
   queue: TrackItem[];
   pending: TrackItem[];
   history: TrackItem[];
+  guestSessions: Record<string, StoredGuestSession>;
   createdAt: number;
   updatedAt: number;
 }
@@ -81,7 +91,50 @@ const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MAX_ROOMS = 80;
 const MAX_HISTORY = 50;
 const MAX_QUEUE_SIZE = 100;
-const MAX_PENDING_SIZE = 60;
+const MAX_PENDING_SIZE = 100;
+const DEFAULT_MAX_PENDING_PER_GUEST = 40;
+const MAX_STORED_GUEST_SESSIONS_PER_ROOM = 300;
+const GUEST_SESSION_GC_MS = 24 * 60 * 60 * 1000;
+
+function clampMaxTracksPerGuestSession(
+  raw: unknown,
+  fallback = DEFAULT_MAX_TRACKS_PER_GUEST_SESSION
+): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+  return Math.max(0, Math.min(MAX_TRACKS_PER_GUEST_SESSION_LIMIT, Math.round(raw)));
+}
+
+function sanitizeGuestSessions(raw: unknown): Record<string, StoredGuestSession> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const now = Date.now();
+  const entries = Object.entries(raw as Record<string, unknown>)
+    .filter(([key, val]) => {
+      if (!key || key.length > 96 || !val || typeof val !== 'object') return false;
+      const s = val as Record<string, unknown>;
+      return (
+        typeof s.startedAt === 'number' &&
+        Number.isFinite(s.startedAt) &&
+        typeof s.expiresAt === 'number' &&
+        Number.isFinite(s.expiresAt) &&
+        now - s.expiresAt < GUEST_SESSION_GC_MS
+      );
+    })
+    .slice(-MAX_STORED_GUEST_SESSIONS_PER_ROOM);
+
+  const out: Record<string, StoredGuestSession> = {};
+  for (const [key, val] of entries) {
+    const s = val as Record<string, unknown>;
+    out[key] = {
+      startedAt: Number(s.startedAt),
+      expiresAt: Number(s.expiresAt),
+      tracksSubmitted:
+        typeof s.tracksSubmitted === 'number' && Number.isFinite(s.tracksSubmitted)
+          ? Math.max(0, Math.round(s.tracksSubmitted))
+          : 0,
+    };
+  }
+  return out;
+}
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.join(DATA_DIR, 'rooms.json');
@@ -383,7 +436,15 @@ export class RoomStore {
             settings: {
               moderationEnabled: rawRoom.settings?.moderationEnabled ?? true,
               allowGuestNotes: rawRoom.settings?.allowGuestNotes ?? true,
-              maxPendingPerGuest: rawRoom.settings?.maxPendingPerGuest ?? 5,
+              maxPendingPerGuest:
+                typeof rawRoom.settings?.maxPendingPerGuest === 'number' &&
+                rawRoom.settings.maxPendingPerGuest >= 10
+                  ? Math.min(60, Math.round(rawRoom.settings.maxPendingPerGuest))
+                  : DEFAULT_MAX_PENDING_PER_GUEST,
+              maxTracksPerGuestSession: clampMaxTracksPerGuestSession(
+                rawRoom.settings?.maxTracksPerGuestSession,
+                DEFAULT_MAX_TRACKS_PER_GUEST_SESSION
+              ),
               guestTimeoutSec: clampGuestTimeout(
                 rawRoom.settings?.guestTimeoutSec ?? DEFAULT_GUEST_TIMEOUT_SEC
               ),
@@ -406,6 +467,7 @@ export class RoomStore {
             queue: Array.isArray(rawRoom.queue) ? rawRoom.queue : [],
             pending: Array.isArray(rawRoom.pending) ? rawRoom.pending : [],
             history: Array.isArray(rawRoom.history) ? rawRoom.history : [],
+            guestSessions: sanitizeGuestSessions(rawRoom.guestSessions),
             createdAt: typeof rawRoom.createdAt === 'number' ? rawRoom.createdAt : Date.now(),
             updatedAt: typeof rawRoom.updatedAt === 'number' ? rawRoom.updatedAt : Date.now(),
           };
@@ -418,24 +480,44 @@ export class RoomStore {
     }
   }
 
+  private writeDiskSync(): void {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      const now = Date.now();
+      for (const room of this.rooms.values()) {
+        for (const [k, s] of Object.entries(room.guestSessions)) {
+          if (now - s.expiresAt > GUEST_SESSION_GC_MS) {
+            delete room.guestSessions[k];
+          }
+        }
+      }
+      const sorted = Array.from(this.rooms.values())
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, MAX_ROOMS);
+      const tmpPath = `${STORE_PATH}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(sorted, null, 2), 'utf8');
+      fs.renameSync(tmpPath, STORE_PATH);
+    } catch {
+      // Non-fatal persistence error
+    }
+  }
+
   private schedulePersist(): void {
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
-      try {
-        if (!fs.existsSync(DATA_DIR)) {
-          fs.mkdirSync(DATA_DIR, { recursive: true });
-        }
-        const sorted = Array.from(this.rooms.values())
-          .sort((a, b) => b.updatedAt - a.updatedAt)
-          .slice(0, MAX_ROOMS);
-        const tmpPath = `${STORE_PATH}.tmp`;
-        fs.writeFileSync(tmpPath, JSON.stringify(sorted, null, 2), 'utf8');
-        fs.renameSync(tmpPath, STORE_PATH);
-      } catch {
-        // Non-fatal persistence error
-      }
-    }, 350);
+      this.writeDiskSync();
+    }, 300);
+  }
+
+  public flushPersistSync(): void {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    this.writeDiskSync();
   }
 
   private generateUniqueCode(prefix = ''): string {
@@ -571,7 +653,8 @@ export class RoomStore {
       settings: {
         moderationEnabled: true,
         allowGuestNotes: true,
-        maxPendingPerGuest: 5,
+        maxPendingPerGuest: DEFAULT_MAX_PENDING_PER_GUEST,
+        maxTracksPerGuestSession: DEFAULT_MAX_TRACKS_PER_GUEST_SESSION,
         guestTimeoutSec: DEFAULT_GUEST_TIMEOUT_SEC,
         crossfade: {
           enabled: DEFAULT_CROSSFADE_ENABLED,
@@ -587,6 +670,7 @@ export class RoomStore {
       queue: [],
       pending: [],
       history: [],
+      guestSessions: {},
       createdAt: now,
       updatedAt: now,
     };
@@ -597,6 +681,101 @@ export class RoomStore {
     return { code, screenCode, hostToken };
   }
 
+  private formatGuestSessionInfo(
+    room: StoredRoom,
+    session: StoredGuestSession,
+    now = Date.now()
+  ): GuestSessionInfo {
+    const expired = session.expiresAt <= now;
+    const maxTracks = room.settings.maxTracksPerGuestSession;
+    const remainingTracks =
+      maxTracks > 0 ? Math.max(0, maxTracks - session.tracksSubmitted) : null;
+    return {
+      startedAt: session.startedAt,
+      expiresAt: session.expiresAt,
+      timeoutSec: room.settings.guestTimeoutSec,
+      tracksSubmitted: session.tracksSubmitted,
+      maxTracks,
+      remainingTracks: expired ? 0 : remainingTracks,
+      expired,
+    };
+  }
+
+  /**
+   * Server-authoritative guest session lookup/creation.
+   * Never resets expiresAt or tracksSubmitted while a session is still active (anti-refresh bypass).
+   * Renews only when the previous session has genuinely expired and renewIfExpired is true.
+   */
+  public getOrCreateGuestSession(
+    code: string,
+    guestKey: string,
+    options: { renewIfExpired?: boolean; allowCreate?: boolean } = {}
+  ): GuestSessionInfo | null {
+    const room = this.rooms.get(this.normalizeCode(code));
+    if (!room) return null;
+    const safeKey = guestKey.trim().slice(0, 96);
+    if (!safeKey) return null;
+
+    const now = Date.now();
+    const timeoutMs = room.settings.guestTimeoutSec * 1000;
+    const existing = room.guestSessions[safeKey];
+
+    if (existing) {
+      if (existing.expiresAt > now) {
+        return this.formatGuestSessionInfo(room, existing, now);
+      }
+      if (options.renewIfExpired) {
+        const fresh: StoredGuestSession = {
+          startedAt: now,
+          expiresAt: now + timeoutMs,
+          tracksSubmitted: 0,
+        };
+        room.guestSessions[safeKey] = fresh;
+        room.updatedAt = now;
+        this.schedulePersist();
+        return this.formatGuestSessionInfo(room, fresh, now);
+      }
+      return this.formatGuestSessionInfo(room, existing, now);
+    }
+
+    if (options.allowCreate === false) return null;
+
+    // Enforce bounded map size per room
+    const keys = Object.keys(room.guestSessions);
+    if (keys.length >= MAX_STORED_GUEST_SESSIONS_PER_ROOM) {
+      keys
+        .sort((a, b) => room.guestSessions[a].expiresAt - room.guestSessions[b].expiresAt)
+        .slice(0, Math.max(1, keys.length - MAX_STORED_GUEST_SESSIONS_PER_ROOM + 20))
+        .forEach((oldKey) => {
+          delete room.guestSessions[oldKey];
+        });
+    }
+
+    const created: StoredGuestSession = {
+      startedAt: now,
+      expiresAt: now + timeoutMs,
+      tracksSubmitted: 0,
+    };
+    room.guestSessions[safeKey] = created;
+    this.schedulePersist();
+    return this.formatGuestSessionInfo(room, created, now);
+  }
+
+  public resetGuestSessions(code: string): void {
+    const room = this.rooms.get(this.normalizeCode(code));
+    if (!room) throw new Error('Комната не найдена.');
+    const now = Date.now();
+    for (const [k, session] of Object.entries(room.guestSessions)) {
+      if (session.expiresAt > now) {
+        session.tracksSubmitted = 0;
+      } else {
+        delete room.guestSessions[k];
+      }
+    }
+    room.updatedAt = now;
+    this.schedulePersist();
+  }
+
   public submitTrack(params: {
     code: string;
     meta: ResolvedTrackMeta;
@@ -604,12 +783,28 @@ export class RoomStore {
     customArtist?: string;
     submittedBy: string;
     guestClientId: string;
+    guestSessionKey?: string;
     note: string;
     isHostDirect: boolean;
-  }): { track: TrackItem; requiresModeration: boolean } {
+  }): { track: TrackItem; requiresModeration: boolean; guestSession?: GuestSessionInfo } {
     const room = this.rooms.get(this.normalizeCode(params.code));
     if (!room) {
       throw new Error('Комната не найдена.');
+    }
+
+    const sessionKey = (params.guestSessionKey || params.guestClientId).trim().slice(0, 96);
+    if (!params.isHostDirect) {
+      const session = this.getOrCreateGuestSession(room.code, sessionKey, { allowCreate: true });
+      if (session?.expired) {
+        throw new Error(
+          'Время вашей сессии истекло. Нажмите «Подключиться снова», чтобы начать новую сессию.'
+        );
+      }
+      if (session && session.maxTracks > 0 && session.tracksSubmitted >= session.maxTracks) {
+        throw new Error(
+          `Лимит треков за сессию исчерпан (${session.tracksSubmitted} из ${session.maxTracks}). Дождитесь новой сессии или попросите модератора увеличить лимит.`
+        );
+      }
     }
 
     const requiresModeration = !params.isHostDirect && room.settings.moderationEnabled;
@@ -618,12 +813,16 @@ export class RoomStore {
       if (room.pending.length >= MAX_PENDING_SIZE) {
         throw new Error('Список модерации переполнен. Подождите немного.');
       }
+      const effectivePendingCap = Math.max(
+        room.settings.maxPendingPerGuest,
+        room.settings.maxTracksPerGuestSession || 0
+      );
       const guestPendingCount = room.pending.filter(
         (t) => t.guestClientId === params.guestClientId
       ).length;
-      if (guestPendingCount >= room.settings.maxPendingPerGuest) {
+      if (guestPendingCount >= effectivePendingCap) {
         throw new Error(
-          `У вас уже ${room.settings.maxPendingPerGuest} заявок на проверке. Дождитесь решения модератора.`
+          `У вас уже ${effectivePendingCap} заявок на проверке. Дождитесь решения модератора.`
         );
       }
     } else if (room.queue.length >= MAX_QUEUE_SIZE) {
@@ -669,9 +868,18 @@ export class RoomStore {
       }
     }
 
+    let guestSession: GuestSessionInfo | undefined;
+    if (!params.isHostDirect) {
+      const storedSession = room.guestSessions[sessionKey];
+      if (storedSession) {
+        storedSession.tracksSubmitted += 1;
+        guestSession = this.formatGuestSessionInfo(room, storedSession, now);
+      }
+    }
+
     room.updatedAt = now;
     this.schedulePersist();
-    return { track, requiresModeration };
+    return { track, requiresModeration, guestSession };
   }
 
   public approveTrack(code: string, trackId: string): TrackItem {
@@ -896,6 +1104,7 @@ export class RoomStore {
       moderationEnabled?: boolean;
       allowGuestNotes?: boolean;
       guestTimeoutSec?: number;
+      maxTracksPerGuestSession?: number;
       crossfade?: Partial<CrossfadeSettings>;
       screenDisplay?: Partial<ScreenDisplayConfig>;
       screenLayout?: {
@@ -915,11 +1124,12 @@ export class RoomStore {
       screenEffects?: Partial<ScreenEffectsConfig>;
       lyricsOffsetSec?: number;
     }
-  ): { guestTimeoutChanged: boolean } {
+  ): { guestTimeoutChanged: boolean; guestLimitsChanged: boolean } {
     const room = this.rooms.get(this.normalizeCode(code));
     if (!room) throw new Error('Комната не найдена.');
 
     let guestTimeoutChanged = false;
+    let guestLimitsChanged = false;
 
     if (typeof patch.name === 'string' && patch.name.trim().length > 0) {
       room.name = patch.name.trim().slice(0, 60);
@@ -934,7 +1144,26 @@ export class RoomStore {
       const nextTimeout = clampGuestTimeout(patch.guestTimeoutSec);
       if (nextTimeout !== room.settings.guestTimeoutSec) {
         room.settings.guestTimeoutSec = nextTimeout;
+        const now = Date.now();
+        for (const session of Object.values(room.guestSessions)) {
+          if (session.expiresAt > now) {
+            session.expiresAt = Math.max(now + 1500, session.startedAt + nextTimeout * 1000);
+          }
+        }
         guestTimeoutChanged = true;
+      }
+    }
+    if (
+      typeof patch.maxTracksPerGuestSession === 'number' &&
+      Number.isFinite(patch.maxTracksPerGuestSession)
+    ) {
+      const nextLimit = clampMaxTracksPerGuestSession(
+        patch.maxTracksPerGuestSession,
+        room.settings.maxTracksPerGuestSession
+      );
+      if (nextLimit !== room.settings.maxTracksPerGuestSession) {
+        room.settings.maxTracksPerGuestSession = nextLimit;
+        guestLimitsChanged = true;
       }
     }
     if (patch.crossfade && typeof patch.crossfade === 'object') {
@@ -1107,7 +1336,7 @@ export class RoomStore {
 
     room.updatedAt = Date.now();
     this.schedulePersist();
-    return { guestTimeoutChanged };
+    return { guestTimeoutChanged, guestLimitsChanged };
   }
 
   public setCustomLyrics(

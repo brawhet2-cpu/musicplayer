@@ -1,5 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,9 +36,116 @@ interface SocketMeta {
   roomCode: string | null;
   role: 'host' | 'screen' | 'guest';
   guestClientId: string | null;
+  cookieGuestId: string | null;
+  guestSessionKey: string | null;
   joinedAt: number;
   expiresAt: number | null;
   kickTimer: ReturnType<typeof setTimeout> | null;
+}
+
+const GUEST_COOKIE_NAME = 'efir_gid';
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+const COOKIE_SECRET_PATH = path.join(DATA_DIR, '.cookie_secret');
+
+function loadOrCreateCookieSecret(): string {
+  if (process.env.COOKIE_SECRET && process.env.COOKIE_SECRET.length >= 16) {
+    return process.env.COOKIE_SECRET;
+  }
+  try {
+    if (fs.existsSync(COOKIE_SECRET_PATH)) {
+      const existing = fs.readFileSync(COOKIE_SECRET_PATH, 'utf8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(COOKIE_SECRET_PATH, generated, { encoding: 'utf8', mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
+}
+
+const COOKIE_SECRET = loadOrCreateCookieSecret();
+
+function signGuestId(id: string): string {
+  const sig = crypto.createHmac('sha256', COOKIE_SECRET).update(id).digest('base64url').slice(0, 24);
+  return `${id}.${sig}`;
+}
+
+function verifySignedGuestId(raw: string | undefined): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const dotIdx = raw.lastIndexOf('.');
+  if (dotIdx <= 4) return null;
+  const id = raw.slice(0, dotIdx);
+  const sig = raw.slice(dotIdx + 1);
+  if (!/^[a-zA-Z0-9_-]{6,64}$/.test(id)) return null;
+  const expected = crypto.createHmac('sha256', COOKIE_SECRET).update(id).digest('base64url').slice(0, 24);
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return id;
+}
+
+function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq === -1) continue;
+    const key = part.slice(0, eq).trim();
+    const val = part.slice(eq + 1).trim();
+    if (key) {
+      try {
+        out[key] = decodeURIComponent(val);
+      } catch {
+        out[key] = val;
+      }
+    }
+  }
+  return out;
+}
+
+function readVerifiedGuestCookie(cookieHeader: string | undefined): string | null {
+  const cookies = parseCookies(cookieHeader);
+  return verifySignedGuestId(cookies[GUEST_COOKIE_NAME]);
+}
+
+function sanitizeGuestClientId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  return cleaned.length >= 6 ? cleaned : null;
+}
+
+function resolveGuestSessionKey(
+  req: express.Request,
+  res: express.Response,
+  bodyGuestClientId?: unknown
+): string {
+  const fromCookie = readVerifiedGuestCookie(req.headers.cookie);
+  if (fromCookie) {
+    return fromCookie;
+  }
+
+  const fromClient =
+    sanitizeGuestClientId(bodyGuestClientId) ??
+    sanitizeGuestClientId(req.header('x-guest-client-id')) ??
+    sanitizeGuestClientId(req.query?.guestClientId);
+
+  const chosen = fromClient ?? `gst_${crypto.randomBytes(10).toString('hex')}`;
+  const isHttps =
+    req.secure ||
+    (req.header('x-forwarded-proto') ?? '').toLowerCase().includes('https');
+  const cookieAttrs = [
+    `${GUEST_COOKIE_NAME}=${encodeURIComponent(signGuestId(chosen))}`,
+    'Path=/',
+    'Max-Age=2592000',
+    'HttpOnly',
+    isHttps ? 'SameSite=None; Secure' : 'SameSite=Lax',
+  ];
+  res.append('Set-Cookie', cookieAttrs.join('; '));
+  return chosen;
 }
 
 const clients = new Set<SocketMeta>();
@@ -147,11 +256,31 @@ function scheduleGuestAutoKickForClient(meta: SocketMeta, roomCode: string): voi
     meta.kickTimer = null;
   }
 
+  const sessionKey = meta.guestSessionKey || meta.cookieGuestId || meta.guestClientId;
+  const session = sessionKey
+    ? store.getOrCreateGuestSession(roomCode, sessionKey, { allowCreate: true })
+    : null;
+
   const timeoutMs = store.getGuestTimeoutMs(roomCode);
   const timeoutSec = Math.round(timeoutMs / 1000);
-  const elapsed = Date.now() - meta.joinedAt;
-  const remainingMs = Math.max(1500, timeoutMs - elapsed);
-  const expiresAt = Date.now() + remainingMs;
+
+  if (session?.expired) {
+    meta.expiresAt = session.expiresAt;
+    if (meta.ws.readyState === WebSocket.OPEN) {
+      meta.ws.send(
+        JSON.stringify({
+          type: 'session:expired',
+          reason: `Прошло время сессии (${formatTimeoutLabel(timeoutSec)}) — гость автоматически отключён для разгрузки комнаты.`,
+        } satisfies ServerWsMessage)
+      );
+      meta.ws.close(4001, 'guest_timeout');
+    }
+    clients.delete(meta);
+    return;
+  }
+
+  const expiresAt = session ? session.expiresAt : Date.now() + timeoutMs;
+  const remainingMs = Math.max(1500, expiresAt - Date.now());
   meta.expiresAt = expiresAt;
 
   if (meta.ws.readyState === WebSocket.OPEN) {
@@ -160,6 +289,9 @@ function scheduleGuestAutoKickForClient(meta: SocketMeta, roomCode: string): voi
         type: 'session:info',
         expiresAt,
         timeoutSec,
+        tracksSubmitted: session?.tracksSubmitted ?? 0,
+        maxTracks: session?.maxTracks ?? 0,
+        remainingTracks: session?.remainingTracks ?? null,
       } satisfies ServerWsMessage)
     );
   }
@@ -181,6 +313,31 @@ function scheduleGuestAutoKickForClient(meta: SocketMeta, roomCode: string): voi
       broadcastRoom(prevRoom);
     }
   }, remainingMs);
+}
+
+function pushGuestSessionInfoForKey(roomCode: string, guestKey: string): void {
+  const normalized = store.normalizeCode(roomCode);
+  const session = store.getOrCreateGuestSession(normalized, guestKey, { allowCreate: false });
+  if (!session) return;
+  const payload = JSON.stringify({
+    type: 'session:info',
+    expiresAt: session.expiresAt,
+    timeoutSec: session.timeoutSec,
+    tracksSubmitted: session.tracksSubmitted,
+    maxTracks: session.maxTracks,
+    remainingTracks: session.remainingTracks,
+  } satisfies ServerWsMessage);
+
+  for (const client of clients) {
+    if (
+      client.ws.readyState === WebSocket.OPEN &&
+      client.roomCode === normalized &&
+      client.role === 'guest' &&
+      client.guestSessionKey === guestKey
+    ) {
+      client.ws.send(payload);
+    }
+  }
 }
 
 function rescheduleGuestsInRoom(roomCode: string): void {
@@ -567,10 +724,19 @@ async function startServer(): Promise<void> {
       res.status(404).json({ error: 'Комната не найдена.' });
       return;
     }
+    const guestSession =
+      resolved.role === 'guest'
+        ? store.getOrCreateGuestSession(
+            resolved.roomCode,
+            resolveGuestSessionKey(req, res),
+            { allowCreate: true }
+          ) ?? undefined
+        : undefined;
     res.json({
       role: resolved.role,
       room,
       screenCode: resolved.screenCode,
+      guestSession,
     });
   });
 
@@ -584,7 +750,42 @@ async function startServer(): Promise<void> {
       res.status(404).json({ error: 'Комната с таким кодом не найдена.' });
       return;
     }
-    res.json({ room });
+    const guestSession = !isHost
+      ? store.getOrCreateGuestSession(code, resolveGuestSessionKey(req, res), {
+          allowCreate: true,
+        }) ?? undefined
+      : undefined;
+    res.json({ room, guestSession });
+  });
+
+  // Renew a guest session ONLY when the previous session has genuinely expired (anti-bypass)
+  app.post('/api/rooms/:code/guest-session/renew', (req, res) => {
+    const code = store.normalizeCode(req.params.code);
+    if (!store.hasRoom(code)) {
+      res.status(404).json({ error: 'Комната не найдена.' });
+      return;
+    }
+    const guestKey = resolveGuestSessionKey(req, res, req.body?.guestClientId);
+    const guestSession = store.getOrCreateGuestSession(code, guestKey, {
+      renewIfExpired: true,
+      allowCreate: true,
+    });
+    const room = store.toPublicState(code, getRoomPresence(code), false);
+    res.json({ room, guestSession });
+  });
+
+  // Host-only: reset guest per-session track counters in this room
+  app.post('/api/rooms/:code/reset-guest-limits', (req, res) => {
+    const code = requireHost(req, res);
+    if (!code) return;
+    try {
+      store.resetGuestSessions(code);
+      rescheduleGuestsInRoom(code);
+      broadcastRoom(code);
+      res.json({ room: store.toPublicState(code, getRoomPresence(code), true) });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка сброса лимитов.' });
+    }
   });
 
   // Submit a track (Guest -> Moderation queue, or Host/Moderator -> Direct to queue)
@@ -651,16 +852,25 @@ async function startServer(): Promise<void> {
         meta.providerLabel = req.body.providerLabel;
       }
 
-      const { track, requiresModeration } = store.submitTrack({
+      const guestSessionKey = isHostDirect
+        ? undefined
+        : resolveGuestSessionKey(req, res, guestClientId);
+
+      const { track, requiresModeration, guestSession } = store.submitTrack({
         code,
         meta,
         customTitle,
         customArtist,
         submittedBy,
         guestClientId,
+        guestSessionKey,
         note,
         isHostDirect,
       });
+
+      if (guestSessionKey) {
+        pushGuestSessionInfoForKey(code, guestSessionKey);
+      }
 
       broadcastRoom(
         code,
@@ -676,6 +886,7 @@ async function startServer(): Promise<void> {
       res.status(201).json({
         track,
         requiresModeration,
+        guestSession,
         room: store.toPublicState(code, getRoomPresence(code), isHostDirect),
       });
     } catch (err) {
@@ -718,7 +929,34 @@ async function startServer(): Promise<void> {
         ? req.body.guestClientId.trim()
         : `ip_${ip}`;
 
-    const maxBatch = isHostDirect ? 30 : 10;
+    const guestSessionKey = isHostDirect
+      ? undefined
+      : resolveGuestSessionKey(req, res, guestClientId);
+
+    let maxBatch = 40;
+    if (!isHostDirect && guestSessionKey) {
+      const currentSession = store.getOrCreateGuestSession(code, guestSessionKey, {
+        allowCreate: true,
+      });
+      if (currentSession?.expired) {
+        res.status(400).json({
+          error:
+            'Время вашей сессии истекло. Нажмите «Подключиться снова», чтобы начать новую сессию.',
+        });
+        return;
+      }
+      if (currentSession && currentSession.maxTracks > 0) {
+        const remaining = currentSession.remainingTracks ?? 0;
+        if (remaining <= 0) {
+          res.status(400).json({
+            error: `Лимит треков за сессию исчерпан (${currentSession.tracksSubmitted} из ${currentSession.maxTracks}).`,
+          });
+          return;
+        }
+        maxBatch = Math.min(40, remaining);
+      }
+    }
+
     const candidates = rawItems.slice(0, maxBatch);
 
     // Resolve tracks in bounded parallel waves (concurrency = 4) preserving original playlist order
@@ -752,9 +990,10 @@ async function startServer(): Promise<void> {
     );
 
     const addedTracks = [];
-    let skippedCount = 0;
+    let skippedCount = Math.max(0, rawItems.length - candidates.length);
     let requiresModeration = false;
     let lastError: string | null = null;
+    let latestGuestSession = undefined;
 
     for (const meta of resolvedMetas) {
       if (!meta) {
@@ -767,16 +1006,20 @@ async function startServer(): Promise<void> {
           meta,
           submittedBy,
           guestClientId,
+          guestSessionKey,
           note: '',
           isHostDirect,
         });
         addedTracks.push(result.track);
         requiresModeration = requiresModeration || result.requiresModeration;
+        if (result.guestSession) {
+          latestGuestSession = result.guestSession;
+        }
       } catch (err) {
         skippedCount++;
         lastError = err instanceof Error ? err.message : null;
         if (!isHostDirect) {
-          // Stop if guest hit their pending quota
+          // Stop if guest hit their session or pending quota
           break;
         }
       }
@@ -789,6 +1032,10 @@ async function startServer(): Promise<void> {
           'Не удалось распознать ни один трек из выбранных. Проверьте ссылки или названия.',
       });
       return;
+    }
+
+    if (guestSessionKey) {
+      pushGuestSessionInfoForKey(code, guestSessionKey);
     }
 
     broadcastRoom(
@@ -810,6 +1057,7 @@ async function startServer(): Promise<void> {
       skippedCount,
       requiresModeration,
       tracks: addedTracks,
+      guestSession: latestGuestSession,
       room: store.toPublicState(code, getRoomPresence(code), isHostDirect),
     });
   });
@@ -968,7 +1216,7 @@ async function startServer(): Promise<void> {
     const code = requireHost(req, res);
     if (!code) return;
     try {
-      const { guestTimeoutChanged } = store.updateSettings(code, {
+      const { guestTimeoutChanged, guestLimitsChanged } = store.updateSettings(code, {
         name: typeof req.body?.name === 'string' ? req.body.name : undefined,
         moderationEnabled:
           typeof req.body?.moderationEnabled === 'boolean'
@@ -978,6 +1226,10 @@ async function startServer(): Promise<void> {
           typeof req.body?.allowGuestNotes === 'boolean' ? req.body.allowGuestNotes : undefined,
         guestTimeoutSec:
           typeof req.body?.guestTimeoutSec === 'number' ? req.body.guestTimeoutSec : undefined,
+        maxTracksPerGuestSession:
+          typeof req.body?.maxTracksPerGuestSession === 'number'
+            ? req.body.maxTracksPerGuestSession
+            : undefined,
         crossfade:
           req.body?.crossfade && typeof req.body.crossfade === 'object'
             ? {
@@ -1071,7 +1323,7 @@ async function startServer(): Promise<void> {
       });
 
       broadcastRoom(code);
-      if (guestTimeoutChanged) {
+      if (guestTimeoutChanged || guestLimitsChanged) {
         rescheduleGuestsInRoom(code);
       }
       res.json({ room: store.toPublicState(code, getRoomPresence(code), true) });
@@ -1101,12 +1353,15 @@ async function startServer(): Promise<void> {
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws' });
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
+    const cookieGuestId = readVerifiedGuestCookie(req.headers.cookie);
     const meta: SocketMeta = {
       ws,
       roomCode: null,
       role: 'guest',
       guestClientId: null,
+      cookieGuestId,
+      guestSessionKey: cookieGuestId,
       joinedAt: Date.now(),
       expiresAt: null,
       kickTimer: null,
@@ -1145,12 +1400,13 @@ async function startServer(): Promise<void> {
           meta.role = verifiedHost ? 'host' : verifiedScreen ? 'screen' : 'guest';
           meta.guestClientId =
             typeof msg.guestClientId === 'string' ? msg.guestClientId.slice(0, 64) : null;
+          meta.guestSessionKey = meta.cookieGuestId || meta.guestClientId;
           meta.joinedAt = Date.now();
 
           if (meta.role === 'host' || meta.role === 'screen') {
             clearKickTimer();
             meta.expiresAt = null;
-          } else if (!meta.kickTimer) {
+          } else {
             scheduleGuestAutoKickForClient(meta, code);
           }
 
@@ -1279,6 +1535,13 @@ async function startServer(): Promise<void> {
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Efir server listening on http://0.0.0.0:${PORT}`);
   });
+
+  const handleShutdown = () => {
+    store.flushPersistSync();
+    process.exit(0);
+  };
+  process.once('SIGINT', handleShutdown);
+  process.once('SIGTERM', handleShutdown);
 }
 
 startServer();

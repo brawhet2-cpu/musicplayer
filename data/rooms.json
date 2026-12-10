@@ -1,5 +1,228 @@
 [
   {
+    "code": "4ESJ52",
+    "screenCode": "TVCX5F",
+    "name": "SC",
+    "hostToken": "c920e58cf8d13b65bba37684284f4a536f31ccdbc8321a62",
+    "settings": {
+      "moderationEnabled": true,
+      "allowGuestNotes": true,
+      "maxPendingPerGuest": 40,
+      "maxTracksPerGuestSession": 0,
+      "guestTimeoutSec": 120,
+      "crossfade": {
+        "enabled": true,
+        "durationSec": 6
+      }
+    },
+    "screenDisplay": {
+      "showLyrics": true,
+      "showQueue": true,
+      "showQr": true
+    },
+    "screenLayout": {
+      "globalTheme": "midnight-teal",
+      "slots": {
+        "main": "player",
+        "topRight": "lyrics",
+        "bottomLeft": "queue",
+        "bottomRight": "qr"
+      },
+      "slotThemes": {
+        "main": "inherit",
+        "topRight": "inherit",
+        "bottomLeft": "inherit",
+        "bottomRight": "inherit"
+      },
+      "slotCustomColors": {},
+      "customGlobalColors": {},
+      "widgetStyles": {
+        "player": "vinyl",
+        "lyrics": "focus",
+        "queue": "list",
+        "qr": "classic"
+      },
+      "windowFrames": {
+        "player": "clean",
+        "lyrics": "clean",
+        "queue": "clean",
+        "qr": "clean"
+      },
+      "windowEffects": {
+        "player": [
+          "aurora"
+        ],
+        "lyrics": [],
+        "queue": [],
+        "qr": []
+      },
+      "windowEffectColors": {
+        "player": null,
+        "lyrics": null,
+        "queue": null,
+        "qr": null
+      },
+      "beatSync": true,
+      "beatBpm": 0,
+      "adaptiveTheme": false
+    },
+    "screenEffects": {
+      "type": "none",
+      "intensity": "medium",
+      "speed": 1,
+      "wind": 0.15,
+      "opacity": 0.78,
+      "reactToPlayback": true,
+      "applyToSite": true,
+      "colorOverride": null
+    },
+    "customLyrics": null,
+    "lyricsOffsetSec": 0,
+    "nowPlaying": null,
+    "queue": [],
+    "pending": [],
+    "history": [],
+    "guestSessions": {},
+    "createdAt": 1796905470912,
+    "updatedAt": 1796905470912
+  },
+  {
+    "code": "AGPSPS",
+    "screenCode": "TVKWT7",
+    "name": "LimitTest",
+    "hostToken": "0a792cc2fe722c02e07ffc2c28a1427ed5af3b4af7e34e0f",
+    "settings": {
+      "moderationEnabled": true,
+      "allowGuestNotes": true,
+      "maxPendingPerGuest": 40,
+      "maxTracksPerGuestSession": 2,
+      "guestTimeoutSec": 120,
+      "crossfade": {
+        "enabled": true,
+        "durationSec": 6
+      }
+    },
+    "screenDisplay": {
+      "showLyrics": true,
+      "showQueue": true,
+      "showQr": true
+    },
+    "screenLayout": {
+      "globalTheme": "midnight-teal",
+      "slots": {
+        "main": "player",
+        "topRight": "lyrics",
+        "bottomLeft": "queue",
+        "bottomRight": "qr"
+      },
+      "slotThemes": {
+        "main": "inherit",
+        "topRight": "inherit",
+        "bottomLeft": "inherit",
+        "bottomRight": "inherit"
+      },
+      "slotCustomColors": {},
+      "customGlobalColors": {},
+      "widgetStyles": {
+        "player": "vinyl",
+        "lyrics": "focus",
+        "queue": "list",
+        "qr": "classic"
+      },
+      "windowFrames": {
+        "player": "clean",
+        "lyrics": "clean",
+        "queue": "clean",
+        "qr": "clean"
+      },
+      "windowEffects": {
+        "player": [
+          "aurora"
+        ],
+        "lyrics": [],
+        "queue": [],
+        "qr": []
+      },
+      "windowEffectColors": {
+        "player": null,
+        "lyrics": null,
+        "queue": null,
+        "qr": null
+      },
+      "beatSync": true,
+      "beatBpm": 0,
+      "adaptiveTheme": false
+    },
+    "screenEffects": {
+      "type": "none",
+      "intensity": "medium",
+      "speed": 1,
+      "wind": 0.15,
+      "opacity": 0.78,
+      "reactToPlayback": true,
+      "applyToSite": true,
+      "colorOverride": null
+    },
+    "customLyrics": null,
+    "lyricsOffsetSec": 0,
+    "nowPlaying": null,
+    "queue": [],
+    "pending": [
+      {
+        "url": "https://www.youtube.com/watch?v=K0HSD_i2DvA",
+        "provider": "youtube",
+        "providerLabel": "YouTube",
+        "title": "Track 1",
+        "artist": "Artist",
+        "durationText": null,
+        "thumbnailUrl": "https://i.ytimg.com/vi/K0HSD_i2DvA/hqdefault.jpg",
+        "embedUrl": null,
+        "videoId": "K0HSD_i2DvA",
+        "fallbackVideoIds": [],
+        "audioUrl": null,
+        "autoAdvanceSupported": true,
+        "id": "trk_067c92d6dee8",
+        "roomCode": "AGPSPS",
+        "submittedBy": "Гость",
+        "guestClientId": "gst_realguest01",
+        "note": "",
+        "status": "pending",
+        "createdAt": 1796905439890
+      },
+      {
+        "url": "https://www.youtube.com/watch?v=jfKfPfyJRdk",
+        "provider": "youtube",
+        "providerLabel": "YouTube",
+        "title": "Track 2",
+        "artist": "Artist",
+        "durationText": null,
+        "thumbnailUrl": "https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg",
+        "embedUrl": null,
+        "videoId": "jfKfPfyJRdk",
+        "fallbackVideoIds": [],
+        "audioUrl": null,
+        "autoAdvanceSupported": true,
+        "id": "trk_4da27e87c4dc",
+        "roomCode": "AGPSPS",
+        "submittedBy": "Гость",
+        "guestClientId": "gst_realguest01",
+        "note": "",
+        "status": "pending",
+        "createdAt": 1796905439890
+      }
+    ],
+    "history": [],
+    "guestSessions": {
+      "gst_realguest01": {
+        "startedAt": 1796905439738,
+        "expiresAt": 1796905559738,
+        "tracksSubmitted": 0
+      }
+    },
+    "createdAt": 1796905439255,
+    "updatedAt": 1796905440517
+  },
+  {
     "code": "D589MH",
     "screenCode": "TV6CDH",
     "name": "Ping",
@@ -7,7 +230,8 @@
     "settings": {
       "moderationEnabled": true,
       "allowGuestNotes": true,
-      "maxPendingPerGuest": 5,
+      "maxPendingPerGuest": 40,
+      "maxTracksPerGuestSession": 0,
       "guestTimeoutSec": 120,
       "crossfade": {
         "enabled": true,
@@ -81,6 +305,7 @@
     "queue": [],
     "pending": [],
     "history": [],
+    "guestSessions": {},
     "createdAt": 1796903923258,
     "updatedAt": 1796903923587
   },
@@ -92,7 +317,8 @@
     "settings": {
       "moderationEnabled": true,
       "allowGuestNotes": true,
-      "maxPendingPerGuest": 5,
+      "maxPendingPerGuest": 40,
+      "maxTracksPerGuestSession": 0,
       "guestTimeoutSec": 120,
       "crossfade": {
         "enabled": true,
@@ -166,6 +392,7 @@
     "queue": [],
     "pending": [],
     "history": [],
+    "guestSessions": {},
     "createdAt": 1796903836021,
     "updatedAt": 1796903836336
   },
@@ -177,7 +404,8 @@
     "settings": {
       "moderationEnabled": true,
       "allowGuestNotes": true,
-      "maxPendingPerGuest": 5,
+      "maxPendingPerGuest": 40,
+      "maxTracksPerGuestSession": 0,
       "guestTimeoutSec": 120,
       "crossfade": {
         "enabled": true,
@@ -251,6 +479,7 @@
     "queue": [],
     "pending": [],
     "history": [],
+    "guestSessions": {},
     "createdAt": 1796813257760,
     "updatedAt": 1796813258085
   },
@@ -262,7 +491,8 @@
     "settings": {
       "moderationEnabled": true,
       "allowGuestNotes": true,
-      "maxPendingPerGuest": 5,
+      "maxPendingPerGuest": 40,
+      "maxTracksPerGuestSession": 0,
       "guestTimeoutSec": 60,
       "crossfade": {
         "enabled": true,
@@ -352,6 +582,7 @@
     "queue": [],
     "pending": [],
     "history": [],
+    "guestSessions": {},
     "createdAt": 1796799847158,
     "updatedAt": 1796799847214
   },
@@ -363,7 +594,8 @@
     "settings": {
       "moderationEnabled": true,
       "allowGuestNotes": true,
-      "maxPendingPerGuest": 5,
+      "maxPendingPerGuest": 40,
+      "maxTracksPerGuestSession": 0,
       "guestTimeoutSec": 60,
       "crossfade": {
         "enabled": true,
@@ -453,6 +685,7 @@
     "queue": [],
     "pending": [],
     "history": [],
+    "guestSessions": {},
     "createdAt": 1796799830969,
     "updatedAt": 1796799831011
   },
@@ -464,7 +697,8 @@
     "settings": {
       "moderationEnabled": true,
       "allowGuestNotes": true,
-      "maxPendingPerGuest": 5,
+      "maxPendingPerGuest": 40,
+      "maxTracksPerGuestSession": 0,
       "guestTimeoutSec": 120,
       "crossfade": {
         "enabled": true,
@@ -538,6 +772,7 @@
     "queue": [],
     "pending": [],
     "history": [],
+    "guestSessions": {},
     "createdAt": 1796799814923,
     "updatedAt": 1796799814923
   },
@@ -549,7 +784,8 @@
     "settings": {
       "moderationEnabled": true,
       "allowGuestNotes": true,
-      "maxPendingPerGuest": 5,
+      "maxPendingPerGuest": 40,
+      "maxTracksPerGuestSession": 0,
       "guestTimeoutSec": 120,
       "crossfade": {
         "enabled": true,
@@ -623,6 +859,7 @@
     "queue": [],
     "pending": [],
     "history": [],
+    "guestSessions": {},
     "createdAt": 1796799791618,
     "updatedAt": 1796799791618
   }

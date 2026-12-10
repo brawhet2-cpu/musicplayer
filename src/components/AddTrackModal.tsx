@@ -623,7 +623,7 @@ export function AddTrackModal({
               hostToken={hostToken}
               guestClientId="host"
               submittedBy="Модератор"
-              maxSelectable={30}
+              maxSelectable={40}
               isHost={true}
               initialPlaylistUrl={handoffPlaylistUrl}
               onAdded={(nextRoom, summary) => {

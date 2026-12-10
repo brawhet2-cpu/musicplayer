@@ -2,6 +2,7 @@ import type {
   CreateRoomResponse,
   CrossfadeSettings,
   CustomThemeColors,
+  GuestSessionInfo,
   JoinCodeLookupResponse,
   PlaylistTrackCandidate,
   PublicRoomState,
@@ -29,6 +30,7 @@ async function requestJson<T>(
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Guest-Client-Id': getOrCreateGuestClientId(),
     ...(options.headers as Record<string, string> | undefined),
   };
   if (hostToken) {
@@ -37,6 +39,7 @@ async function requestJson<T>(
 
   const res = await fetch(url, {
     ...options,
+    credentials: 'include',
     headers,
   });
 
@@ -76,10 +79,34 @@ export async function resolveJoinCode(code: string): Promise<JoinCodeLookupRespo
 export async function fetchRoom(
   code: string,
   hostToken?: string
-): Promise<{ room: PublicRoomState }> {
-  return requestJson<{ room: PublicRoomState }>(
+): Promise<{ room: PublicRoomState; guestSession?: GuestSessionInfo }> {
+  return requestJson<{ room: PublicRoomState; guestSession?: GuestSessionInfo }>(
     `/api/rooms/${encodeURIComponent(code)}`,
     {},
+    hostToken
+  );
+}
+
+export async function renewGuestSession(
+  code: string,
+  guestClientId: string
+): Promise<{ room: PublicRoomState; guestSession: GuestSessionInfo }> {
+  return requestJson<{ room: PublicRoomState; guestSession: GuestSessionInfo }>(
+    `/api/rooms/${encodeURIComponent(code)}/guest-session/renew`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ guestClientId }),
+    }
+  );
+}
+
+export async function resetGuestLimits(
+  code: string,
+  hostToken: string
+): Promise<{ room: PublicRoomState }> {
+  return requestJson<{ room: PublicRoomState }>(
+    `/api/rooms/${encodeURIComponent(code)}/reset-guest-limits`,
+    { method: 'POST' },
     hostToken
   );
 }
@@ -113,6 +140,7 @@ export async function submitTracksBulk(
   skippedCount: number;
   requiresModeration: boolean;
   tracks: TrackItem[];
+  guestSession?: GuestSessionInfo;
   room: PublicRoomState;
 }> {
   return requestJson(
@@ -228,7 +256,12 @@ export async function submitTrack(
     providerLabel?: string;
   },
   hostToken?: string
-): Promise<{ track: TrackItem; requiresModeration: boolean; room: PublicRoomState }> {
+): Promise<{
+  track: TrackItem;
+  requiresModeration: boolean;
+  guestSession?: GuestSessionInfo;
+  room: PublicRoomState;
+}> {
   return requestJson(
     `/api/rooms/${encodeURIComponent(code)}/tracks`,
     {
@@ -363,6 +396,7 @@ export async function updateRoomSettings(
     moderationEnabled?: boolean;
     allowGuestNotes?: boolean;
     guestTimeoutSec?: number;
+    maxTracksPerGuestSession?: number;
     crossfade?: Partial<CrossfadeSettings>;
     screenDisplay?: Partial<ScreenDisplayConfig>;
     screenLayout?: {

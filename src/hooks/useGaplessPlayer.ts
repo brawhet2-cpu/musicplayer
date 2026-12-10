@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isSafeHttpUrl, prefetchTrackLyrics, searchTracks } from '../lib/api';
+import { loadPlayerPrefs, savePlayerPrefs } from '../lib/storage';
 import {
   DEFAULT_CROSSFADE_ENABLED,
   DEFAULT_CROSSFADE_SEC,
@@ -207,9 +208,14 @@ export function useGaplessPlayer({
   const [isBuffering, setIsBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(85);
-  const [muted, setMuted] = useState(false);
-  const [repeatOne, setRepeatOne] = useState(false);
+  const initialPrefs = useMemo(() => loadPlayerPrefs(), []);
+  const [volume, setVolume] = useState<number>(initialPrefs.volume);
+  const [muted, setMuted] = useState<boolean>(initialPrefs.muted);
+  const [repeatOne, setRepeatOne] = useState<boolean>(initialPrefs.repeatOne);
+
+  useEffect(() => {
+    savePlayerPrefs({ volume, muted, repeatOne });
+  }, [volume, muted, repeatOne]);
   const [preferWidget, setPreferWidget] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [activeDeck, setActiveDeck] = useState<DeckKey>('A');

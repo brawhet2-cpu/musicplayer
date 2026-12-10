@@ -27,7 +27,13 @@ interface UseRoomSocketOptions {
   onRemoteCommand?: (command: RemotePlaybackCommand) => void;
   onTelemetry?: (telemetry: PlaybackTelemetry) => void;
   onNotFound?: (message: string) => void;
-  onSessionInfo?: (expiresAt: number, timeoutSec: number) => void;
+  onSessionInfo?: (info: {
+    expiresAt: number;
+    timeoutSec: number;
+    tracksSubmitted?: number;
+    maxTracks?: number;
+    remainingTracks?: number | null;
+  }) => void;
   onSessionExpired?: (reason: string) => void;
 }
 
@@ -156,7 +162,13 @@ export function useRoomSocket({
           } else if (data.type === 'playback:telemetry') {
             callbacksRef.current.onTelemetry?.(data.telemetry);
           } else if (data.type === 'session:info') {
-            callbacksRef.current.onSessionInfo?.(data.expiresAt, data.timeoutSec);
+            callbacksRef.current.onSessionInfo?.({
+              expiresAt: data.expiresAt,
+              timeoutSec: data.timeoutSec,
+              tracksSubmitted: data.tracksSubmitted,
+              maxTracks: data.maxTracks,
+              remainingTracks: data.remainingTracks,
+            });
           } else if (data.type === 'session:expired') {
             expired = true;
             setConnected(false);

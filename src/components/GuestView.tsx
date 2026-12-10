@@ -21,9 +21,11 @@ import {
   submitTrack,
 } from '../lib/api';
 import { useAdaptiveTrackPalette } from '../hooks/useAdaptiveTrackPalette';
+import { loadGuestUiState, saveGuestUiState } from '../lib/storage';
 import { DEFAULT_SCREEN_LAYOUT, resolveThemeTokens } from '../shared/screenThemes';
 import {
   DEFAULT_SCREEN_EFFECTS,
+  type GuestSessionInfo,
   type PublicRoomState,
   type ResolvedTrackMeta,
   type SearchSourceFilter,
@@ -39,6 +41,7 @@ import { TrackCover } from './TrackCover';
 interface GuestViewProps {
   room: PublicRoomState;
   guestClientId: string;
+  guestSession: GuestSessionInfo | null;
   connected: boolean;
   sessionExpiresAt: number;
   sessionExpiredReason: string | null;
@@ -48,6 +51,7 @@ interface GuestViewProps {
   onReconnectGuest: () => void;
   onLocalExpire: () => void;
   onRoomChange: (room: PublicRoomState) => void;
+  onGuestSessionChange: (session: GuestSessionInfo | undefined) => void;
 }
 
 const POPULAR_SEARCHES = ['Кино', 'Баста', 'Макс Корж', 'Земфира', 'Daft Punk'];
@@ -78,6 +82,7 @@ function getProviderLabelClass(providerLabel: string): string {
 export function GuestView({
   room,
   guestClientId,
+  guestSession,
   connected,
   sessionExpiresAt,
   sessionExpiredReason,
@@ -87,12 +92,22 @@ export function GuestView({
   onReconnectGuest,
   onLocalExpire,
   onRoomChange,
+  onGuestSessionChange,
 }: GuestViewProps) {
-  const [inputMode, setInputMode] = useState<'search' | 'link' | 'playlist'>('search');
+  const initialGuestUi = useMemo(() => loadGuestUiState(), []);
+  const [inputMode, setInputMode] = useState<'search' | 'link' | 'playlist'>(
+    initialGuestUi.inputMode
+  );
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchSource, setSearchSource] = useState<SearchSourceFilter>('all');
+  const [searchSource, setSearchSource] = useState<SearchSourceFilter>(
+    initialGuestUi.searchSource
+  );
   const [searchResults, setSearchResults] = useState<ResolvedTrackMeta[]>([]);
   const [searching, setSearching] = useState(false);
+
+  useEffect(() => {
+    saveGuestUiState({ inputMode, searchSource });
+  }, [inputMode, searchSource]);
 
   const [url, setUrl] = useState('');
   const [customTitle, setCustomTitle] = useState('');
@@ -109,6 +124,15 @@ export function GuestView({
     room.nowPlaying,
     Boolean(guestLayoutForHook.adaptiveTheme)
   );
+
+  const sessionMaxTracks =
+    guestSession?.maxTracks ?? room.settings.maxTracksPerGuestSession ?? 0;
+  const sessionTracksSubmitted = guestSession?.tracksSubmitted ?? 0;
+  const sessionRemainingTracks =
+    sessionMaxTracks > 0
+      ? Math.max(0, guestSession?.remainingTracks ?? sessionMaxTracks - sessionTracksSubmitted)
+      : null;
+  const quotaExhausted = sessionRemainingTracks !== null && sessionRemainingTracks <= 0;
 
   const [secondsLeft, setSecondsLeft] = useState<number>(() =>
     Math.max(0, Math.ceil((sessionExpiresAt - Date.now()) / 1000))
@@ -233,6 +257,7 @@ export function GuestView({
         guestClientId,
       });
       onRoomChange(result.room);
+      onGuestSessionChange(result.guestSession);
       setUrl('');
       setCustomTitle('');
       setPreview(null);
@@ -265,6 +290,7 @@ export function GuestView({
         providerLabel: track.providerLabel,
       });
       onRoomChange(result.room);
+      onGuestSessionChange(result.guestSession);
       setSuccessNotice(
         result.requiresModeration
           ? `Трек «${result.track.title}» отправлен модератору на проверку.`
@@ -500,6 +526,25 @@ export function GuestView({
                 </div>
               </div>
 
+              {sessionMaxTracks > 0 ? (
+                <div
+                  className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                    quotaExhausted
+                      ? 'bg-amber-500/10 border-amber-400/35 text-amber-200'
+                      : 'bg-[#090E14] border-white/[0.08] text-slate-300'
+                  }`}
+                >
+                  <span>
+                    {quotaExhausted
+                      ? `Лимит треков за эту сессию исчерпан (${sessionTracksSubmitted} из ${sessionMaxTracks}).`
+                      : `Лимит за сессию: осталось ${sessionRemainingTracks} из ${sessionMaxTracks} треков`}
+                  </span>
+                  <span className="font-mono tabular-nums text-[11px] opacity-80">
+                    {sessionTracksSubmitted} / {sessionMaxTracks}
+                  </span>
+                </div>
+              ) : null}
+
               {error ? (
                 <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-xl px-3.5 py-2.5">
                   {error}
@@ -606,9 +651,9 @@ export function GuestView({
                           </div>
                           <button
                             type="button"
-                            disabled={submittingTrackUrl === track.url}
+                            disabled={submittingTrackUrl === track.url || quotaExhausted}
                             onClick={() => handleSubmitSearchedTrack(track)}
-                            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 disabled:opacity-50 text-[#061314] font-semibold text-xs transition-colors whitespace-nowrap shrink-0"
+                            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 disabled:opacity-45 text-[#061314] font-semibold text-xs transition-colors whitespace-nowrap shrink-0"
                           >
                             {submittingTrackUrl === track.url ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -705,7 +750,7 @@ export function GuestView({
 
                   <button
                     type="submit"
-                    disabled={submitting || !url.trim()}
+                    disabled={submitting || !url.trim() || quotaExhausted}
                     className="w-full min-h-[50px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-teal-400 hover:bg-teal-300 disabled:opacity-45 text-[#061314] font-semibold text-sm transition-colors"
                   >
                     {submitting ? (
@@ -713,9 +758,11 @@ export function GuestView({
                     ) : (
                       <Send className="w-4 h-4" />
                     )}
-                    {room.settings.moderationEnabled
-                      ? 'Отправить на модерацию'
-                      : 'Добавить в очередь'}
+                    {quotaExhausted
+                      ? 'Лимит треков за сессию исчерпан'
+                      : room.settings.moderationEnabled
+                        ? 'Отправить на модерацию'
+                        : 'Добавить в очередь'}
                   </button>
                 </form>
               ) : (
@@ -724,15 +771,14 @@ export function GuestView({
                   guestClientId={guestClientId}
                   submittedBy="Гость"
                   maxSelectable={
-                    room.settings.moderationEnabled
-                      ? Math.max(1, room.settings.maxPendingPerGuest)
-                      : 10
+                    sessionRemainingTracks !== null ? sessionRemainingTracks : 40
                   }
                   isHost={false}
                   moderationEnabled={room.settings.moderationEnabled}
                   initialPlaylistUrl={handoffPlaylistUrl}
-                  onAdded={(nextRoom, summary) => {
+                  onAdded={(nextRoom, summary, nextSession) => {
                     onRoomChange(nextRoom);
+                    onGuestSessionChange(nextSession);
                     setSuccessNotice(summary);
                     setError(null);
                   }}
