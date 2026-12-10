@@ -10,6 +10,10 @@ import {
   searchPlayableTracks,
 } from './server/linkResolver.ts';
 import { fetchSyncedLyrics } from './server/lyricsResolver.ts';
+import {
+  resolveBulkCandidateToTrack,
+  resolvePublicPlaylist,
+} from './server/playlistResolver.ts';
 import { RoomStore } from './server/roomStore.ts';
 import type {
   ClientWsMessage,
@@ -283,6 +287,102 @@ async function startServer(): Promise<void> {
       res.status(400).json({
         error: err instanceof Error ? err.message : 'Не удалось распознать ссылку.',
       });
+    }
+  });
+
+  // Resolve a public playlist URL from YouTube, Spotify, Deezer, SoundCloud, Yandex, Apple, or Audius
+  app.post('/api/resolve-playlist', async (req, res) => {
+    const ip = getClientIp(req);
+    if (isRateLimited(`playlist:${ip}`, 15, 60_000)) {
+      res.status(429).json({ error: 'Слишком много запросов плейлистов. Подождите немного.' });
+      return;
+    }
+
+    const rawUrl = typeof req.body?.url === 'string' ? req.body.url : '';
+    try {
+      const playlist = await resolvePublicPlaylist(rawUrl);
+      res.json({ playlist });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Не удалось загрузить плейлист.',
+      });
+    }
+  });
+
+  // Safe allowlisted image proxy strictly for adaptive track-cover color extraction (zero CORS canvas taint)
+  const ALLOWED_COVER_HOST_SUFFIXES = [
+    'ytimg.com',
+    'ggpht.com',
+    'googleusercontent.com',
+    'scdn.co',
+    'sndcdn.com',
+    'dzcdn.net',
+    'mzstatic.com',
+    'yandex.net',
+    'userapi.com',
+    'vk.com',
+    'vimeocdn.com',
+    'audius.co',
+    'zvuk.com',
+  ];
+
+  app.get('/api/cover-proxy', async (req, res) => {
+    const ip = getClientIp(req);
+    if (isRateLimited(`cover:${ip}`, 90, 60_000)) {
+      res.status(429).end();
+      return;
+    }
+    const rawUrl = typeof req.query?.url === 'string' ? req.query.url.trim() : '';
+    if (!rawUrl || rawUrl.length > 1000) {
+      res.status(400).end();
+      return;
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      res.status(400).end();
+      return;
+    }
+    const host = parsed.hostname.toLowerCase();
+    const isAllowed =
+      parsed.protocol === 'https:' &&
+      ALLOWED_COVER_HOST_SUFFIXES.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
+    if (!isAllowed) {
+      res.status(403).end();
+      return;
+    }
+
+    try {
+      const upstream = await fetch(parsed.toString(), {
+        method: 'GET',
+        redirect: 'follow',
+        signal: AbortSignal.timeout(4000),
+        headers: {
+          Accept: 'image/webp,image/jpeg,image/png,image/*;q=0.8',
+          'User-Agent': 'Mozilla/5.0 (compatible; EfirCoverPalette/1.0)',
+        },
+      });
+      if (!upstream.ok) {
+        res.status(404).end();
+        return;
+      }
+      const contentType = upstream.headers.get('content-type') || '';
+      if (!contentType.toLowerCase().startsWith('image/')) {
+        res.status(415).end();
+        return;
+      }
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      if (buf.length === 0 || buf.length > 2_200_000) {
+        res.status(413).end();
+        return;
+      }
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.send(buf);
+    } catch {
+      res.status(502).end();
     }
   });
 
@@ -585,6 +685,135 @@ async function startServer(): Promise<void> {
     }
   });
 
+  // Bulk-submit multiple tracks (from public playlist import or pasted list)
+  app.post('/api/rooms/:code/tracks/bulk', async (req, res) => {
+    const ip = getClientIp(req);
+    if (isRateLimited(`bulk:${ip}`, 10, 60_000)) {
+      res.status(429).json({ error: 'Слишком много массовых добавлений. Подождите немного.' });
+      return;
+    }
+
+    const code = store.normalizeCode(req.params.code);
+    if (!store.hasRoom(code)) {
+      res.status(404).json({ error: 'Комната не найдена.' });
+      return;
+    }
+
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (rawItems.length === 0) {
+      res.status(400).json({ error: 'Не выбрано ни одного трека для добавления.' });
+      return;
+    }
+
+    const bearer = extractBearerToken(req);
+    const isHostDirect = Boolean(bearer && store.verifyHost(code, bearer));
+    const submittedBy =
+      typeof req.body?.submittedBy === 'string' && req.body.submittedBy.trim()
+        ? req.body.submittedBy.trim()
+        : isHostDirect
+          ? 'Модератор'
+          : 'Гость';
+    const guestClientId =
+      typeof req.body?.guestClientId === 'string' && req.body.guestClientId.trim()
+        ? req.body.guestClientId.trim()
+        : `ip_${ip}`;
+
+    const maxBatch = isHostDirect ? 30 : 10;
+    const candidates = rawItems.slice(0, maxBatch);
+
+    // Resolve tracks in bounded parallel waves (concurrency = 4) preserving original playlist order
+    const resolvedMetas: Array<Awaited<ReturnType<typeof resolveBulkCandidateToTrack>>> = new Array(
+      candidates.length
+    ).fill(null);
+
+    let cursor = 0;
+    const workerCount = Math.min(4, candidates.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (cursor < candidates.length) {
+          const idx = cursor++;
+          const raw = candidates[idx];
+          if (!raw || typeof raw !== 'object') continue;
+          const obj = raw as Record<string, unknown>;
+          resolvedMetas[idx] = await resolveBulkCandidateToTrack({
+            url: typeof obj.url === 'string' ? obj.url : undefined,
+            title: typeof obj.title === 'string' ? obj.title : undefined,
+            artist: typeof obj.artist === 'string' ? obj.artist : undefined,
+            provider: typeof obj.provider === 'string' ? (obj.provider as never) : undefined,
+            providerLabel: typeof obj.providerLabel === 'string' ? obj.providerLabel : undefined,
+            durationText: typeof obj.durationText === 'string' ? obj.durationText : null,
+            thumbnailUrl: typeof obj.thumbnailUrl === 'string' ? obj.thumbnailUrl : null,
+            videoId: typeof obj.videoId === 'string' ? obj.videoId : null,
+            audioUrl: typeof obj.audioUrl === 'string' ? obj.audioUrl : null,
+            rawLine: typeof obj.rawLine === 'string' ? obj.rawLine : undefined,
+          });
+        }
+      })
+    );
+
+    const addedTracks = [];
+    let skippedCount = 0;
+    let requiresModeration = false;
+    let lastError: string | null = null;
+
+    for (const meta of resolvedMetas) {
+      if (!meta) {
+        skippedCount++;
+        continue;
+      }
+      try {
+        const result = store.submitTrack({
+          code,
+          meta,
+          submittedBy,
+          guestClientId,
+          note: '',
+          isHostDirect,
+        });
+        addedTracks.push(result.track);
+        requiresModeration = requiresModeration || result.requiresModeration;
+      } catch (err) {
+        skippedCount++;
+        lastError = err instanceof Error ? err.message : null;
+        if (!isHostDirect) {
+          // Stop if guest hit their pending quota
+          break;
+        }
+      }
+    }
+
+    if (addedTracks.length === 0) {
+      res.status(400).json({
+        error:
+          lastError ||
+          'Не удалось распознать ни один трек из выбранных. Проверьте ссылки или названия.',
+      });
+      return;
+    }
+
+    broadcastRoom(
+      code,
+      requiresModeration
+        ? {
+            event: 'track_submitted',
+            trackTitle:
+              addedTracks.length === 1
+                ? addedTracks[0].title
+                : `${addedTracks[0].title} и ещё ${addedTracks.length - 1}`,
+            submittedBy,
+          }
+        : undefined
+    );
+
+    res.status(201).json({
+      addedCount: addedTracks.length,
+      skippedCount,
+      requiresModeration,
+      tracks: addedTracks,
+      room: store.toPublicState(code, getRoomPresence(code), isHostDirect),
+    });
+  });
+
   // Host/Moderator-only middleware helper
   function requireHost(req: express.Request, res: express.Response): string | null {
     const code = store.normalizeCode(req.params.code);
@@ -798,6 +1027,10 @@ async function startServer(): Promise<void> {
                 beatBpm:
                   typeof req.body.screenLayout.beatBpm === 'number'
                     ? req.body.screenLayout.beatBpm
+                    : undefined,
+                adaptiveTheme:
+                  typeof req.body.screenLayout.adaptiveTheme === 'boolean'
+                    ? req.body.screenLayout.adaptiveTheme
                     : undefined,
               }
             : undefined,

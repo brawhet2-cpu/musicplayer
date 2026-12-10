@@ -1,5 +1,175 @@
 [
   {
+    "code": "D589MH",
+    "screenCode": "TV6CDH",
+    "name": "Ping",
+    "hostToken": "6c24ba32bba54152570e67818ff579749786e04a824db52c",
+    "settings": {
+      "moderationEnabled": true,
+      "allowGuestNotes": true,
+      "maxPendingPerGuest": 5,
+      "guestTimeoutSec": 120,
+      "crossfade": {
+        "enabled": true,
+        "durationSec": 6
+      }
+    },
+    "screenDisplay": {
+      "showLyrics": true,
+      "showQueue": true,
+      "showQr": true
+    },
+    "screenLayout": {
+      "globalTheme": "midnight-teal",
+      "slots": {
+        "main": "player",
+        "topRight": "lyrics",
+        "bottomLeft": "queue",
+        "bottomRight": "qr"
+      },
+      "slotThemes": {
+        "main": "inherit",
+        "topRight": "inherit",
+        "bottomLeft": "inherit",
+        "bottomRight": "inherit"
+      },
+      "slotCustomColors": {},
+      "customGlobalColors": {},
+      "widgetStyles": {
+        "player": "vinyl",
+        "lyrics": "focus",
+        "queue": "list",
+        "qr": "classic"
+      },
+      "windowFrames": {
+        "player": "clean",
+        "lyrics": "clean",
+        "queue": "clean",
+        "qr": "clean"
+      },
+      "windowEffects": {
+        "player": [
+          "aurora"
+        ],
+        "lyrics": [],
+        "queue": [],
+        "qr": []
+      },
+      "windowEffectColors": {
+        "player": null,
+        "lyrics": null,
+        "queue": null,
+        "qr": null
+      },
+      "beatSync": true,
+      "beatBpm": 0,
+      "adaptiveTheme": true
+    },
+    "screenEffects": {
+      "type": "none",
+      "intensity": "medium",
+      "speed": 1,
+      "wind": 0.15,
+      "opacity": 0.78,
+      "reactToPlayback": true,
+      "applyToSite": true,
+      "colorOverride": null
+    },
+    "customLyrics": null,
+    "lyricsOffsetSec": 0,
+    "nowPlaying": null,
+    "queue": [],
+    "pending": [],
+    "history": [],
+    "createdAt": 1796903923258,
+    "updatedAt": 1796903923587
+  },
+  {
+    "code": "DC5BF5",
+    "screenCode": "TVH5QW",
+    "name": "Test Adaptive",
+    "hostToken": "8f4f37bc58034ad1ad548114fb515fcc531a2e2faeaa18b3",
+    "settings": {
+      "moderationEnabled": true,
+      "allowGuestNotes": true,
+      "maxPendingPerGuest": 5,
+      "guestTimeoutSec": 120,
+      "crossfade": {
+        "enabled": true,
+        "durationSec": 6
+      }
+    },
+    "screenDisplay": {
+      "showLyrics": true,
+      "showQueue": true,
+      "showQr": true
+    },
+    "screenLayout": {
+      "globalTheme": "midnight-teal",
+      "slots": {
+        "main": "player",
+        "topRight": "lyrics",
+        "bottomLeft": "queue",
+        "bottomRight": "qr"
+      },
+      "slotThemes": {
+        "main": "inherit",
+        "topRight": "inherit",
+        "bottomLeft": "inherit",
+        "bottomRight": "inherit"
+      },
+      "slotCustomColors": {},
+      "customGlobalColors": {},
+      "widgetStyles": {
+        "player": "vinyl",
+        "lyrics": "focus",
+        "queue": "list",
+        "qr": "classic"
+      },
+      "windowFrames": {
+        "player": "clean",
+        "lyrics": "clean",
+        "queue": "clean",
+        "qr": "clean"
+      },
+      "windowEffects": {
+        "player": [
+          "aurora"
+        ],
+        "lyrics": [],
+        "queue": [],
+        "qr": []
+      },
+      "windowEffectColors": {
+        "player": null,
+        "lyrics": null,
+        "queue": null,
+        "qr": null
+      },
+      "beatSync": true,
+      "beatBpm": 0,
+      "adaptiveTheme": false
+    },
+    "screenEffects": {
+      "type": "none",
+      "intensity": "medium",
+      "speed": 1,
+      "wind": 0.15,
+      "opacity": 0.78,
+      "reactToPlayback": true,
+      "applyToSite": true,
+      "colorOverride": null
+    },
+    "customLyrics": null,
+    "lyricsOffsetSec": 0,
+    "nowPlaying": null,
+    "queue": [],
+    "pending": [],
+    "history": [],
+    "createdAt": 1796903836021,
+    "updatedAt": 1796903836336
+  },
+  {
     "code": "K7UDMC",
     "screenCode": "TVVJGJ",
     "name": "Test",
@@ -62,7 +232,8 @@
         "qr": null
       },
       "beatSync": true,
-      "beatBpm": 128
+      "beatBpm": 128,
+      "adaptiveTheme": false
     },
     "screenEffects": {
       "type": "none",
@@ -146,7 +317,8 @@
         "qr": null
       },
       "beatSync": true,
-      "beatBpm": 0
+      "beatBpm": 0,
+      "adaptiveTheme": false
     },
     "screenEffects": {
       "type": "none",
@@ -246,7 +418,8 @@
         "qr": null
       },
       "beatSync": true,
-      "beatBpm": 0
+      "beatBpm": 0,
+      "adaptiveTheme": false
     },
     "screenEffects": {
       "type": "none",
@@ -346,7 +519,8 @@
         "qr": null
       },
       "beatSync": true,
-      "beatBpm": 0
+      "beatBpm": 0,
+      "adaptiveTheme": false
     },
     "screenEffects": {
       "type": "none",
@@ -430,7 +604,8 @@
         "qr": null
       },
       "beatSync": true,
-      "beatBpm": 0
+      "beatBpm": 0,
+      "adaptiveTheme": false
     },
     "screenEffects": {
       "type": "none",

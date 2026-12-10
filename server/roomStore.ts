@@ -120,6 +120,7 @@ function makeDefaultScreenLayout(): ScreenLayoutConfig {
     windowEffectColors: { ...DEFAULT_SCREEN_WINDOW_EFFECT_COLORS },
     beatSync: true,
     beatBpm: 0,
+    adaptiveTheme: false,
   };
 }
 
@@ -284,6 +285,9 @@ function sanitizeScreenLayout(raw: unknown): ScreenLayoutConfig {
   }
   if (obj.beatBpm !== undefined) {
     base.beatBpm = clampBeatBpm(obj.beatBpm, 0);
+  }
+  if (typeof obj.adaptiveTheme === 'boolean') {
+    base.adaptiveTheme = obj.adaptiveTheme;
   }
   return base;
 }
@@ -529,6 +533,7 @@ export class RoomStore {
         },
         beatSync: room.screenLayout.beatSync ?? true,
         beatBpm: room.screenLayout.beatBpm ?? 0,
+        adaptiveTheme: room.screenLayout.adaptiveTheme ?? false,
       },
       screenEffects: { ...room.screenEffects },
       customLyrics: room.customLyrics,
@@ -905,6 +910,7 @@ export class RoomStore {
         windowEffectColors?: Partial<ScreenWindowEffectColors>;
         beatSync?: boolean;
         beatBpm?: number;
+        adaptiveTheme?: boolean;
       };
       screenEffects?: Partial<ScreenEffectsConfig>;
       lyricsOffsetSec?: number;
@@ -1047,6 +1053,9 @@ export class RoomStore {
           patch.screenLayout.beatBpm,
           room.screenLayout.beatBpm ?? 0
         );
+      }
+      if (typeof patch.screenLayout.adaptiveTheme === 'boolean') {
+        room.screenLayout.adaptiveTheme = patch.screenLayout.adaptiveTheme;
       }
     }
     if (patch.screenEffects && typeof patch.screenEffects === 'object') {

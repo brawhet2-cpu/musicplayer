@@ -62,8 +62,9 @@ import {
   type ScreenWindowFrames,
   type TrackItem,
 } from '../shared/types';
+import { useAdaptiveTrackPalette } from '../hooks/useAdaptiveTrackPalette';
 import { DEFAULT_SCREEN_LAYOUT, resolveThemeTokens } from '../shared/screenThemes';
-import { AddTrackModal } from './AddTrackModal';
+import { AddTrackModal, type AddTrackModalMode } from './AddTrackModal';
 import { HostPlayer } from './HostPlayer';
 import { QrCodeCanvas } from './QrCodeCanvas';
 import { QrModal } from './QrModal';
@@ -111,6 +112,11 @@ export function HostView({
   const [activeTab, setActiveTab] = useState<ModeratorTab>('moderation');
   const [screenSubTab, setScreenSubTab] = useState<ScreenStudioSubTab>('layout');
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [addModalMode, setAddModalMode] = useState<AddTrackModalMode>('search');
+  const openAddModal = (mode: AddTrackModalMode = 'search') => {
+    setAddModalMode(mode);
+    setAddModalOpen(true);
+  };
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [copiedGuest, setCopiedGuest] = useState(false);
   const [copiedScreen, setCopiedScreen] = useState(false);
@@ -228,6 +234,7 @@ export function HostView({
     windowEffectColors?: Partial<ScreenWindowEffectColors>;
     beatSync?: boolean;
     beatBpm?: number;
+    adaptiveTheme?: boolean;
   }) => {
     runHostAction('screen-layout', () =>
       updateRoomSettings(room.code, { screenLayout: patch }, hostToken)
@@ -355,11 +362,17 @@ export function HostView({
     !room.screenDisplay.showLyrics && !room.screenDisplay.showQueue && !room.screenDisplay.showQr;
   const activeScreenEffects = room.screenEffects ?? DEFAULT_SCREEN_EFFECTS;
   const activeScreenLayout = room.screenLayout ?? DEFAULT_SCREEN_LAYOUT;
-  const hostSiteAccent = resolveThemeTokens(
-    activeScreenLayout.globalTheme,
-    activeScreenLayout.globalTheme,
-    activeScreenLayout.customGlobalColors
-  ).accent;
+  const adaptivePalette = useAdaptiveTrackPalette(
+    room.nowPlaying,
+    Boolean(activeScreenLayout.adaptiveTheme)
+  );
+  const hostSiteAccent =
+    adaptivePalette?.accent ??
+    resolveThemeTokens(
+      activeScreenLayout.globalTheme,
+      activeScreenLayout.globalTheme,
+      activeScreenLayout.customGlobalColors
+    ).accent;
   const showSiteBackdrop =
     activeScreenEffects.type !== 'none' && activeScreenEffects.applyToSite !== false;
 
@@ -449,7 +462,7 @@ export function HostView({
           <div className="shrink-0">
             <button
               type="button"
-              onClick={() => setAddModalOpen(true)}
+              onClick={() => openAddModal('search')}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-[#061314] font-semibold text-sm transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
@@ -628,7 +641,7 @@ export function HostView({
               onTrackEnded={handleTrackEnded}
               onSkipNext={handleSkipNext}
               onSkipPrev={handleSkipPrev}
-              onOpenAddModal={() => setAddModalOpen(true)}
+              onOpenAddModal={() => openAddModal('search')}
               onOpenQrModal={() => setQrModalOpen(true)}
             />
 
@@ -801,15 +814,27 @@ export function HostView({
                   </button>
                 </div>
 
-                {activeTab === 'queue' && room.queue.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={handleClearQueue}
-                    disabled={busyId === 'clear'}
-                    className="text-xs text-slate-400 hover:text-rose-300 transition-colors whitespace-nowrap"
-                  >
-                    Очистить очередь
-                  </button>
+                {activeTab === 'queue' ? (
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => openAddModal('playlist')}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/35 text-xs font-medium text-teal-200 transition-colors whitespace-nowrap"
+                    >
+                      <ListMusic className="w-3.5 h-3.5" />
+                      Плейлист
+                    </button>
+                    {room.queue.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={handleClearQueue}
+                        disabled={busyId === 'clear'}
+                        className="text-xs text-slate-400 hover:text-rose-300 transition-colors whitespace-nowrap"
+                      >
+                        Очистить очередь
+                      </button>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
 
@@ -847,14 +872,24 @@ export function HostView({
                     <p className="text-xs text-slate-400 max-w-md mx-auto">
                       Первый трек в очереди автоматически предзагружается в фоне, чтобы переключение шло без пауз.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setAddModalOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-xs font-medium text-slate-100 transition-colors"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      Добавить трек вручную
-                    </button>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openAddModal('search')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-xs font-medium text-slate-100 transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Добавить трек вручную
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openAddModal('playlist')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/35 text-xs font-medium text-teal-200 transition-colors"
+                      >
+                        <ListMusic className="w-3.5 h-3.5" />
+                        Загрузить плейлист
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <ul className="divide-y divide-white/[0.06]">
@@ -1247,6 +1282,7 @@ export function HostView({
 
       <AddTrackModal
         open={addModalOpen}
+        initialMode={addModalMode}
         roomCode={room.code}
         hostToken={hostToken}
         onClose={() => setAddModalOpen(false)}

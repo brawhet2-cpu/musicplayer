@@ -12,12 +12,14 @@ import {
   Waves,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useAdaptiveTrackPalette } from '../hooks/useAdaptiveTrackPalette';
 import { useBeatPulse } from '../hooks/useBeatPulse';
 import { useGaplessPlayer } from '../hooks/useGaplessPlayer';
 import { fetchTrackBpm, formatTime, isSafeHttpUrl } from '../lib/api';
 import {
   DEFAULT_SCREEN_LAYOUT,
   SCREEN_WIDGET_LABELS,
+  applyAdaptivePaletteToTheme,
   deriveAutoTrackBpm,
   normalizeWindowEffectsMap,
   normalizeWindowFramesMap,
@@ -77,11 +79,16 @@ export function ScreenView({
     ...(layout.windowEffectColors ?? {}),
   };
   const effects = room.screenEffects ?? DEFAULT_SCREEN_EFFECTS;
-  const globalTheme = resolveThemeTokens(
+  const adaptiveThemeEnabled = Boolean(layout.adaptiveTheme);
+  const adaptivePalette = useAdaptiveTrackPalette(track, adaptiveThemeEnabled);
+  const baseGlobalTheme = resolveThemeTokens(
     layout.globalTheme,
     layout.globalTheme,
     layout.customGlobalColors
   );
+  const globalTheme = adaptivePalette
+    ? applyAdaptivePaletteToTheme(baseGlobalTheme, adaptivePalette)
+    : baseGlobalTheme;
   const beatSyncEnabled = layout.beatSync !== false;
 
   // Lookup real song BPM on track change (cached server + client)
@@ -173,13 +180,20 @@ export function ScreenView({
   const hasAnyRight = hasTopRight || hasBottomRow;
   const hasMain = mainWidget !== 'none';
 
-  const getSlotTheme = (slotId: ScreenSlotId): ScreenThemeTokens =>
-    resolveThemeTokens(
-      layout.slotThemes[slotId],
+  const getSlotTheme = (slotId: ScreenSlotId): ScreenThemeTokens => {
+    const slotThemeId = layout.slotThemes[slotId];
+    const slotCustomHex = layout.slotCustomColors?.[slotId];
+    const resolved = resolveThemeTokens(
+      slotThemeId,
       layout.globalTheme,
       layout.customGlobalColors,
-      layout.slotCustomColors?.[slotId]
+      slotCustomHex
     );
+    if (adaptivePalette && (!slotThemeId || slotThemeId === 'inherit') && !slotCustomHex) {
+      return applyAdaptivePaletteToTheme(resolved, adaptivePalette);
+    }
+    return resolved;
+  };
 
   const renderWidget = (
     widget: ScreenWidgetType,
@@ -1029,7 +1043,7 @@ export function ScreenView({
   return (
     <div
       ref={screenRootRef}
-      className="min-h-screen lg:h-screen text-slate-100 flex flex-col relative overflow-x-hidden lg:overflow-hidden select-none transition-colors duration-300"
+      className="min-h-screen lg:h-screen text-slate-100 flex flex-col relative overflow-x-hidden lg:overflow-hidden select-none transition-colors duration-700"
       style={rootStyle}
     >
       {/* Lightweight GPU-composited Ambient Backdrop (transform & opacity only — zero lag) */}

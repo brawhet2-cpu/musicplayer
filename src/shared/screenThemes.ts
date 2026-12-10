@@ -292,6 +292,65 @@ export function resolveThemeTokens(
   return tokens;
 }
 
+export interface AdaptiveTrackPalette {
+  accent: string;
+  accentSecondary: string;
+  canvasBg: string;
+  tileBg: string;
+}
+
+export function applyAdaptivePaletteToTheme(
+  base: ScreenThemeTokens,
+  palette: AdaptiveTrackPalette | null | undefined
+): ScreenThemeTokens {
+  if (!palette || !isValidHexColor(palette.accent)) return base;
+  const secondary = isValidHexColor(palette.accentSecondary)
+    ? palette.accentSecondary
+    : deriveSecondaryAccent(palette.accent);
+  const canvasBg = isValidHexColor(palette.canvasBg)
+    ? palette.canvasBg
+    : mixHex('#070A10', palette.accent, 0.11);
+  const tileBaseHex = isValidHexColor(palette.tileBg)
+    ? palette.tileBg
+    : mixHex('#101622', palette.accent, 0.14);
+
+  return {
+    ...base,
+    label: 'По обложке трека',
+    canvasBg,
+    tileBg: rgbaFromHex(tileBaseHex, 0.88, base.tileBg),
+    tileBgSubtle: rgbaFromHex(palette.accent, 0.15, base.tileBgSubtle),
+    tileBorder: rgbaFromHex(palette.accent, 0.28, base.tileBorder),
+    accent: palette.accent,
+    accentSecondary: secondary,
+    accentText: mixHex(palette.accent, '#FFFFFF', 0.44),
+    auraPrimary: rgbaFromHex(palette.accent, 0.27, base.auraPrimary),
+    auraSecondary: rgbaFromHex(secondary, 0.16, base.auraSecondary),
+    ringBorder: rgbaFromHex(palette.accent, 0.36, base.ringBorder),
+    swatch: palette.accent,
+  };
+}
+
+const FALLBACK_TRACK_PALETTES: AdaptiveTrackPalette[] = [
+  { accent: '#2DD4BF', accentSecondary: '#38BDF8', canvasBg: '#070D11', tileBg: '#101B22' },
+  { accent: '#F59E0B', accentSecondary: '#FB7185', canvasBg: '#100B07', tileBg: '#1C140E' },
+  { accent: '#A78BFA', accentSecondary: '#F472B6', canvasBg: '#0C0814', tileBg: '#181126' },
+  { accent: '#FB7185', accentSecondary: '#FBBF24', canvasBg: '#12080C', tileBg: '#201017' },
+  { accent: '#38BDF8', accentSecondary: '#818CF8', canvasBg: '#070C16', tileBg: '#10192A' },
+  { accent: '#34D399', accentSecondary: '#2DD4BF', canvasBg: '#06100C', tileBg: '#0F1E18' },
+  { accent: '#FB923C', accentSecondary: '#F43F5E', canvasBg: '#120A07', tileBg: '#21140F' },
+];
+
+export function deriveFallbackTrackPalette(track: TrackItem | null): AdaptiveTrackPalette {
+  if (!track) return FALLBACK_TRACK_PALETTES[0];
+  const seed = `${track.title}|${track.artist}`;
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 33 + seed.charCodeAt(i)) >>> 0;
+  }
+  return FALLBACK_TRACK_PALETTES[hash % FALLBACK_TRACK_PALETTES.length];
+}
+
 export function normalizeWindowEffectList(raw: unknown): ActiveWindowEffectId[] {
   const validSet = new Set<string>(WINDOW_EFFECT_IDS.filter((id) => id !== 'none'));
   const result: ActiveWindowEffectId[] = [];
@@ -396,6 +455,7 @@ export const DEFAULT_SCREEN_LAYOUT: ScreenLayoutConfig = {
   },
   beatSync: true,
   beatBpm: 0,
+  adaptiveTheme: false,
 };
 
 export interface WidgetStyleOption<T extends string> {

@@ -73,6 +73,7 @@ interface ScreenLayoutStudioProps {
     windowEffectColors?: Partial<ScreenWindowEffectColors>;
     beatSync?: boolean;
     beatBpm?: number;
+    adaptiveTheme?: boolean;
   }) => void;
   onUpdateCrossfade: (patch: Partial<CrossfadeSettings>) => void;
 }
@@ -184,6 +185,7 @@ export function ScreenLayoutStudio({
     ...(layout.windowEffectColors ?? {}),
   };
   const beatSync = layout.beatSync !== false;
+  const adaptiveTheme = Boolean(layout.adaptiveTheme);
   const previewBpm = bpmDraft >= 60 ? bpmDraft : 118;
   const previewBeatDur = beatSync ? `${(60 / previewBpm).toFixed(3)}s` : '0.620s';
 
@@ -492,7 +494,8 @@ export function ScreenLayoutStudio({
             <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
               <span>Предпросмотр Экрана (16:9)</span>
               <span style={{ color: globalThemeTokens.accentText }}>
-                {beatSync ? `Ритм ${bpmDraft >= 60 ? `${bpmDraft} BPM` : 'Авто'}` : 'Без ритма'} · {globalThemeTokens.label}
+                {beatSync ? `Ритм ${bpmDraft >= 60 ? `${bpmDraft} BPM` : 'Авто'}` : 'Без ритма'} ·{' '}
+                {adaptiveTheme ? 'Авто по треку' : globalThemeTokens.label}
               </span>
             </div>
 
@@ -1036,6 +1039,38 @@ export function ScreenLayoutStudio({
               </button>
             ) : null}
           </div>
+        </div>
+
+        {/* Adaptive Theme by Currently Playing Track */}
+        <div
+          className={`rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+            adaptiveTheme
+              ? 'bg-teal-500/[0.08] border-teal-400/40'
+              : 'bg-[#090E14] border-white/[0.08]'
+          }`}
+        >
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-teal-400 shrink-0" />
+              <p className="text-xs font-semibold text-slate-100">
+                Адаптация темы по треку
+              </p>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Экран автоматически подбирает цвета фона, акцентов и свечения под обложку текущей песни и плавно перестраивается при смене трека. Свои цвета отдельных окон сохраняются.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onUpdateLayout({ adaptiveTheme: !adaptiveTheme })}
+            className={`px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              adaptiveTheme
+                ? 'bg-teal-400 border-teal-400 text-[#061314]'
+                : 'bg-[#111822] hover:bg-[#172130] border-white/[0.1] text-slate-200'
+            }`}
+          >
+            {adaptiveTheme ? 'Включена' : 'Выключена'}
+          </button>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

@@ -174,8 +174,10 @@ export interface ScreenLayoutConfig {
   windowEffects?: ScreenWindowEffects;
   windowEffectColors?: ScreenWindowEffectColors;
   beatSync?: boolean;
-  /** 0 = automatic BPM derived per track; 75..165 = manual tempo */
+  /** 0 = automatic BPM derived per track; 60..195 = manual tempo */
   beatBpm?: number;
+  /** Automatically adapt the Screen theme palette to the currently playing track cover art */
+  adaptiveTheme?: boolean;
 }
 
 export type ScreenEffectType =
@@ -487,4 +489,28 @@ export interface TrackLyricsResponse {
   matchedDuration?: number | null;
   lines: LyricLine[];
   plainLines: string[];
+}
+
+export interface PlaylistTrackCandidate {
+  id: string;
+  url: string;
+  provider: TrackProvider;
+  providerLabel: string;
+  title: string;
+  artist: string;
+  durationText?: string | null;
+  thumbnailUrl: string | null;
+  videoId?: string | null;
+  audioUrl?: string | null;
+  embedUrl?: string | null;
+}
+
+export interface ResolvedPlaylistResponse {
+  title: string;
+  provider: TrackProvider;
+  providerLabel: string;
+  coverUrl: string | null;
+  sourceUrl: string;
+  totalFound: number;
+  tracks: PlaylistTrackCandidate[];
 }

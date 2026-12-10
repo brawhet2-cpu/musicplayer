@@ -3,7 +3,9 @@ import type {
   CrossfadeSettings,
   CustomThemeColors,
   JoinCodeLookupResponse,
+  PlaylistTrackCandidate,
   PublicRoomState,
+  ResolvedPlaylistResponse,
   ResolvedTrackMeta,
   ScreenDisplayConfig,
   ScreenEffectsConfig,
@@ -87,6 +89,40 @@ export async function resolveTrackUrl(url: string): Promise<{ meta: ResolvedTrac
     method: 'POST',
     body: JSON.stringify({ url }),
   });
+}
+
+export async function resolvePlaylistUrl(
+  url: string
+): Promise<{ playlist: ResolvedPlaylistResponse }> {
+  return requestJson<{ playlist: ResolvedPlaylistResponse }>('/api/resolve-playlist', {
+    method: 'POST',
+    body: JSON.stringify({ url }),
+  });
+}
+
+export async function submitTracksBulk(
+  code: string,
+  payload: {
+    items: Array<Partial<PlaylistTrackCandidate> & { rawLine?: string }>;
+    submittedBy?: string;
+    guestClientId: string;
+  },
+  hostToken?: string
+): Promise<{
+  addedCount: number;
+  skippedCount: number;
+  requiresModeration: boolean;
+  tracks: TrackItem[];
+  room: PublicRoomState;
+}> {
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(code)}/tracks/bulk`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    hostToken
+  );
 }
 
 export async function searchTracks(
@@ -341,6 +377,7 @@ export async function updateRoomSettings(
       windowEffectColors?: Partial<ScreenWindowEffectColors>;
       beatSync?: boolean;
       beatBpm?: number;
+      adaptiveTheme?: boolean;
     };
     screenEffects?: Partial<ScreenEffectsConfig>;
     lyricsOffsetSec?: number;

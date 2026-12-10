@@ -4,6 +4,7 @@ import {
   Clock,
   Disc3,
   Link2,
+  ListMusic,
   Loader2,
   QrCode,
   RefreshCw,
@@ -19,6 +20,7 @@ import {
   searchTracks,
   submitTrack,
 } from '../lib/api';
+import { useAdaptiveTrackPalette } from '../hooks/useAdaptiveTrackPalette';
 import { DEFAULT_SCREEN_LAYOUT, resolveThemeTokens } from '../shared/screenThemes';
 import {
   DEFAULT_SCREEN_EFFECTS,
@@ -27,6 +29,10 @@ import {
   type SearchSourceFilter,
   type TrackItem,
 } from '../shared/types';
+import {
+  isLikelyPlaylistLinkClient,
+  PlaylistBulkImporter,
+} from './PlaylistBulkImporter';
 import { ScreenEffectsCanvas } from './ScreenEffectsCanvas';
 import { TrackCover } from './TrackCover';
 
@@ -82,7 +88,7 @@ export function GuestView({
   onLocalExpire,
   onRoomChange,
 }: GuestViewProps) {
-  const [inputMode, setInputMode] = useState<'search' | 'link'>('search');
+  const [inputMode, setInputMode] = useState<'search' | 'link' | 'playlist'>('search');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchSource, setSearchSource] = useState<SearchSourceFilter>('all');
   const [searchResults, setSearchResults] = useState<ResolvedTrackMeta[]>([]);
@@ -92,11 +98,17 @@ export function GuestView({
   const [customTitle, setCustomTitle] = useState('');
   const [preview, setPreview] = useState<ResolvedTrackMeta | null>(null);
   const [resolving, setResolving] = useState(false);
+  const [handoffPlaylistUrl, setHandoffPlaylistUrl] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [submittingTrackUrl, setSubmittingTrackUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const guestLayoutForHook = room.screenLayout ?? DEFAULT_SCREEN_LAYOUT;
+  const adaptivePalette = useAdaptiveTrackPalette(
+    room.nowPlaying,
+    Boolean(guestLayoutForHook.adaptiveTheme)
+  );
 
   const [secondsLeft, setSecondsLeft] = useState<number>(() =>
     Math.max(0, Math.ceil((sessionExpiresAt - Date.now()) / 1000))
@@ -128,7 +140,12 @@ export function GuestView({
   useEffect(() => {
     if (inputMode !== 'link' || sessionExpiredReason) return;
     const trimmed = url.trim();
-    if (!trimmed || trimmed.length < 10 || !trimmed.includes('.')) {
+    if (
+      !trimmed ||
+      trimmed.length < 10 ||
+      !trimmed.includes('.') ||
+      isLikelyPlaylistLinkClient(trimmed)
+    ) {
       setPreview(null);
       return;
     }
@@ -302,11 +319,13 @@ export function GuestView({
 
   const guestSiteEffects = room.screenEffects ?? DEFAULT_SCREEN_EFFECTS;
   const guestLayout = room.screenLayout ?? DEFAULT_SCREEN_LAYOUT;
-  const guestSiteAccent = resolveThemeTokens(
-    guestLayout.globalTheme,
-    guestLayout.globalTheme,
-    guestLayout.customGlobalColors
-  ).accent;
+  const guestSiteAccent =
+    adaptivePalette?.accent ??
+    resolveThemeTokens(
+      guestLayout.globalTheme,
+      guestLayout.globalTheme,
+      guestLayout.customGlobalColors
+    ).accent;
   const showGuestBackdrop =
     guestSiteEffects.type !== 'none' && guestSiteEffects.applyToSite !== false;
 
@@ -442,7 +461,7 @@ export function GuestView({
                       setInputMode('search');
                       setError(null);
                     }}
-                    className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                       inputMode === 'search'
                         ? 'bg-[#172130] text-slate-50'
                         : 'text-slate-400 hover:text-slate-100'
@@ -456,13 +475,27 @@ export function GuestView({
                       setInputMode('link');
                       setError(null);
                     }}
-                    className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                       inputMode === 'link'
                         ? 'bg-[#172130] text-slate-50'
                         : 'text-slate-400 hover:text-slate-100'
                     }`}
                   >
                     По ссылке
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInputMode('playlist');
+                      setError(null);
+                    }}
+                    className={`px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                      inputMode === 'playlist'
+                        ? 'bg-[#172130] text-slate-50'
+                        : 'text-slate-400 hover:text-slate-100'
+                    }`}
+                  >
+                    Плейлист
                   </button>
                 </div>
               </div>
@@ -589,7 +622,7 @@ export function GuestView({
                     </ul>
                   )}
                 </div>
-              ) : (
+              ) : inputMode === 'link' ? (
                 <form onSubmit={handleSubmitLink} className="space-y-4">
                   <div className="space-y-1.5">
                     <label htmlFor="guest-url-input" className="block text-xs font-medium text-slate-300">
@@ -615,6 +648,26 @@ export function GuestView({
                       ) : null}
                     </div>
                   </div>
+
+                  {isLikelyPlaylistLinkClient(url) ? (
+                    <div className="rounded-xl bg-teal-500/10 border border-teal-400/35 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-xs text-teal-200">
+                        Это ссылка на плейлист — можно выбрать и добавить сразу несколько песен.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHandoffPlaylistUrl(url.trim());
+                          setInputMode('playlist');
+                          setError(null);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-[#061314] font-semibold text-xs transition-colors whitespace-nowrap"
+                      >
+                        <ListMusic className="w-3.5 h-3.5" />
+                        Открыть плейлист
+                      </button>
+                    </div>
+                  ) : null}
 
                   {preview ? (
                     <div className="flex items-center gap-3.5 p-3 rounded-xl bg-[#090E14] border border-white/[0.08]">
@@ -665,6 +718,25 @@ export function GuestView({
                       : 'Добавить в очередь'}
                   </button>
                 </form>
+              ) : (
+                <PlaylistBulkImporter
+                  roomCode={room.code}
+                  guestClientId={guestClientId}
+                  submittedBy="Гость"
+                  maxSelectable={
+                    room.settings.moderationEnabled
+                      ? Math.max(1, room.settings.maxPendingPerGuest)
+                      : 10
+                  }
+                  isHost={false}
+                  moderationEnabled={room.settings.moderationEnabled}
+                  initialPlaylistUrl={handoffPlaylistUrl}
+                  onAdded={(nextRoom, summary) => {
+                    onRoomChange(nextRoom);
+                    setSuccessNotice(summary);
+                    setError(null);
+                  }}
+                />
               )}
             </section>
           </div>
