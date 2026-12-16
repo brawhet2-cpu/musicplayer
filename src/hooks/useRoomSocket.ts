@@ -10,8 +10,12 @@ import type {
 
 export interface RoomNotificationEvent {
   event: 'track_submitted' | 'track_approved' | 'track_rejected';
+  trackId?: string;
   trackTitle: string;
+  trackArtist?: string;
   submittedBy: string;
+  rejectReason?: string;
+  targetGuestClientId?: string;
   receivedAt: number;
 }
 
@@ -153,8 +157,12 @@ export function useRoomSocket({
           } else if (data.type === 'room:notification') {
             callbacksRef.current.onNotification?.({
               event: data.event,
+              trackId: data.trackId,
               trackTitle: data.trackTitle,
+              trackArtist: data.trackArtist,
               submittedBy: data.submittedBy,
+              rejectReason: data.rejectReason,
+              targetGuestClientId: data.targetGuestClientId,
               receivedAt: Date.now(),
             });
           } else if (data.type === 'playback:command') {

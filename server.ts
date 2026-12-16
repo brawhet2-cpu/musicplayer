@@ -201,8 +201,12 @@ function broadcastRoom(
   roomCode: string,
   notification?: {
     event: 'track_submitted' | 'track_approved' | 'track_rejected';
+    trackId?: string;
     trackTitle: string;
+    trackArtist?: string;
     submittedBy: string;
+    rejectReason?: string;
+    targetGuestClientId?: string;
   }
 ): void {
   const normalized = store.normalizeCode(roomCode);
@@ -233,7 +237,17 @@ function broadcastRoom(
     if (client.roomCode !== normalized) continue;
     client.ws.send(client.role === 'guest' ? guestPayload : privilegedPayload);
     if (notifPayload) {
-      client.ws.send(notifPayload);
+      if (notification?.targetGuestClientId) {
+        if (
+          client.role === 'guest' &&
+          (client.guestClientId === notification.targetGuestClientId ||
+            client.guestSessionKey === notification.targetGuestClientId)
+        ) {
+          client.ws.send(notifPayload);
+        }
+      } else {
+        client.ws.send(notifPayload);
+      }
     }
   }
 }
@@ -1094,7 +1108,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  // Reject pending track
+  // Reject pending, queued, or currently playing track with an optional moderator comment
   app.post('/api/rooms/:code/tracks/:trackId/reject', (req, res) => {
     const code = requireHost(req, res);
     if (!code) return;
@@ -1103,12 +1117,40 @@ async function startServer(): Promise<void> {
       const track = store.rejectTrack(code, req.params.trackId, reason);
       broadcastRoom(code, {
         event: 'track_rejected',
+        trackId: track.id,
         trackTitle: track.title,
+        trackArtist: track.artist,
         submittedBy: track.submittedBy,
+        rejectReason: track.rejectReason,
+        targetGuestClientId: track.guestClientId,
       });
       res.json({ track, room: store.toPublicState(code, getRoomPresence(code), true) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка отклонения.' });
+    }
+  });
+
+  // Update or add a rejection comment on an already-rejected track in history
+  app.patch('/api/rooms/:code/tracks/:trackId/reject-reason', (req, res) => {
+    const code = requireHost(req, res);
+    if (!code) return;
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+    try {
+      const track = store.updateRejectReason(code, req.params.trackId, reason);
+      broadcastRoom(code, {
+        event: 'track_rejected',
+        trackId: track.id,
+        trackTitle: track.title,
+        trackArtist: track.artist,
+        submittedBy: track.submittedBy,
+        rejectReason: track.rejectReason,
+        targetGuestClientId: track.guestClientId,
+      });
+      res.json({ track, room: store.toPublicState(code, getRoomPresence(code), true) });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Ошибка обновления комментария.',
+      });
     }
   });
 

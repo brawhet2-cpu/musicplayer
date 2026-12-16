@@ -300,6 +300,22 @@ export async function rejectTrack(
   );
 }
 
+export async function updateRejectReason(
+  code: string,
+  trackId: string,
+  hostToken: string,
+  reason: string
+): Promise<{ track: TrackItem; room: PublicRoomState }> {
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(code)}/tracks/${encodeURIComponent(trackId)}/reject-reason`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ reason }),
+    },
+    hostToken
+  );
+}
+
 export async function playTrackNow(
   code: string,
   trackId: string,

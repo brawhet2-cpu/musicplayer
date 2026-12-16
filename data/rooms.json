@@ -1,5 +1,127 @@
 [
   {
+    "code": "69W2JZ",
+    "screenCode": "TVTREX",
+    "name": "Reject Test",
+    "hostToken": "be7afdfd2088440e60a3e8a66f58ab2a88af87278599da13",
+    "settings": {
+      "moderationEnabled": true,
+      "allowGuestNotes": true,
+      "maxPendingPerGuest": 40,
+      "maxTracksPerGuestSession": 0,
+      "guestTimeoutSec": 120,
+      "crossfade": {
+        "enabled": true,
+        "durationSec": 6
+      }
+    },
+    "screenDisplay": {
+      "showLyrics": true,
+      "showQueue": true,
+      "showQr": true
+    },
+    "screenLayout": {
+      "globalTheme": "midnight-teal",
+      "slots": {
+        "main": "player",
+        "topRight": "lyrics",
+        "bottomLeft": "queue",
+        "bottomRight": "qr"
+      },
+      "slotThemes": {
+        "main": "inherit",
+        "topRight": "inherit",
+        "bottomLeft": "inherit",
+        "bottomRight": "inherit"
+      },
+      "slotCustomColors": {},
+      "customGlobalColors": {},
+      "widgetStyles": {
+        "player": "vinyl",
+        "lyrics": "focus",
+        "queue": "list",
+        "qr": "classic"
+      },
+      "windowFrames": {
+        "player": "clean",
+        "lyrics": "clean",
+        "queue": "clean",
+        "qr": "clean"
+      },
+      "windowEffects": {
+        "player": [
+          "aurora"
+        ],
+        "lyrics": [],
+        "queue": [],
+        "qr": []
+      },
+      "windowEffectColors": {
+        "player": null,
+        "lyrics": null,
+        "queue": null,
+        "qr": null
+      },
+      "beatSync": true,
+      "beatBpm": 0,
+      "adaptiveTheme": false
+    },
+    "screenEffects": {
+      "type": "none",
+      "intensity": "medium",
+      "speed": 1,
+      "wind": 0.15,
+      "opacity": 0.78,
+      "reactToPlayback": true,
+      "applyToSite": true,
+      "colorOverride": null
+    },
+    "customLyrics": null,
+    "lyricsOffsetSec": 0,
+    "nowPlaying": null,
+    "queue": [],
+    "pending": [],
+    "history": [
+      {
+        "url": "https://www.youtube.com/watch?v=jfKfPfyJRdk",
+        "provider": "youtube",
+        "providerLabel": "YouTube",
+        "title": "Test Pending Song",
+        "artist": "Test Artist",
+        "durationText": null,
+        "thumbnailUrl": "https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg",
+        "embedUrl": "https://www.youtube.com/embed/jfKfPfyJRdk?autoplay=1&enablejsapi=1",
+        "videoId": "jfKfPfyJRdk",
+        "fallbackVideoIds": [],
+        "audioUrl": null,
+        "autoAdvanceSupported": true,
+        "id": "trk_96db906f6fb8",
+        "roomCode": "69W2JZ",
+        "submittedBy": "Гость",
+        "guestClientId": "gst_user_alpha",
+        "note": "",
+        "status": "rejected",
+        "createdAt": 1797408681429,
+        "rejectedAt": 1797408681644,
+        "rejectReason": "Обновлённая причина: формат вечера — рок"
+      }
+    ],
+    "guestSessions": {
+      "gst_user_alpha": {
+        "startedAt": 1797408681065,
+        "expiresAt": 1797408801065,
+        "tracksSubmitted": 1
+      },
+      "gst_user_bravo": {
+        "startedAt": 1797408681067,
+        "expiresAt": 1797408801067,
+        "tracksSubmitted": 0
+      }
+    },
+    "createdAt": 1797408681030,
+    "updatedAt": 1797408681644
+  },
+  {
     "code": "4ESJ52",
     "screenCode": "TVCX5F",
     "name": "SC",
@@ -212,13 +334,7 @@
       }
     ],
     "history": [],
-    "guestSessions": {
-      "gst_realguest01": {
-        "startedAt": 1796905439738,
-        "expiresAt": 1796905559738,
-        "tracksSubmitted": 0
-      }
-    },
+    "guestSessions": {},
     "createdAt": 1796905439255,
     "updatedAt": 1796905440517
   },

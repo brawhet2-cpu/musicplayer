@@ -912,15 +912,69 @@ export class RoomStore {
     const room = this.rooms.get(this.normalizeCode(code));
     if (!room) throw new Error('Комната не найдена.');
 
-    const idx = room.pending.findIndex((t) => t.id === trackId);
-    if (idx === -1) throw new Error('Заявка уже обработана или не найдена.');
-
-    const [track] = room.pending.splice(idx, 1);
-    track.status = 'rejected';
-    if (reason && reason.trim()) {
-      track.rejectReason = reason.trim().slice(0, 120);
+    let track: TrackItem | null = null;
+    const pIdx = room.pending.findIndex((t) => t.id === trackId);
+    if (pIdx !== -1) {
+      [track] = room.pending.splice(pIdx, 1);
+    } else {
+      const qIdx = room.queue.findIndex((t) => t.id === trackId);
+      if (qIdx !== -1) {
+        [track] = room.queue.splice(qIdx, 1);
+      } else if (room.nowPlaying?.id === trackId) {
+        track = room.nowPlaying;
+        room.nowPlaying = null;
+        if (room.queue.length > 0) {
+          const next = room.queue.shift()!;
+          next.status = 'playing';
+          next.playedAt = Date.now();
+          room.nowPlaying = next;
+        }
+        if (
+          room.customLyrics &&
+          room.customLyrics.trackId &&
+          room.customLyrics.trackId !== room.nowPlaying?.id
+        ) {
+          room.customLyrics = null;
+        }
+        room.lyricsOffsetSec = 0;
+      }
     }
+
+    if (!track) throw new Error('Заявка уже обработана или не найдена.');
+
+    const now = Date.now();
+    track.status = 'rejected';
+    track.rejectedAt = now;
+    const cleanedReason =
+      typeof reason === 'string'
+        ? reason.replace(/\s+/g, ' ').trim().slice(0, 240)
+        : '';
+    if (cleanedReason) {
+      track.rejectReason = cleanedReason;
+    } else {
+      delete track.rejectReason;
+    }
+
     this.pushHistory(room, track);
+    room.updatedAt = now;
+    this.schedulePersist();
+    return track;
+  }
+
+  public updateRejectReason(code: string, trackId: string, reason: string): TrackItem {
+    const room = this.rooms.get(this.normalizeCode(code));
+    if (!room) throw new Error('Комната не найдена.');
+
+    const track = room.history.find((t) => t.id === trackId && t.status === 'rejected');
+    if (!track) throw new Error('Отклонённый трек не найден в истории.');
+
+    const cleanedReason = reason.replace(/\s+/g, ' ').trim().slice(0, 240);
+    if (cleanedReason) {
+      track.rejectReason = cleanedReason;
+    } else {
+      delete track.rejectReason;
+    }
+    track.rejectedAt = Date.now();
     room.updatedAt = Date.now();
     this.schedulePersist();
     return track;
@@ -1072,6 +1126,7 @@ export class RoomStore {
       id: `trk_${crypto.randomBytes(6).toString('hex')}`,
       status: room.nowPlaying ? 'queued' : 'playing',
       rejectReason: undefined,
+      rejectedAt: undefined,
       approvedAt: now,
       createdAt: now,
       playedAt: room.nowPlaying ? undefined : now,

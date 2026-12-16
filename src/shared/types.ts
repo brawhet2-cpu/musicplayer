@@ -49,6 +49,7 @@ export interface TrackItem extends ResolvedTrackMeta {
   note: string;
   status: TrackStatus;
   rejectReason?: string;
+  rejectedAt?: number;
   createdAt: number;
   approvedAt?: number;
   playedAt?: number;
@@ -469,8 +470,12 @@ export type ServerWsMessage =
   | {
       type: 'room:notification';
       event: 'track_submitted' | 'track_approved' | 'track_rejected';
+      trackId?: string;
       trackTitle: string;
+      trackArtist?: string;
       submittedBy: string;
+      rejectReason?: string;
+      targetGuestClientId?: string;
     }
   | { type: 'playback:command'; command: RemotePlaybackCommand }
   | { type: 'playback:telemetry'; telemetry: PlaybackTelemetry }

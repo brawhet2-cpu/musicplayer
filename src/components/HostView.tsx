@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  Ban,
   Check,
   Clock,
   Copy,
@@ -9,6 +10,7 @@ import {
   ListMusic,
   Loader2,
   Maximize2,
+  MessageSquare,
   Mic,
   Monitor,
   Pencil,
@@ -42,6 +44,7 @@ import {
   removeTrack,
   requeueTrack,
   resetGuestLimits,
+  updateRejectReason,
   updateRoomSettings,
 } from '../lib/api';
 import { loadHostUiState, saveHostUiState } from '../lib/storage';
@@ -70,6 +73,7 @@ import { AddTrackModal, type AddTrackModalMode } from './AddTrackModal';
 import { HostPlayer } from './HostPlayer';
 import { QrCodeCanvas } from './QrCodeCanvas';
 import { QrModal } from './QrModal';
+import { RejectTrackModal } from './RejectTrackModal';
 import { ScreenEffectsCanvas } from './ScreenEffectsCanvas';
 import { getScreenEffectLabel, ScreenEffectsStudio } from './ScreenEffectsStudio';
 import { ScreenLayoutStudio } from './ScreenLayoutStudio';
@@ -133,6 +137,10 @@ export function HostView({
     String(room.settings.maxTracksPerGuestSession ?? 0)
   );
   const [guestLimitNotice, setGuestLimitNotice] = useState<string | null>(null);
+  const [rejectModalState, setRejectModalState] = useState<{
+    track: TrackItem;
+    mode: 'reject' | 'edit';
+  } | null>(null);
 
   // Moderator's separate custom lyrics draft studio
   const [lyricsTitleDraft, setLyricsTitleDraft] = useState(savedUi.lyricsTitleDraft ?? '');
@@ -199,8 +207,27 @@ export function HostView({
     runHostAction(trackId, () => approveTrack(room.code, trackId, hostToken));
   };
 
-  const handleReject = (trackId: string) => {
-    runHostAction(trackId, () => rejectTrack(room.code, trackId, hostToken));
+  const handleOpenRejectModal = (track: TrackItem, mode: 'reject' | 'edit' = 'reject') => {
+    setRejectModalState({ track, mode });
+  };
+
+  const handleConfirmRejectModal = async (reason: string) => {
+    if (!rejectModalState) return;
+    const { track, mode } = rejectModalState;
+    setBusyId(track.id);
+    setActionError(null);
+    try {
+      const res =
+        mode === 'edit'
+          ? await updateRejectReason(room.code, track.id, hostToken, reason)
+          : await rejectTrack(room.code, track.id, hostToken, reason || undefined);
+      onRoomChange(res.room);
+      setRejectModalState(null);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Не удалось отклонить трек.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const handlePlayNow = (trackId: string) => {
@@ -895,7 +922,7 @@ export function HostView({
                         item={item}
                         busy={busyId === item.id}
                         onApprove={() => handleApprove(item.id)}
-                        onReject={() => handleReject(item.id)}
+                        onReject={() => handleOpenRejectModal(item, 'reject')}
                       />
                     ))}
                   </ul>
@@ -941,6 +968,11 @@ export function HostView({
                         onPlayNow={() => handlePlayNow(item.id)}
                         onMoveUp={() => handleMove(item.id, 'up')}
                         onMoveDown={() => handleMove(item.id, 'down')}
+                        onReject={
+                          item.guestClientId && item.guestClientId !== 'host'
+                            ? () => handleOpenRejectModal(item, 'reject')
+                            : undefined
+                        }
                         onRemove={() => handleRemove(item.id)}
                       />
                     ))}
@@ -1251,17 +1283,17 @@ export function HostView({
                   <ul className="divide-y divide-white/[0.06]">
                     {room.history.map((item) => (
                       <li
-                        key={`${item.id}-${item.playedAt ?? item.createdAt}`}
-                        className="px-5 py-3.5 flex items-center gap-4 hover:bg-white/[0.02] transition-colors"
+                        key={`${item.id}-${item.playedAt ?? item.rejectedAt ?? item.createdAt}`}
+                        className="px-5 py-3.5 flex items-start sm:items-center gap-4 hover:bg-white/[0.02] transition-colors"
                       >
                         <TrackCover
                           src={item.thumbnailUrl}
                           alt={item.title}
-                          className="w-11 h-11 rounded-lg opacity-85"
+                          className="w-11 h-11 rounded-lg opacity-85 shrink-0"
                         />
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1 space-y-1">
                           <p className="text-sm font-medium text-slate-100 truncate">{item.title}</p>
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400 mt-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
                             <span
                               className={
                                 item.status === 'rejected' ? 'text-rose-400' : 'text-emerald-400/90'
@@ -1272,16 +1304,42 @@ export function HostView({
                             <span aria-hidden="true">·</span>
                             <span>{item.providerLabel}</span>
                           </div>
+                          {item.status === 'rejected' && item.rejectReason ? (
+                            <p className="text-xs text-rose-200/90 bg-rose-500/10 border border-rose-500/20 rounded-lg px-2.5 py-1.5 break-words leading-relaxed">
+                              <span className="text-rose-300/80 font-medium">Причина: </span>
+                              {item.rejectReason}
+                            </p>
+                          ) : null}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRequeue(item.id)}
-                          disabled={busyId === item.id}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.11] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          В очередь
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {item.status === 'rejected' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenRejectModal(item, 'edit')}
+                              disabled={busyId === item.id}
+                              title={
+                                item.rejectReason
+                                  ? 'Изменить комментарий к отклонению'
+                                  : 'Написать причину отклонения гостю'
+                              }
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-xs font-medium text-rose-200 transition-colors whitespace-nowrap"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">
+                                {item.rejectReason ? 'Причина' : 'Написать причину'}
+                              </span>
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => handleRequeue(item.id)}
+                            disabled={busyId === item.id}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.11] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            В очередь
+                          </button>
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -1425,6 +1483,14 @@ export function HostView({
         guestJoinUrl={guestJoinUrl}
         onClose={() => setQrModalOpen(false)}
       />
+
+      <RejectTrackModal
+        track={rejectModalState?.track ?? null}
+        mode={rejectModalState?.mode ?? 'reject'}
+        busy={Boolean(rejectModalState && busyId === rejectModalState.track.id)}
+        onClose={() => setRejectModalState(null)}
+        onConfirm={handleConfirmRejectModal}
+      />
     </div>
   );
 }
@@ -1508,6 +1574,7 @@ function QueueRow({
   onPlayNow,
   onMoveUp,
   onMoveDown,
+  onReject,
   onRemove,
 }: {
   item: TrackItem;
@@ -1517,6 +1584,7 @@ function QueueRow({
   onPlayNow: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
+  onReject?: () => void;
   onRemove: () => void;
 }) {
   return (
@@ -1573,12 +1641,24 @@ function QueueRow({
         >
           <ArrowDown className="w-3.5 h-3.5" />
         </button>
+        {onReject ? (
+          <button
+            type="button"
+            onClick={onReject}
+            disabled={busy}
+            aria-label="Отклонить трек с комментарием"
+            title="Отклонить с комментарием гостю"
+            className="w-8 h-8 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-300 flex items-center justify-center transition-colors"
+          >
+            <Ban className="w-3.5 h-3.5" />
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={onRemove}
           disabled={busy}
           aria-label="Удалить из очереди"
-          title="Удалить"
+          title="Удалить без уведомления"
           className="w-8 h-8 rounded-lg bg-white/[0.04] hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center transition-colors"
         >
           <Trash2 className="w-3.5 h-3.5" />

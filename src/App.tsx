@@ -86,6 +86,15 @@ export default function App() {
     trackTitle: string;
     submittedBy: string;
   } | null>(null);
+  const [guestRejectionAlerts, setGuestRejectionAlerts] = useState<
+    Array<{
+      trackId: string;
+      trackTitle: string;
+      trackArtist?: string;
+      rejectReason?: string;
+      receivedAt: number;
+    }>
+  >([]);
 
   const applyServerGuestSession = useCallback(
     (session: GuestSessionInfo | null | undefined, fallbackTimeoutSec?: number) => {
@@ -216,9 +225,28 @@ export default function App() {
           trackTitle: notif.trackTitle,
           submittedBy: notif.submittedBy,
         });
+      } else if (
+        mode === 'guest' &&
+        notif.event === 'track_rejected' &&
+        (!notif.targetGuestClientId || notif.targetGuestClientId === guestClientId)
+      ) {
+        const key = notif.trackId || `${notif.trackTitle}-${notif.receivedAt}`;
+        setGuestRejectionAlerts((prev) => {
+          const filtered = prev.filter((a) => a.trackId !== key);
+          return [
+            {
+              trackId: key,
+              trackTitle: notif.trackTitle,
+              trackArtist: notif.trackArtist,
+              rejectReason: notif.rejectReason,
+              receivedAt: notif.receivedAt,
+            },
+            ...filtered,
+          ].slice(0, 5);
+        });
       }
     },
-    [mode]
+    [mode, guestClientId]
   );
 
   const handleRemoteCommand = useCallback((command: RemotePlaybackCommand) => {
@@ -396,6 +424,7 @@ export default function App() {
     setGuestSession(null);
     setMode('landing');
     setRecentSubmissionAlert(null);
+    setGuestRejectionAlerts([]);
     setGuestExpiredReason(null);
     setScreenTelemetry(null);
     if (window.location.search) {
@@ -451,6 +480,10 @@ export default function App() {
         connected={connected}
         sessionExpiresAt={guestSessionExpiresAt}
         sessionExpiredReason={guestExpiredReason}
+        rejectionAlerts={guestRejectionAlerts}
+        onDismissRejectionAlert={(trackId) =>
+          setGuestRejectionAlerts((prev) => prev.filter((a) => a.trackId !== trackId))
+        }
         canReturnToHost={Boolean(hostToken && hostRoomCode === room.code)}
         onReturnToHost={handleReturnToHost}
         onLeaveRoom={handleLeave}

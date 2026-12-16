@@ -6,10 +6,12 @@ import {
   Link2,
   ListMusic,
   Loader2,
+  MessageSquare,
   QrCode,
   RefreshCw,
   Search,
   Send,
+  X,
   XCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -38,6 +40,14 @@ import {
 import { ScreenEffectsCanvas } from './ScreenEffectsCanvas';
 import { TrackCover } from './TrackCover';
 
+export interface GuestRejectionAlert {
+  trackId: string;
+  trackTitle: string;
+  trackArtist?: string;
+  rejectReason?: string;
+  receivedAt: number;
+}
+
 interface GuestViewProps {
   room: PublicRoomState;
   guestClientId: string;
@@ -45,6 +55,8 @@ interface GuestViewProps {
   connected: boolean;
   sessionExpiresAt: number;
   sessionExpiredReason: string | null;
+  rejectionAlerts: GuestRejectionAlert[];
+  onDismissRejectionAlert: (trackId: string) => void;
   canReturnToHost: boolean;
   onReturnToHost: () => void;
   onLeaveRoom: () => void;
@@ -86,6 +98,8 @@ export function GuestView({
   connected,
   sessionExpiresAt,
   sessionExpiredReason,
+  rejectionAlerts,
+  onDismissRejectionAlert,
   canReturnToHost,
   onReturnToHost,
   onLeaveRoom,
@@ -305,6 +319,9 @@ export function GuestView({
 
   // Auto-kicked state after configured guestTimeoutSec
   if (sessionExpiredReason) {
+    const myRejectedWithReason = mySubmissions.filter(
+      ({ track }) => track.status === 'rejected' && Boolean(track.rejectReason)
+    );
     return (
       <div className="min-h-screen bg-[#090E14] text-slate-100 flex flex-col items-center justify-center p-6">
         <div className="w-full max-w-md rounded-2xl bg-[#111822] border border-white/[0.08] p-7 text-center space-y-5">
@@ -318,6 +335,22 @@ export function GuestView({
               Ваши уже отправленные треки остались у модератора и прозвучат в порядке очереди.
             </p>
           </div>
+          {myRejectedWithReason.length > 0 ? (
+            <div className="text-left space-y-2 rounded-xl bg-rose-500/10 border border-rose-500/25 p-3.5">
+              <p className="text-xs font-semibold text-rose-300 flex items-center gap-1.5">
+                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                Комментарии модератора по отклонённым трекам:
+              </p>
+              <ul className="space-y-1.5">
+                {myRejectedWithReason.slice(0, 3).map(({ track }) => (
+                  <li key={track.id} className="text-xs text-slate-200 leading-relaxed break-words">
+                    <span className="font-medium text-slate-50">{track.title}:</span>{' '}
+                    <span className="text-rose-200">{track.rejectReason}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <div className="flex flex-col gap-2.5 pt-1">
             <button
               type="button"
@@ -429,6 +462,57 @@ export function GuestView({
             Сессия: {formatTime(secondsLeft)}
           </span>
         </div>
+
+        {/* Live Moderator Rejection Notifications for This Guest */}
+        {rejectionAlerts.length > 0 ? (
+          <div className="space-y-2.5 pb-5">
+            {rejectionAlerts.map((alert) => (
+              <div
+                key={alert.trackId}
+                role="status"
+                className="rounded-2xl bg-rose-500/10 border border-rose-500/35 px-4 py-3.5 flex items-start justify-between gap-3"
+              >
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                  <div className="w-8 h-8 rounded-xl bg-rose-500/20 border border-rose-400/30 text-rose-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <XCircle className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-xs font-semibold text-rose-200">
+                      Модератор отклонил ваш трек
+                    </p>
+                    <p className="text-sm font-semibold text-slate-50 truncate">
+                      {alert.trackTitle}
+                      {alert.trackArtist ? (
+                        <span className="font-normal text-slate-300"> — {alert.trackArtist}</span>
+                      ) : null}
+                    </p>
+                    {alert.rejectReason ? (
+                      <div className="mt-1.5 rounded-xl bg-[#090E14]/70 border border-rose-400/25 px-3 py-2 text-xs text-rose-100 leading-relaxed break-words flex items-start gap-2">
+                        <MessageSquare className="w-3.5 h-3.5 text-rose-300 shrink-0 mt-0.5" />
+                        <span>
+                          <span className="text-rose-300 font-medium">Комментарий модератора: </span>
+                          {alert.rejectReason}
+                        </span>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-rose-200/75">
+                        Причина не указана — вы можете предложить другую песню.
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onDismissRejectionAlert(alert.trackId)}
+                  aria-label="Скрыть уведомление"
+                  className="p-1.5 rounded-lg text-rose-200/70 hover:text-rose-100 hover:bg-rose-500/15 transition-colors shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Primary Column: Now Playing + Song Search / Link Paste */}
@@ -799,17 +883,26 @@ export function GuestView({
                 </div>
                 <ul className="divide-y divide-white/[0.06]">
                   {mySubmissions.map(({ track, queuePos }) => (
-                    <li key={track.id} className="px-5 py-3.5 flex items-center gap-3.5">
+                    <li key={track.id} className="px-5 py-3.5 flex items-start gap-3.5">
                       <TrackCover
                         src={track.thumbnailUrl}
                         alt={track.title}
-                        className="w-10 h-10 rounded-lg"
+                        className="w-10 h-10 rounded-lg shrink-0 mt-0.5"
                       />
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <p className="text-sm font-medium text-slate-100 truncate">{track.title}</p>
-                        <div className="flex items-center gap-1.5 text-xs mt-0.5">
+                        <div className="flex items-center gap-1.5 text-xs">
                           <SubmissionStatusLabel status={track.status} queuePos={queuePos} />
                         </div>
+                        {track.status === 'rejected' && track.rejectReason ? (
+                          <div className="mt-1.5 rounded-lg bg-rose-500/10 border border-rose-500/25 px-2.5 py-2 text-xs text-rose-100 leading-relaxed break-words flex items-start gap-1.5">
+                            <MessageSquare className="w-3.5 h-3.5 text-rose-300 shrink-0 mt-0.5" />
+                            <span>
+                              <span className="text-rose-300 font-medium">Причина: </span>
+                              {track.rejectReason}
+                            </span>
+                          </div>
+                        ) : null}
                       </div>
                     </li>
                   ))}
