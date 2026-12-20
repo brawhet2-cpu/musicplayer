@@ -6,10 +6,6 @@ import {
   Maximize,
   Mic,
   Minimize,
-  QrCode,
-  Volume2,
-  VolumeX,
-  Waves,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAdaptiveTrackPalette } from '../hooks/useAdaptiveTrackPalette';
@@ -18,12 +14,13 @@ import { useGaplessPlayer } from '../hooks/useGaplessPlayer';
 import { fetchTrackBpm, formatTime, isSafeHttpUrl } from '../lib/api';
 import {
   DEFAULT_SCREEN_LAYOUT,
-  SCREEN_WIDGET_LABELS,
   applyAdaptivePaletteToTheme,
   deriveAutoTrackBpm,
+  mixHex,
   normalizeWindowEffectsMap,
   normalizeWindowFramesMap,
   resolveThemeTokens,
+  rgbaFromHex,
   type ScreenThemeTokens,
 } from '../shared/screenThemes';
 import {
@@ -57,7 +54,7 @@ type TileDensity = 'showcase' | 'large' | 'medium' | 'compact';
 
 export function ScreenView({
   room,
-  connected,
+  connected: _connected,
   incomingCommand,
   onTelemetry,
   onTrackEnded,
@@ -166,7 +163,6 @@ export function ScreenView({
       ? Math.min(Math.max(0, Number.isFinite(player.currentTime) ? player.currentTime : 0), safeDuration)
       : Math.max(0, Number.isFinite(player.currentTime) ? player.currentTime : 0);
   const progressPct = safeDuration > 0 ? Math.min(100, (safeCurrentTime / safeDuration) * 100) : 0;
-  const effectiveVolume = player.muted ? 0 : player.volume;
 
   const mainWidget = layout.slots.main;
   const topRightWidget = layout.slots.topRight;
@@ -245,12 +241,6 @@ export function ScreenView({
             />
           ) : room.customLyrics ? (
             <div className="h-full flex flex-col min-h-0">
-              <p
-                className="text-xs font-semibold pb-2.5 border-b border-white/[0.08] shrink-0"
-                style={{ color: theme.accentText }}
-              >
-                {room.customLyrics.title}
-              </p>
               <div
                 className={`flex-1 overflow-y-auto py-3 space-y-2 ${
                   lyricsStyle === 'book' ? 'text-left' : 'text-center'
@@ -269,7 +259,7 @@ export function ScreenView({
                     }
                     className={`${
                       compact ? 'text-sm' : lyricsStyle === 'cinema' ? 'text-xl sm:text-2xl font-bold' : 'text-lg sm:text-xl font-medium'
-                    } ${lyricsStyle === 'book' ? 'border-l-2 pl-3' : ''} text-slate-100/90 font-[var(--font-display)]`}
+                    } ${lyricsStyle === 'book' ? 'border-l-2 pl-3' : ''} text-[#F5F5F7]/90 font-[var(--font-display)]`}
                   >
                     {line}
                   </p>
@@ -277,14 +267,8 @@ export function ScreenView({
               </div>
             </div>
           ) : (
-            <div className="h-full flex flex-col items-center justify-center text-center gap-2 text-slate-400 px-2">
-              <Disc3 className="w-6 h-6 opacity-75" style={{ color: theme.accent }} />
-              <p className="text-sm font-medium text-slate-200">Караоке-текст</p>
-              {!compact ? (
-                <p className="text-xs text-slate-400 max-w-xs">
-                  Когда включится песня, здесь появятся синхронизированные строчки.
-                </p>
-              ) : null}
+            <div className="h-full flex items-center justify-center">
+              <Disc3 className="w-7 h-7 opacity-30" strokeWidth={1.5} style={{ color: theme.accent }} />
             </div>
           )}
         </div>
@@ -296,55 +280,45 @@ export function ScreenView({
       const maxItems =
         queueStyle === 'minimal'
           ? density === 'large' || density === 'showcase'
-            ? 10
+            ? 8
             : density === 'medium'
-              ? 6
+              ? 5
               : 4
           : density === 'large' || density === 'showcase'
-            ? 8
+            ? 6
             : density === 'medium'
               ? 4
               : 3;
 
       return (
         <div className="h-full flex flex-col min-h-0">
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.08] shrink-0">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-100 min-w-0">
-              <ListMusic className="w-4 h-4 shrink-0" style={{ color: theme.accent }} />
-              <span className="truncate">
-                {queueStyle === 'minimal' ? 'Лайнап эфира' : 'Далее в очереди'}
-              </span>
-            </div>
-            <span className="text-xs font-mono tabular-nums text-slate-400 shrink-0">
-              {room.queue.length}
-            </span>
-          </div>
-
           {room.queue.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center text-center px-2">
-              <p className="text-xs text-slate-400">Очередь после текущего трека пока пуста.</p>
+            <div className="flex-1 flex items-center justify-center">
+              <ListMusic className="w-6 h-6 opacity-30" strokeWidth={1.5} style={{ color: theme.accent }} />
             </div>
           ) : queueStyle === 'cards' ? (
-            <ul className="flex-1 overflow-y-auto space-y-2 pt-2.5 pr-0.5">
+            <ul className="flex-1 overflow-y-auto space-y-2.5 pr-0.5 flex flex-col justify-center">
               {room.queue.slice(0, maxItems).map((item, idx) => {
                 const isUpNext = idx === 0;
                 return (
                   <li
-                    key={item.id}
-                    className={`relative overflow-hidden rounded-xl border flex items-center gap-3 transition-colors ${
-                      isUpNext ? 'p-2.5 sm:p-3' : 'px-2.5 py-2'
+                    key={`${item.id}-${isUpNext ? 'lead' : 'item'}`}
+                    className={`screen-queue-item relative overflow-hidden rounded-2xl border flex items-center gap-3 transition-colors duration-200 ${
+                      isUpNext ? 'p-3' : 'px-3 py-2'
                     }`}
                     style={{
-                      backgroundColor: isUpNext ? theme.tileBgSubtle : 'rgba(9, 14, 20, 0.45)',
-                      borderColor: isUpNext ? theme.ringBorder : 'rgba(255, 255, 255, 0.07)',
+                      ['--q-delay' as string]: `${Math.min(idx, 5) * 45}ms`,
+                      backgroundColor: isUpNext ? theme.tileBgSubtle : 'rgba(6, 6, 7, 0.45)',
+                      borderColor: isUpNext ? theme.ringBorder : 'rgba(245, 245, 247, 0.08)',
+                      boxShadow: isUpNext ? 'inset 0 1px 0 rgba(245, 245, 247, 0.08)' : undefined,
                     }}
                   >
                     {isUpNext && player.isPlaying ? (
                       <div
                         aria-hidden="true"
-                        className="fx-spotlight-sweep pointer-events-none absolute -inset-y-4 left-0 w-1/2 opacity-40"
+                        className="fx-spotlight-sweep pointer-events-none absolute -inset-y-4 left-0 w-1/2 opacity-35"
                         style={{
-                          background: `linear-gradient(90deg, transparent, ${theme.accent}24, transparent)`,
+                          background: `linear-gradient(90deg, transparent, ${rgbaFromHex(theme.accent, 0.16)}, transparent)`,
                         }}
                       />
                     ) : null}
@@ -356,59 +330,54 @@ export function ScreenView({
                           ? density === 'compact'
                             ? 'w-10 h-10'
                             : 'w-12 h-12'
-                          : 'w-8 h-8'
-                      } rounded-lg shrink-0`}
+                          : 'w-9 h-9'
+                      } rounded-xl shrink-0`}
                     />
                     <div className="min-w-0 flex-1">
-                      {isUpNext ? (
-                        <p
-                          className="text-xs font-medium mb-0.5"
-                          style={{ color: theme.accentText }}
-                        >
-                          Следующий трек
-                          {player.preloadedTrackId === item.id ? ' · Готов' : ''}
-                        </p>
-                      ) : null}
                       <p
                         className={`${
-                          isUpNext ? 'text-xs sm:text-sm font-bold' : 'text-xs font-medium'
-                        } text-slate-100 truncate`}
+                          isUpNext ? 'text-sm font-semibold' : 'text-xs sm:text-sm font-medium'
+                        } text-[#F5F5F7] truncate`}
                       >
                         {item.title}
                       </p>
-                      <p className="text-[11px] text-slate-400 truncate">{item.artist}</p>
+                      <p className="text-xs text-[#A6A6AE] truncate">{item.artist}</p>
                     </div>
-                    <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
-                      #{idx + 1}
+                    <span className="text-xs font-mono tabular-nums text-[#7C7C85] shrink-0">
+                      {item.durationText || `${idx + 1}`}
                     </span>
                   </li>
                 );
               })}
             </ul>
           ) : queueStyle === 'minimal' ? (
-            <ul className="flex-1 overflow-y-auto divide-y divide-white/[0.06] pt-1">
+            <ul className="flex-1 overflow-y-auto divide-y divide-[#F5F5F7]/[0.07] flex flex-col justify-center">
               {room.queue.slice(0, maxItems).map((item, idx) => (
-                <li key={item.id} className="py-2 flex items-baseline justify-between gap-3">
-                  <div className="flex items-baseline gap-2.5 min-w-0">
+                <li
+                  key={`${item.id}-${idx === 0 ? 'lead' : 'item'}`}
+                  className="screen-queue-item py-2.5 flex items-baseline justify-between gap-3"
+                  style={{ ['--q-delay' as string]: `${Math.min(idx, 5) * 40}ms` }}
+                >
+                  <div className="flex items-baseline gap-3 min-w-0">
                     <span
-                      className="text-xs font-mono tabular-nums font-semibold shrink-0"
-                      style={{ color: idx === 0 ? theme.accent : '#64748B' }}
+                      className="text-xs font-mono tabular-nums font-medium w-4 shrink-0"
+                      style={{ color: idx === 0 ? theme.accent : '#7C7C85' }}
                     >
                       {idx + 1}
                     </span>
                     <div className="min-w-0">
                       <p
                         className={`text-xs sm:text-sm truncate ${
-                          idx === 0 ? 'font-bold text-slate-50' : 'font-medium text-slate-200'
+                          idx === 0 ? 'font-semibold text-[#F5F5F7]' : 'font-medium text-[#F5F5F7]/85'
                         }`}
                       >
                         {item.title}
                       </p>
-                      <p className="text-[11px] text-slate-400 truncate">{item.artist}</p>
+                      <p className="text-xs text-[#A6A6AE] truncate">{item.artist}</p>
                     </div>
                   </div>
                   {item.durationText ? (
-                    <span className="text-[11px] font-mono tabular-nums text-slate-500 shrink-0">
+                    <span className="text-xs font-mono tabular-nums text-[#7C7C85] shrink-0">
                       {item.durationText}
                     </span>
                   ) : null}
@@ -416,10 +385,10 @@ export function ScreenView({
               ))}
             </ul>
           ) : queueStyle === 'timeline' ? (
-            <ul className="relative flex-1 overflow-y-auto space-y-2.5 pt-3 pl-5 pr-0.5">
+            <ul className="relative flex-1 overflow-y-auto space-y-2.5 pl-5 pr-0.5 flex flex-col justify-center">
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-2 top-4 bottom-3 w-[2px] rounded-full opacity-35"
+                className="pointer-events-none absolute left-2 top-3 bottom-3 w-[2px] rounded-full opacity-35"
                 style={{
                   background: `linear-gradient(180deg, ${theme.accent}, ${theme.accentSecondary}, transparent)`,
                 }}
@@ -427,47 +396,45 @@ export function ScreenView({
               {room.queue.slice(0, maxItems).map((item, idx) => {
                 const isUpNext = idx === 0;
                 return (
-                  <li key={item.id} className="relative flex items-center gap-2.5">
+                  <li
+                    key={`${item.id}-${isUpNext ? 'lead' : 'item'}`}
+                    className="screen-queue-item relative flex items-center gap-2.5"
+                    style={{ ['--q-delay' as string]: `${Math.min(idx, 5) * 45}ms` }}
+                  >
                     <span
                       aria-hidden="true"
                       className={`absolute -left-[18px] w-3 h-3 rounded-full border-2 ${
                         isUpNext && player.isPlaying ? 'beat-pump-strong' : ''
                       }`}
                       style={{
-                        backgroundColor: isUpNext ? theme.accent : '#0C121B',
+                        backgroundColor: isUpNext ? theme.accent : '#060607',
                         borderColor: isUpNext ? theme.accentText : theme.tileBorder,
-                        boxShadow: isUpNext ? `0 0 10px ${theme.accent}` : undefined,
                       }}
                     />
                     <div
-                      className="flex-1 min-w-0 rounded-xl border px-2.5 py-2 flex items-center gap-2.5"
+                      className="flex-1 min-w-0 rounded-2xl border px-3 py-2 flex items-center gap-2.5 transition-colors duration-200"
                       style={{
-                        backgroundColor: isUpNext ? theme.tileBgSubtle : 'rgba(9, 14, 20, 0.4)',
-                        borderColor: isUpNext ? theme.ringBorder : 'rgba(255, 255, 255, 0.06)',
+                        backgroundColor: isUpNext ? theme.tileBgSubtle : 'rgba(6, 6, 7, 0.45)',
+                        borderColor: isUpNext ? theme.ringBorder : 'rgba(245, 245, 247, 0.08)',
                       }}
                     >
                       <TrackCover
                         src={item.thumbnailUrl}
                         alt={item.title}
-                        className={`${density === 'compact' ? 'w-8 h-8' : 'w-9 h-9'} rounded-lg shrink-0`}
+                        className={`${density === 'compact' ? 'w-8 h-8' : 'w-9 h-9'} rounded-xl shrink-0`}
                       />
                       <div className="min-w-0 flex-1">
                         <p
                           className={`truncate ${
-                            isUpNext ? 'text-xs sm:text-sm font-bold text-slate-50' : 'text-xs font-medium text-slate-200'
+                            isUpNext ? 'text-sm font-semibold text-[#F5F5F7]' : 'text-xs font-medium text-[#F5F5F7]/85'
                           }`}
                         >
                           {item.title}
                         </p>
-                        <p className="text-[11px] text-slate-400 truncate">
-                          {item.artist}
-                          {isUpNext ? (
-                            <span style={{ color: theme.accentText }}> · Далее</span>
-                          ) : null}
-                        </p>
+                        <p className="text-xs text-[#A6A6AE] truncate">{item.artist}</p>
                       </div>
-                      <span className="text-[10px] font-mono tabular-nums text-slate-400 shrink-0">
-                        {item.durationText || `#${idx + 1}`}
+                      <span className="text-xs font-mono tabular-nums text-[#7C7C85] shrink-0">
+                        {item.durationText || `${idx + 1}`}
                       </span>
                     </div>
                   </li>
@@ -475,16 +442,17 @@ export function ScreenView({
               })}
             </ul>
           ) : queueStyle === 'vinyl-stack' ? (
-            <ul className="flex-1 overflow-y-auto space-y-2.5 pt-2.5 pr-0.5">
+            <ul className="flex-1 overflow-y-auto space-y-2.5 pr-0.5 flex flex-col justify-center">
               {room.queue.slice(0, maxItems).map((item, idx) => {
                 const isUpNext = idx === 0;
                 return (
                   <li
-                    key={item.id}
-                    className="rounded-xl border px-2.5 py-2 flex items-center gap-3"
+                    key={`${item.id}-${isUpNext ? 'lead' : 'item'}`}
+                    className="screen-queue-item rounded-2xl border px-3 py-2 flex items-center gap-3 transition-colors duration-200"
                     style={{
-                      backgroundColor: isUpNext ? theme.tileBgSubtle : 'rgba(9, 14, 20, 0.45)',
-                      borderColor: isUpNext ? theme.ringBorder : 'rgba(255, 255, 255, 0.07)',
+                      ['--q-delay' as string]: `${Math.min(idx, 5) * 45}ms`,
+                      backgroundColor: isUpNext ? theme.tileBgSubtle : 'rgba(6, 6, 7, 0.45)',
+                      borderColor: isUpNext ? theme.ringBorder : 'rgba(245, 245, 247, 0.08)',
                     }}
                   >
                     <div className="relative shrink-0 pr-3">
@@ -492,17 +460,17 @@ export function ScreenView({
                         aria-hidden="true"
                         className={`absolute right-0.5 top-1/2 -translate-y-1/2 ${
                           density === 'compact' ? 'w-7 h-7' : 'w-9 h-9'
-                        } rounded-full border border-white/15 flex items-center justify-center ${
+                        } rounded-full border border-[#F5F5F7]/15 flex items-center justify-center ${
                           isUpNext && player.isPlaying ? 'vinyl-orbit' : ''
                         }`}
                         style={{
                           background:
-                            'repeating-radial-gradient(circle at center, #0e131b 0px, #0e131b 2px, #1e293b 3px, #0b0f16 5px)',
+                            'repeating-radial-gradient(circle at center, #0b0b0d 0px, #0b0b0d 2px, #1c1c20 3px, #060607 5px)',
                         }}
                       >
                         <span
                           className="w-2.5 h-2.5 rounded-full"
-                          style={{ backgroundColor: isUpNext ? theme.accent : '#475569' }}
+                          style={{ backgroundColor: isUpNext ? theme.accent : '#7C7C85' }}
                         />
                       </span>
                       <TrackCover
@@ -510,27 +478,22 @@ export function ScreenView({
                         alt={item.title}
                         className={`relative z-[1] ${
                           density === 'compact' ? 'w-8 h-8' : 'w-10 h-10'
-                        } rounded-md border border-white/15 shadow-md shadow-black/50`}
+                        } rounded-xl border border-[#F5F5F7]/15 shadow-md shadow-black/50`}
                       />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p
                         className={`truncate ${
-                          isUpNext ? 'text-xs sm:text-sm font-bold text-slate-50' : 'text-xs font-medium text-slate-100'
+                          isUpNext ? 'text-xs sm:text-sm font-semibold text-[#F5F5F7]' : 'text-xs font-medium text-[#F5F5F7]/90'
                         }`}
                       >
                         {item.title}
                       </p>
-                      <p className="text-[11px] text-slate-400 truncate">
-                        {item.artist}
-                        {isUpNext && player.preloadedTrackId === item.id ? (
-                          <span style={{ color: theme.accentText }}> · Без паузы</span>
-                        ) : null}
-                      </p>
+                      <p className="text-xs text-[#A6A6AE] truncate">{item.artist}</p>
                     </div>
                     <span
-                      className="text-[11px] font-mono tabular-nums font-semibold shrink-0"
-                      style={{ color: isUpNext ? theme.accentText : '#64748B' }}
+                      className="text-xs font-mono tabular-nums font-semibold shrink-0"
+                      style={{ color: isUpNext ? theme.accentText : '#7C7C85' }}
                     >
                       {idx + 1}
                     </span>
@@ -539,30 +502,61 @@ export function ScreenView({
               })}
             </ul>
           ) : (
-            <ul className="flex-1 overflow-y-auto divide-y divide-white/[0.06] pt-1">
-              {room.queue.slice(0, maxItems).map((item, idx) => (
-                <li key={item.id} className="py-2 flex items-center gap-2.5">
-                  <span className="text-xs font-mono tabular-nums text-slate-400 w-5 shrink-0">
-                    {idx + 1}
-                  </span>
-                  <TrackCover
-                    src={item.thumbnailUrl}
-                    alt={item.title}
-                    className={`${density === 'compact' ? 'w-8 h-8' : 'w-9 h-9'} rounded-lg`}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs sm:text-sm font-medium text-slate-100 truncate">
-                      {item.title}
-                    </p>
-                    <p className="text-[11px] text-slate-400 truncate">
-                      {item.artist}
-                      {idx === 0 && player.preloadedTrackId === item.id ? (
-                        <span style={{ color: theme.accentText }}> · Без паузы</span>
-                      ) : null}
-                    </p>
-                  </div>
-                </li>
-              ))}
+            <ul className="flex-1 overflow-y-auto space-y-2 pr-0.5 flex flex-col justify-center">
+              {room.queue.slice(0, maxItems).map((item, idx) => {
+                const isUpNext = idx === 0;
+                return (
+                  <li
+                    key={`${item.id}-${isUpNext ? 'lead' : 'item'}`}
+                    className={`screen-queue-item rounded-2xl border flex items-center gap-3 transition-colors duration-200 ${
+                      isUpNext ? 'px-3 py-2.5' : 'px-3 py-2'
+                    }`}
+                    style={{
+                      ['--q-delay' as string]: `${Math.min(idx, 5) * 45}ms`,
+                      backgroundColor: isUpNext ? theme.tileBgSubtle : 'rgba(6, 6, 7, 0.42)',
+                      borderColor: isUpNext ? theme.ringBorder : 'rgba(245, 245, 247, 0.08)',
+                      boxShadow: isUpNext ? 'inset 0 1px 0 rgba(245, 245, 247, 0.08)' : undefined,
+                    }}
+                  >
+                    <span
+                      className="text-xs font-mono tabular-nums font-medium w-4 text-right shrink-0"
+                      style={{ color: isUpNext ? theme.accentText : '#7C7C85' }}
+                    >
+                      {idx + 1}
+                    </span>
+                    <TrackCover
+                      src={item.thumbnailUrl}
+                      alt={item.title}
+                      className={`${
+                        isUpNext
+                          ? density === 'compact'
+                            ? 'w-9 h-9'
+                            : 'w-11 h-11'
+                          : density === 'compact'
+                            ? 'w-8 h-8'
+                            : 'w-9 h-9'
+                      } rounded-xl shrink-0`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`truncate ${
+                          isUpNext
+                            ? 'text-sm font-semibold text-[#F5F5F7]'
+                            : 'text-xs sm:text-sm font-medium text-[#F5F5F7]/90'
+                        }`}
+                      >
+                        {item.title}
+                      </p>
+                      <p className="text-xs text-[#A6A6AE] truncate">{item.artist}</p>
+                    </div>
+                    {item.durationText ? (
+                      <span className="text-xs font-mono tabular-nums text-[#7C7C85] shrink-0">
+                        {item.durationText}
+                      </span>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -574,34 +568,38 @@ export function ScreenView({
       const qrSize =
         qrStyle === 'minimal'
           ? density === 'showcase'
-            ? 290
+            ? 308
             : density === 'large'
-              ? 264
+              ? 276
               : density === 'medium'
-                ? 162
-                : 132
+                ? 176
+                : 142
           : density === 'showcase'
-            ? 256
+            ? 276
             : density === 'large'
-              ? 230
+              ? 248
               : density === 'medium'
-                ? 142
-                : 114;
+                ? 160
+                : 128;
 
       if (qrStyle === 'minimal') {
         return (
-          <div className="h-full flex flex-col items-center justify-center text-center gap-2.5 px-1">
-            <div className="p-2.5 rounded-2xl bg-[#F8FAFC] shadow-xl shadow-black/40">
+          <div className="h-full flex flex-col items-center justify-center text-center gap-3.5 px-1">
+            <div className="p-3 rounded-3xl bg-[#FFFFFF] ring-1 ring-[#060607]/10 shadow-xl shadow-black/45">
               <QrCodeCanvas value={guestJoinUrl} size={qrSize} />
             </div>
-            <p
-              className={`font-mono font-semibold tracking-[0.26em] tabular-nums ${
-                density === 'compact' ? 'text-sm' : 'text-xl sm:text-2xl'
-              }`}
-              style={{ color: theme.accentText }}
+            <div
+              className="inline-flex items-center justify-center rounded-2xl bg-[#060607] border px-4 py-1.5 shadow-[inset_0_1px_0_rgba(245,245,247,0.08)]"
+              style={{ borderColor: theme.ringBorder }}
             >
-              {room.code}
-            </p>
+              <span
+                className={`font-mono font-semibold tracking-[0.26em] tabular-nums text-[#F5F5F7] ${
+                  density === 'compact' ? 'text-base' : 'text-xl sm:text-2xl'
+                }`}
+              >
+                {room.code}
+              </span>
+            </div>
           </div>
         );
       }
@@ -609,11 +607,11 @@ export function ScreenView({
       if (qrStyle === 'neon-hex') {
         const isHorizontal = density === 'medium';
         const hexQrSize =
-          density === 'showcase' ? 236 : density === 'large' ? 210 : density === 'medium' ? 132 : 108;
+          density === 'showcase' ? 240 : density === 'large' ? 214 : density === 'medium' ? 138 : 112;
         return (
           <div
             className={`h-full flex ${
-              isHorizontal ? 'flex-row gap-6 text-left' : 'flex-col gap-3 text-center'
+              isHorizontal ? 'flex-row gap-6 text-left' : 'flex-col gap-3.5 text-center'
             } items-center justify-center px-2`}
           >
             <div className={`relative shrink-0 ${player.isPlaying ? 'beat-pump' : ''}`}>
@@ -624,34 +622,21 @@ export function ScreenView({
                   background: `linear-gradient(135deg, ${theme.accent}, ${theme.accentSecondary}, ${theme.accent})`,
                 }}
               >
-                <div className="qr-oct-clip bg-[#0A1019] p-2.5 sm:p-3">
-                  <div className="rounded-xl bg-[#F8FAFC] p-1.5 shadow-inner">
+                <div className="qr-oct-clip bg-[#0B0B0D] p-2.5 sm:p-3">
+                  <div className="rounded-xl bg-[#FFFFFF] p-1.5 shadow-inner">
                     <QrCodeCanvas value={guestJoinUrl} size={hexQrSize} dotStyle="rounded" />
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className={`space-y-1 ${isHorizontal ? 'min-w-0' : ''}`}>
-              <p
-                className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.18em]"
-                style={{ color: theme.accent }}
-              >
-                Заказать трек
-              </p>
-              <p
-                className={`font-mono font-semibold tracking-[0.24em] text-slate-50 tabular-nums ${
-                  density === 'compact' ? 'text-sm' : 'text-xl sm:text-2xl'
-                }`}
-              >
-                {room.code}
-              </p>
-              {density !== 'compact' ? (
-                <p className="text-[11px] text-slate-400 max-w-[200px]">
-                  Отсканируйте код камерой телефона
-                </p>
-              ) : null}
-            </div>
+            <p
+              className={`font-mono font-semibold tracking-[0.26em] text-[#F5F5F7] tabular-nums ${
+                density === 'compact' ? 'text-base' : 'text-2xl sm:text-3xl'
+              }`}
+            >
+              {room.code}
+            </p>
           </div>
         );
       }
@@ -659,19 +644,19 @@ export function ScreenView({
       if (qrStyle === 'orbit-badge') {
         const isHorizontal = density === 'medium';
         const orbitQrSize =
-          density === 'showcase' ? 204 : density === 'large' ? 180 : density === 'medium' ? 118 : 96;
+          density === 'showcase' ? 210 : density === 'large' ? 186 : density === 'medium' ? 124 : 100;
         const pausedClass = !player.isPlaying ? 'anim-paused' : '';
         return (
           <div
             className={`h-full flex ${
-              isHorizontal ? 'flex-row gap-6 text-left' : 'flex-col gap-3 text-center'
+              isHorizontal ? 'flex-row gap-6 text-left' : 'flex-col gap-3.5 text-center'
             } items-center justify-center px-2`}
           >
             <div className="relative p-3.5 sm:p-4 shrink-0 flex items-center justify-center">
               <div
                 aria-hidden="true"
                 className={`fx-orb-cw ${pausedClass} absolute inset-0 rounded-full border border-dashed`}
-                style={{ borderColor: `${theme.accent}78` }}
+                style={{ borderColor: rgbaFromHex(theme.accent, 0.48) }}
               >
                 <span
                   className="absolute -top-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full"
@@ -681,7 +666,7 @@ export function ScreenView({
               <div
                 aria-hidden="true"
                 className={`fx-orb-ccw ${pausedClass} absolute inset-1.5 rounded-full border`}
-                style={{ borderColor: `${theme.accentSecondary}55` }}
+                style={{ borderColor: rgbaFromHex(theme.accentSecondary, 0.36) }}
               >
                 <span
                   className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full"
@@ -689,7 +674,7 @@ export function ScreenView({
                 />
               </div>
               <div
-                className={`relative rounded-full p-2.5 sm:p-3 bg-[#F8FAFC] shadow-xl shadow-black/50 border-2 ${
+                className={`relative rounded-full p-2.5 sm:p-3 bg-[#FFFFFF] shadow-xl shadow-black/50 border-2 ${
                   player.isPlaying ? 'beat-pump' : ''
                 }`}
                 style={{ borderColor: theme.accent }}
@@ -703,21 +688,13 @@ export function ScreenView({
               </div>
             </div>
 
-            <div className={`space-y-1 ${isHorizontal ? 'min-w-0' : ''}`}>
-              <p
-                className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.16em]"
-                style={{ color: theme.accentText }}
-              >
-                В эфир по QR
-              </p>
-              <p
-                className={`font-mono font-semibold tracking-[0.24em] text-slate-50 tabular-nums ${
-                  density === 'compact' ? 'text-sm' : 'text-xl sm:text-2xl'
-                }`}
-              >
-                {room.code}
-              </p>
-            </div>
+            <p
+              className={`font-mono font-semibold tracking-[0.26em] text-[#F5F5F7] tabular-nums ${
+                density === 'compact' ? 'text-base' : 'text-2xl sm:text-3xl'
+              }`}
+            >
+              {room.code}
+            </p>
           </div>
         );
       }
@@ -725,12 +702,12 @@ export function ScreenView({
       if (qrStyle === 'ticket-pass') {
         const isHorizontal = density === 'medium';
         const ticketQrSize =
-          density === 'showcase' ? 224 : density === 'large' ? 196 : density === 'medium' ? 124 : 102;
+          density === 'showcase' ? 232 : density === 'large' ? 204 : density === 'medium' ? 132 : 108;
         return (
           <div className="h-full flex items-center justify-center px-1">
             <div
-              className={`relative overflow-hidden rounded-2xl border bg-[#0B121C]/95 shadow-2xl shadow-black/55 ${
-                isHorizontal ? 'flex items-center gap-4 px-4 py-3' : 'flex flex-col items-center px-4 py-3 gap-2.5'
+              className={`relative overflow-hidden rounded-3xl border bg-[#0B0B0D]/95 shadow-2xl shadow-black/55 ${
+                isHorizontal ? 'flex items-center gap-5 px-5 py-3.5' : 'flex flex-col items-center px-4 py-3.5 gap-3'
               }`}
               style={{ borderColor: theme.ringBorder }}
             >
@@ -750,38 +727,29 @@ export function ScreenView({
                 aria-hidden="true"
                 className={`fx-ticket-shimmer ${!player.isPlaying ? 'anim-paused' : ''} pointer-events-none absolute -inset-y-6 left-0 w-1/3`}
                 style={{
-                  background: `linear-gradient(90deg, transparent, ${theme.accent}24, rgba(255,255,255,0.16), transparent)`,
+                  background: `linear-gradient(90deg, transparent, ${rgbaFromHex(theme.accent, 0.16)}, rgba(245,245,247,0.14), transparent)`,
                 }}
               />
 
-              <div className="relative z-[1] rounded-xl bg-[#F8FAFC] p-2 shadow-lg shrink-0">
+              <div className="relative z-[1] rounded-2xl bg-[#FFFFFF] p-2 shadow-lg shrink-0">
                 <QrCodeCanvas value={guestJoinUrl} size={ticketQrSize} dotStyle="rounded" />
               </div>
 
               <div
                 className={`relative z-[1] ${
                   isHorizontal
-                    ? 'border-l border-dashed pl-4 text-left space-y-1'
-                    : 'border-t border-dashed pt-2 w-full text-center space-y-0.5'
+                    ? 'border-l border-dashed pl-5 text-left'
+                    : 'border-t border-dashed pt-2.5 w-full text-center'
                 }`}
                 style={{ borderColor: theme.ringBorder }}
               >
                 <p
-                  className="text-[10px] font-mono font-bold uppercase tracking-[0.2em]"
-                  style={{ color: theme.accent }}
-                >
-                  VIP PASS · ЭФИР
-                </p>
-                <p
-                  className={`font-mono font-semibold tracking-[0.24em] text-slate-50 tabular-nums ${
-                    density === 'compact' ? 'text-sm' : 'text-xl sm:text-2xl'
+                  className={`font-mono font-semibold tracking-[0.26em] text-[#F5F5F7] tabular-nums ${
+                    density === 'compact' ? 'text-base' : 'text-2xl sm:text-3xl'
                   }`}
                 >
                   {room.code}
                 </p>
-                {density !== 'compact' ? (
-                  <p className="text-[11px] text-slate-400">Сканируй и ставь трек</p>
-                ) : null}
               </div>
             </div>
           </div>
@@ -791,12 +759,12 @@ export function ScreenView({
       if (qrStyle === 'cyber-card') {
         const isHorizontal = density === 'medium';
         const cyberQrSize =
-          density === 'showcase' ? 232 : density === 'large' ? 204 : density === 'medium' ? 132 : 106;
+          density === 'showcase' ? 236 : density === 'large' ? 210 : density === 'medium' ? 138 : 112;
         const pausedClass = !player.isPlaying ? 'anim-paused' : '';
         return (
           <div
             className={`h-full flex ${
-              isHorizontal ? 'flex-row gap-6 text-left' : 'flex-col gap-3 text-center'
+              isHorizontal ? 'flex-row gap-6 text-left' : 'flex-col gap-3.5 text-center'
             } items-center justify-center px-2`}
           >
             <div className="relative p-[2px] qr-cyber-clip overflow-hidden shrink-0 shadow-2xl shadow-black/55">
@@ -804,11 +772,11 @@ export function ScreenView({
                 aria-hidden="true"
                 className={`fx-border-spin ${pausedClass} absolute left-1/2 top-1/2 w-[260%] h-[260%]`}
                 style={{
-                  background: `conic-gradient(from 0deg, ${theme.accent}, ${theme.accentSecondary}, #F472B6, ${theme.accent})`,
+                  background: `conic-gradient(from 0deg, ${theme.accent}, ${theme.accentSecondary}, ${theme.accentText}, ${theme.accent})`,
                 }}
               />
-              <div className="relative qr-cyber-clip bg-[#080D14] p-2.5 sm:p-3">
-                <div className="relative overflow-hidden rounded-lg bg-[#F8FAFC] p-1.5">
+              <div className="relative qr-cyber-clip bg-[#0B0B0D] p-2.5 sm:p-3">
+                <div className="relative overflow-hidden rounded-xl bg-[#FFFFFF] p-1.5">
                   <QrCodeCanvas value={guestJoinUrl} size={cyberQrSize} dotStyle="dots" />
                   <div
                     aria-hidden="true"
@@ -825,24 +793,13 @@ export function ScreenView({
               </div>
             </div>
 
-            <div className={`space-y-1 ${isHorizontal ? 'min-w-0' : ''}`}>
-              <p
-                className="text-[10px] font-mono uppercase tracking-[0.22em]"
-                style={{ color: theme.accent }}
-              >
-                ACCESS // QR
-              </p>
-              <p
-                className={`font-mono font-semibold tracking-[0.26em] text-slate-50 tabular-nums ${
-                  density === 'compact' ? 'text-sm' : 'text-xl sm:text-2xl'
-                }`}
-              >
-                {room.code}
-              </p>
-              {density !== 'compact' ? (
-                <p className="text-[11px] text-slate-400">Наведите камеру для заказа</p>
-              ) : null}
-            </div>
+            <p
+              className={`font-mono font-semibold tracking-[0.26em] text-[#F5F5F7] tabular-nums ${
+                density === 'compact' ? 'text-base' : 'text-2xl sm:text-3xl'
+              }`}
+            >
+              {room.code}
+            </p>
           </div>
         );
       }
@@ -852,35 +809,35 @@ export function ScreenView({
         return (
           <div
             className={`h-full flex ${
-              isHorizontal ? 'flex-row gap-6 text-left' : 'flex-col gap-3 text-center'
+              isHorizontal ? 'flex-row gap-6 text-left' : 'flex-col gap-3.5 text-center'
             } items-center justify-center px-2`}
           >
             {/* Viewfinder Corner Brackets + animated scanline around crisp scannable QR */}
             <div className={`relative p-2.5 shrink-0 ${player.isPlaying ? 'beat-pump' : ''}`}>
               <span
                 aria-hidden="true"
-                className="absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 rounded-tl-md"
+                className="absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 rounded-tl-lg"
                 style={{ borderColor: theme.accent }}
               />
               <span
                 aria-hidden="true"
-                className="absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 rounded-tr-md"
+                className="absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 rounded-tr-lg"
                 style={{ borderColor: theme.accent }}
               />
               <span
                 aria-hidden="true"
-                className="absolute bottom-0 left-0 w-4 h-4 border-b-2 border-l-2 rounded-bl-md"
+                className="absolute bottom-0 left-0 w-4 h-4 border-b-2 border-l-2 rounded-bl-lg"
                 style={{ borderColor: theme.accent }}
               />
               <span
                 aria-hidden="true"
-                className="absolute bottom-0 right-0 w-4 h-4 border-b-2 border-r-2 rounded-br-md"
+                className="absolute bottom-0 right-0 w-4 h-4 border-b-2 border-r-2 rounded-br-lg"
                 style={{ borderColor: theme.accent }}
               />
               <div
                 className={`relative overflow-hidden ${
-                  density === 'compact' ? 'p-1.5 rounded-lg' : 'p-2.5 rounded-xl'
-                } bg-[#F8FAFC] shadow-lg shadow-black/40`}
+                  density === 'compact' ? 'p-2 rounded-xl' : 'p-3 rounded-2xl'
+                } bg-[#FFFFFF] shadow-lg shadow-black/40`}
               >
                 <QrCodeCanvas value={guestJoinUrl} size={qrSize} />
                 <div
@@ -897,31 +854,20 @@ export function ScreenView({
               </div>
             </div>
 
-            <div className={`space-y-1.5 ${isHorizontal ? 'min-w-0' : ''}`}>
-              <p
-                className={`font-[var(--font-display)] font-semibold uppercase tracking-[0.14em] ${
-                  density === 'compact' ? 'text-[10px]' : 'text-xs sm:text-sm'
+            <div
+              className="inline-flex items-center px-4 py-1.5 rounded-2xl border"
+              style={{
+                backgroundColor: theme.tileBgSubtle,
+                borderColor: theme.ringBorder,
+              }}
+            >
+              <span
+                className={`font-mono font-semibold tracking-[0.26em] text-[#F5F5F7] tabular-nums ${
+                  density === 'compact' ? 'text-base' : 'text-xl sm:text-2xl'
                 }`}
-                style={{ color: theme.accent }}
               >
-                Заказать трек
-              </p>
-              {density !== 'compact' ? (
-                <p className="text-xs text-slate-300 max-w-[220px] leading-snug">
-                  Наведите камеру телефона на код и выберите песню
-                </p>
-              ) : null}
-              <div
-                className="inline-flex items-center gap-2 px-3 py-1 rounded-lg border"
-                style={{
-                  backgroundColor: theme.tileBgSubtle,
-                  borderColor: theme.ringBorder,
-                }}
-              >
-                <span className="font-mono font-semibold tracking-[0.24em] text-slate-50 tabular-nums text-sm sm:text-xl">
-                  {room.code}
-                </span>
-              </div>
+                {room.code}
+              </span>
             </div>
           </div>
         );
@@ -930,50 +876,43 @@ export function ScreenView({
       if (density === 'medium') {
         return (
           <div className="h-full flex items-center justify-center gap-6 px-2">
-            <div className="p-2.5 rounded-2xl bg-[#F8FAFC] shrink-0 shadow-lg shadow-black/30">
+            <div className="p-3 rounded-3xl bg-[#FFFFFF] ring-1 ring-[#060607]/10 shrink-0 shadow-xl shadow-black/45">
               <QrCodeCanvas value={guestJoinUrl} size={qrSize} />
             </div>
-            <div className="min-w-0 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: theme.accentText }}>
-                <QrCode className="w-4 h-4 shrink-0" />
-                <span>Заказать песню</span>
-              </div>
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-[220px]">
-                Наведите камеру телефона на QR-код или введите код комнаты:
-              </p>
-              <p className="font-mono text-2xl font-semibold tracking-[0.22em] text-slate-50 tabular-nums">
+            <div
+              className="inline-flex items-center justify-center rounded-2xl bg-[#060607] border px-5 py-3 shadow-[inset_0_1px_0_rgba(245,245,247,0.08)]"
+              style={{ borderColor: theme.ringBorder }}
+            >
+              <span className="font-mono text-2xl sm:text-3xl font-semibold tracking-[0.26em] text-[#F5F5F7] tabular-nums leading-none">
                 {room.code}
-              </p>
+              </span>
             </div>
           </div>
         );
       }
 
       return (
-        <div className="h-full flex flex-col items-center justify-center text-center gap-3 px-2">
+        <div className="h-full flex flex-col items-center justify-center text-center gap-4 px-2">
           <div
             className={`${
-              density === 'compact' ? 'p-2 rounded-xl' : 'p-3.5 rounded-2xl'
-            } bg-[#F8FAFC] shadow-xl shadow-black/40`}
+              density === 'compact' ? 'p-2.5 rounded-2xl' : 'p-4 rounded-3xl'
+            } bg-[#FFFFFF] ring-1 ring-[#060607]/10 shadow-xl shadow-black/45`}
           >
             <QrCodeCanvas value={guestJoinUrl} size={qrSize} />
           </div>
-          <div className="space-y-1">
-            {density !== 'compact' ? (
-              <p className="text-sm font-semibold" style={{ color: theme.accentText }}>
-                Закажите следующую песню
-              </p>
-            ) : null}
-            <p className="text-[11px] sm:text-xs text-slate-400">
-              {density === 'compact' ? 'Код комнаты' : 'Отсканируйте QR или введите код:'}
-            </p>
-            <p
-              className={`font-mono font-semibold tracking-[0.22em] text-slate-50 tabular-nums ${
-                density === 'compact' ? 'text-sm' : 'text-2xl sm:text-3xl pt-0.5'
+          <div
+            className={`inline-flex items-center justify-center rounded-2xl bg-[#060607] border shadow-[inset_0_1px_0_rgba(245,245,247,0.08)] ${
+              density === 'compact' ? 'px-4 py-1.5' : 'px-5 py-2.5'
+            }`}
+            style={{ borderColor: theme.ringBorder }}
+          >
+            <span
+              className={`font-mono font-semibold tracking-[0.26em] text-[#F5F5F7] tabular-nums leading-none ${
+                density === 'compact' ? 'text-base sm:text-lg' : 'text-2xl sm:text-3xl xl:text-[34px]'
               }`}
             >
               {room.code}
-            </p>
+            </span>
           </div>
         </div>
       );
@@ -1025,7 +964,6 @@ export function ScreenView({
         <ScreenWindowFrameOverlay
           frame={windowFrame}
           theme={theme}
-          label={SCREEN_WIDGET_LABELS[widget]}
           compact={isCompact}
         />
         <div className={`relative z-[2] h-full min-h-0 flex flex-col ${frameShell.contentClassName}`}>
@@ -1043,13 +981,13 @@ export function ScreenView({
   return (
     <div
       ref={screenRootRef}
-      className="min-h-screen lg:h-screen text-slate-100 flex flex-col relative overflow-x-hidden lg:overflow-hidden select-none transition-colors duration-700"
+      className="min-h-screen lg:h-screen text-[#F5F5F7] flex flex-col relative overflow-x-hidden lg:overflow-hidden select-none transition-colors duration-700"
       style={rootStyle}
     >
-      {/* Lightweight GPU-composited Ambient Backdrop (transform & opacity only — zero lag) */}
+      {/* Dynamic soft blur-3xl Ambient Glow reacting to theme & cover art */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
         <div
-          className={`screen-aura absolute -top-28 left-1/4 w-[480px] h-[480px] rounded-full ${
+          className={`screen-aura blur-3xl opacity-30 absolute -top-36 left-[12%] w-[560px] h-[560px] rounded-full ${
             !player.isPlaying ? 'anim-paused' : ''
           }`}
           style={{
@@ -1057,7 +995,7 @@ export function ScreenView({
           }}
         />
         <div
-          className={`screen-aura absolute -bottom-32 right-1/5 w-[520px] h-[520px] rounded-full ${
+          className={`screen-aura blur-3xl opacity-25 absolute -bottom-40 right-[10%] w-[600px] h-[600px] rounded-full ${
             !player.isPlaying ? 'anim-paused' : ''
           }`}
           style={{
@@ -1074,6 +1012,7 @@ export function ScreenView({
             config={effects}
             isPlaying={player.isPlaying}
             accentColor={globalTheme.accent}
+            accentSecondary={globalTheme.accentSecondary}
             beatBpm={beatSyncEnabled ? effectiveBpm : 0}
           />
         </div>
@@ -1138,133 +1077,75 @@ export function ScreenView({
         />
       ) : null}
 
-      {/* Minimal Top Screen Header */}
-      <header className="relative z-10 h-16 px-5 sm:px-7 border-b border-white/[0.08] flex items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="text-lg font-semibold tracking-tight font-[var(--font-display)] text-[#EFE9DE] whitespace-nowrap shrink-0">
-            Эфир
-          </span>
-          <span aria-hidden="true" className="text-[#918B80]">
-            /
-          </span>
-          <span className="text-sm font-medium text-[#EFE9DE]/85 truncate">{room.name}</span>
-          <span aria-hidden="true" className="hidden sm:inline text-[#918B80]">
-            ·
-          </span>
-          <span
-            className="hidden sm:inline text-xs whitespace-nowrap font-medium"
-            style={{ color: globalTheme.accentText }}
-          >
-            {connected ? 'Экран в эфире' : 'Переподключение'}
-          </span>
-          {player.isCrossfading ? (
-            <>
-              <span aria-hidden="true" className="hidden md:inline text-[#918B80]">
-                ·
-              </span>
-              <span
-                className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap"
-                style={{ color: globalTheme.accent }}
-              >
-                <Waves className="w-4 h-4" strokeWidth={1.5} />
-                Плавное сведение
-              </span>
-            </>
-          ) : null}
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {beatSyncEnabled ? (
-            <button
-              type="button"
-              onClick={() => setLiveMicEnabled((v) => !v)}
-              title={
-                beatPulse.liveMicError
-                  ? beatPulse.liveMicError
-                  : 'Слушать реальный бас колонок через микрофон для 100% попадания в бит'
-              }
-              className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
-                beatPulse.liveMicStatus === 'active'
-                  ? 'border-[#E5A94C]/55 bg-[#E5A94C]/18 text-[#F4D19B]'
-                  : beatPulse.liveMicStatus === 'error'
-                    ? 'border-[#E5484D]/45 bg-[#E5484D]/12 text-[#F2B8B5]'
-                    : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.09] text-[#EFE9DE]/90'
-              }`}
-            >
-              {beatPulse.liveMicStatus === 'active' ? (
-                <Mic className="w-4 h-4 beat-pump-strong" strokeWidth={1.5} />
-              ) : (
-                <Activity className="w-4 h-4" strokeWidth={1.5} style={{ color: globalTheme.accent }} />
-              )}
-              <span className="hidden md:inline">
-                {beatPulse.liveMicStatus === 'active'
-                  ? 'Живой бит'
-                  : beatPulse.liveMicStatus === 'connecting'
-                    ? 'Подключение'
-                    : `Бит · ${effectiveBpm}`}
-              </span>
-            </button>
-          ) : null}
-
-          <div className="hidden sm:flex items-center gap-1.5 text-xs font-mono tabular-nums text-[#AAA398] mr-1">
-            {player.muted || effectiveVolume === 0 ? (
-              <VolumeX className="w-4 h-4 text-[#918B80]" strokeWidth={1.5} />
-            ) : (
-              <Volume2 className="w-4 h-4" strokeWidth={1.5} style={{ color: globalTheme.accent }} />
-            )}
-            <span>{effectiveVolume}%</span>
-          </div>
-
+      {/* Whisper-quiet floating icon controls (zero text chrome on TV viewport) */}
+      <div className="fixed top-4 right-4 z-30 flex items-center gap-1.5 opacity-25 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
+        {beatSyncEnabled ? (
           <button
             type="button"
-            onClick={toggleBrowserFullscreen}
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.09] text-xs font-medium text-[#EFE9DE]/90 transition-colors whitespace-nowrap"
+            onClick={() => setLiveMicEnabled((v) => !v)}
+            aria-label="Живой бит через микрофон"
+            title={
+              beatPulse.liveMicError
+                ? beatPulse.liveMicError
+                : 'Живой бит через микрофон'
+            }
+            className={`inline-flex items-center justify-center w-9 h-9 rounded-full border backdrop-blur-md transition-colors ${
+              beatPulse.liveMicStatus === 'active'
+                ? 'border-[#F5F5F7]/55 bg-[#F5F5F7]/20 text-[#FFFFFF]'
+                : beatPulse.liveMicStatus === 'error'
+                  ? 'border-[#E5535B]/50 bg-[#E5535B]/15 text-[#F4B8BC]'
+                  : 'bg-[#0B0B0D]/70 hover:bg-[#1C1C20]/90 border-[#F5F5F7]/[0.12] text-[#F5F5F7]/85'
+            }`}
           >
-            {isBrowserFullscreen ? (
-              <Minimize className="w-4 h-4" strokeWidth={1.5} />
+            {beatPulse.liveMicStatus === 'active' ? (
+              <Mic className="w-4 h-4 beat-pump-strong" strokeWidth={1.5} />
             ) : (
-              <Maximize className="w-4 h-4" strokeWidth={1.5} />
+              <Activity className="w-4 h-4" strokeWidth={1.5} style={{ color: globalTheme.accent }} />
             )}
-            {isBrowserFullscreen ? 'Обычный вид' : 'На весь экран'}
           </button>
+        ) : null}
 
-          <button
-            type="button"
-            onClick={onLeaveScreen}
-            aria-label="Выйти из режима экрана"
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-medium text-[#AAA398] hover:text-[#EFE9DE] hover:bg-white/[0.06] transition-colors whitespace-nowrap"
-          >
-            <LogOut className="w-4 h-4" strokeWidth={1.5} />
-            Выйти
-          </button>
-        </div>
-      </header>
-
-      {/* One-time Autoplay Unlock Banner if browser blocks initial sound */}
-      {player.autoplayBlocked && track ? (
-        <div
-          className="relative z-20 mx-5 sm:mx-7 mt-3 flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border text-sm shrink-0"
-          style={{
-            backgroundColor: globalTheme.tileBgSubtle,
-            borderColor: globalTheme.tileBorder,
-          }}
+        <button
+          type="button"
+          onClick={toggleBrowserFullscreen}
+          aria-label={isBrowserFullscreen ? 'Обычный вид' : 'На весь экран'}
+          title={isBrowserFullscreen ? 'Обычный вид' : 'На весь экран'}
+          className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#0B0B0D]/70 hover:bg-[#1C1C20]/90 border border-[#F5F5F7]/[0.12] text-[#F5F5F7]/85 backdrop-blur-md transition-colors"
         >
-          <span className="text-[#EFE9DE] text-xs sm:text-sm">
-            Нажмите один раз «Включить звук на экране» — дальше все треки и плавные переходы пойдут автоматически.
-          </span>
+          {isBrowserFullscreen ? (
+            <Minimize className="w-4 h-4" strokeWidth={1.5} />
+          ) : (
+            <Maximize className="w-4 h-4" strokeWidth={1.5} />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onLeaveScreen}
+          aria-label="Выйти из режима экрана"
+          title="Выйти"
+          className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#0B0B0D]/70 hover:bg-[#1C1C20]/90 border border-[#F5F5F7]/[0.12] text-[#A6A6AE] hover:text-[#F5F5F7] backdrop-blur-md transition-colors"
+        >
+          <LogOut className="w-4 h-4" strokeWidth={1.5} />
+        </button>
+      </div>
+
+      {/* Floating one-tap Autoplay Unlock Pill only when browser blocks initial sound */}
+      {player.autoplayBlocked && track ? (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-30">
           <button
             type="button"
             onClick={player.play}
-            className="h-9 px-4 rounded-lg font-semibold text-xs text-[#161513] transition-opacity hover:opacity-90 whitespace-nowrap shrink-0"
+            className="h-10 px-5 rounded-full font-semibold text-xs text-[#0B0B0D] shadow-xl shadow-black/50 transition-opacity hover:opacity-90 whitespace-nowrap"
             style={{ backgroundColor: globalTheme.accent }}
           >
-            Включить звук на экране
+            Включить звук
           </button>
         </div>
       ) : null}
 
-      {/* Main Fixed Bento Stage (Left Half Main + Subdivided Right Half) */}
-      <main className="relative z-10 flex-1 max-w-[1560px] w-full mx-auto p-4 sm:p-6 min-h-0 flex flex-col">
+      {/* Pure Full-Viewport Sculpted Bento Stage */}
+      <main className="relative z-10 flex-1 max-w-[1680px] w-full mx-auto p-4 sm:p-5 lg:p-6 min-h-0 flex flex-col">
         {!hasMain && !hasAnyRight ? (
           /* Fallback: if moderator hid every single slot, show pure minimal player */
           renderTileShell('main', 'player', 'showcase', 'flex-1')
@@ -1273,21 +1154,21 @@ export function ScreenView({
           renderTileShell('main', mainWidget, 'showcase', 'flex-1')
         ) : (
           <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-            {/* LEFT FIXED HALF: MAIN BIG WINDOW */}
+            {/* LEFT DOMINANT STAGE: MAIN NOW PLAYING WINDOW (7/12) */}
             {hasMain
               ? renderTileShell(
                   'main',
                   mainWidget,
                   'large',
-                  hasAnyRight ? 'lg:col-span-6 min-h-[360px] lg:min-h-0' : 'lg:col-span-12'
+                  hasAnyRight ? 'lg:col-span-7 min-h-[380px] lg:min-h-0' : 'lg:col-span-12'
                 )
               : null}
 
-            {/* RIGHT FIXED HALF: SUBDIVIDED INTO TOP-RIGHT + TWO BOTTOM SQUARES */}
+            {/* RIGHT STACK: SUBDIVIDED INTO TOP-RIGHT + TWO BOTTOM SQUARES (5/12) */}
             {hasAnyRight ? (
               <div
                 className={`${
-                  hasMain ? 'lg:col-span-6' : 'lg:col-span-12'
+                  hasMain ? 'lg:col-span-5' : 'lg:col-span-12'
                 } min-h-0 grid gap-4 sm:gap-5 ${
                   hasTopRight && hasBottomRow ? 'lg:grid-rows-2' : 'lg:grid-rows-1'
                 }`}
@@ -1339,15 +1220,15 @@ export function ScreenView({
 function PlayerTileContent({
   track,
   isPlaying,
-  isBuffering,
-  isCrossfading,
+  isBuffering: _isBuffering,
+  isCrossfading: _isCrossfading,
   currentTime,
   duration,
   progressPct,
   density,
   theme,
   playerStyle,
-  effectiveBpm,
+  effectiveBpm: _effectiveBpm,
 }: {
   track: PublicRoomState['nowPlaying'];
   isPlaying: boolean;
@@ -1361,24 +1242,12 @@ function PlayerTileContent({
   playerStyle: PlayerWidgetStyle;
   effectiveBpm: number;
 }) {
-  const statusLabel = !track
-    ? density === 'compact'
-      ? 'Ожидание'
-      : 'Эфир готов'
-    : isCrossfading
-      ? 'Плавное сведение'
-      : isPlaying
-        ? 'Сейчас в эфире'
-        : isBuffering
-          ? 'Загрузка'
-          : 'На паузе';
-
   const progressBar = track ? (
     <div className={`w-full ${density === 'large' || density === 'showcase' ? 'max-w-lg space-y-2' : 'space-y-1.5'} shrink-0`}>
       <div
         className={`w-full ${
           density === 'large' || density === 'showcase' ? 'h-2' : 'h-1.5'
-        } rounded-full bg-white/[0.1] overflow-hidden`}
+        } rounded-full bg-[#F5F5F7]/[0.1] overflow-hidden`}
       >
         <div
           className="h-full w-full rounded-full origin-left will-change-transform transition-transform duration-150"
@@ -1389,7 +1258,7 @@ function PlayerTileContent({
         />
       </div>
       <div
-        className={`flex items-center justify-between font-mono tabular-nums text-slate-400 ${
+        className={`flex items-center justify-between font-mono tabular-nums text-[#7C7C85] ${
           density === 'compact' ? 'text-[11px]' : 'text-xs'
         }`}
       >
@@ -1399,7 +1268,7 @@ function PlayerTileContent({
     </div>
   ) : null;
 
-  // STYLE 10: SUBWOOFER (Bass speaker cone pumping directly to --beat-scale-strong + live 5-band peak LEDs)
+  // STYLE 10: SUBWOOFER
   if (playerStyle === 'subwoofer') {
     const isLarge = density === 'large' || density === 'showcase';
     const isShowcase = density === 'showcase';
@@ -1432,24 +1301,21 @@ function PlayerTileContent({
                 isPlaying ? 'beat-pump-strong beat-glow-op' : 'opacity-20'
               }`}
               style={{
-                background: `radial-gradient(circle, ${theme.accent}48 0%, ${theme.accentSecondary}22 52%, transparent 74%)`,
+                background: `radial-gradient(circle, ${rgbaFromHex(theme.accent, 0.3)} 0%, ${rgbaFromHex(theme.accentSecondary, 0.14)} 52%, transparent 74%)`,
               }}
             />
-            {/* Speaker chassis ring */}
             <div
-              className={`relative ${speakerDim} rounded-full p-2.5 bg-[#080C12] border-2 shadow-2xl shadow-black/75 flex items-center justify-center`}
+              className={`relative ${speakerDim} rounded-full p-2.5 bg-[#060607] border-2 shadow-2xl shadow-black/75 flex items-center justify-center`}
               style={{ borderColor: theme.ringBorder }}
             >
-              {/* Concentric rubber surround ribs */}
               <div
                 aria-hidden="true"
-                className="absolute inset-2 rounded-full border border-white/[0.1]"
+                className="absolute inset-2 rounded-full border border-[#F5F5F7]/[0.1]"
                 style={{
                   background:
-                    'repeating-radial-gradient(circle at center, #0d131d 0px, #0d131d 5px, #16202e 7px, #090d14 10px)',
+                    'repeating-radial-gradient(circle at center, #0b0b0d 0px, #0b0b0d 5px, #1c1c20 7px, #060607 10px)',
                 }}
               />
-              {/* Pumping inner speaker cone with cover dome */}
               <div
                 className={`absolute ${innerPad} rounded-full overflow-hidden border-2 shadow-xl shadow-black/70 ${
                   isPlaying ? 'beat-pump-strong' : ''
@@ -1478,11 +1344,7 @@ function PlayerTileContent({
           </div>
 
           <div className={`min-w-0 flex-1 space-y-2 ${isLarge ? 'w-full px-2' : ''}`}>
-            <div
-              className={`flex items-center gap-2 text-xs text-slate-400 ${
-                isLarge ? 'justify-center' : ''
-              }`}
-            >
+            <div className={`flex items-center ${isLarge ? 'justify-center' : ''}`}>
               <span className="inline-flex items-end gap-1 h-4 shrink-0" aria-hidden="true">
                 {bandVars.map((cssVar, idx) => (
                   <span
@@ -1495,17 +1357,9 @@ function PlayerTileContent({
                   />
                 ))}
               </span>
-              <span style={{ color: theme.accentText }} className="font-semibold truncate">
-                {statusLabel}
-              </span>
-              {!isCompact ? (
-                <span className="font-mono text-[11px] text-slate-400 shrink-0">
-                  · {effectiveBpm} BPM
-                </span>
-              ) : null}
             </div>
             <h2
-              className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-tight line-clamp-2 ${
+              className={`font-[var(--font-display)] font-semibold tracking-tight text-[#F5F5F7] leading-tight line-clamp-2 ${
                 isShowcase
                   ? 'text-3xl sm:text-5xl'
                   : isLarge
@@ -1515,11 +1369,13 @@ function PlayerTileContent({
                       : 'text-sm sm:text-base'
               }`}
             >
-              {track ? track.title : 'Ждём первый трек'}
+              {track ? track.title : 'Эфир'}
             </h2>
-            <p className="text-xs sm:text-base text-slate-300/90 font-medium truncate">
-              {track ? track.artist : 'Выберите песню на пульте модератора'}
-            </p>
+            {track ? (
+              <p className="text-xs sm:text-base text-[#A6A6AE] font-medium truncate">
+                {track.artist}
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -1528,11 +1384,10 @@ function PlayerTileContent({
     );
   }
 
-  // STYLE 9: CD-JEWEL (Translucent jewel case with spinning holographic compact disc)
+  // STYLE 9: CD-JEWEL
   if (playerStyle === 'cd-jewel') {
     const isLarge = density === 'large' || density === 'showcase';
     const isShowcase = density === 'showcase';
-    const isCompact = density === 'compact';
     const caseDim = isShowcase
       ? 'w-60 h-56 sm:w-72 sm:h-64'
       : isLarge
@@ -1555,23 +1410,21 @@ function PlayerTileContent({
         >
           <div className={`relative shrink-0 ${isPlaying ? 'beat-pump' : ''}`}>
             <div
-              className={`relative ${caseDim} rounded-2xl border border-white/20 bg-white/[0.04] shadow-2xl shadow-black/60 flex overflow-hidden`}
+              className={`relative ${caseDim} rounded-2xl border border-[#F5F5F7]/20 bg-[#F5F5F7]/[0.04] shadow-2xl shadow-black/60 flex overflow-hidden`}
             >
-              {/* Left ribbed jewel spine */}
               <div
                 aria-hidden="true"
-                className="w-3.5 sm:w-4 h-full border-r border-white/15 flex flex-col justify-between py-2 px-0.5 shrink-0"
+                className="w-3.5 sm:w-4 h-full border-r border-[#F5F5F7]/15 flex flex-col justify-between py-2 px-0.5 shrink-0"
                 style={{ backgroundColor: theme.tileBgSubtle }}
               >
-                <span className="h-1 rounded-full bg-white/30" />
-                <span className="h-1 rounded-full bg-white/30" />
-                <span className="h-1 rounded-full bg-white/30" />
+                <span className="h-1 rounded-full bg-[#F5F5F7]/30" />
+                <span className="h-1 rounded-full bg-[#F5F5F7]/30" />
+                <span className="h-1 rounded-full bg-[#F5F5F7]/30" />
               </div>
 
-              {/* Disc tray */}
               <div className="relative flex-1 flex items-center justify-center p-2.5 sm:p-3.5 overflow-hidden">
                 <div
-                  className={`relative w-full aspect-square max-h-full rounded-full vinyl-orbit ${pausedClass} border border-white/30 shadow-xl overflow-hidden`}
+                  className={`relative w-full aspect-square max-h-full rounded-full vinyl-orbit ${pausedClass} border border-[#F5F5F7]/30 shadow-xl overflow-hidden`}
                   style={{ animationDuration: '9s' }}
                 >
                   <img
@@ -1584,55 +1437,42 @@ function PlayerTileContent({
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover opacity-85"
                   />
-                  {/* Iridescent CD specular reflection */}
+                  {/* Theme-reactive CD specular reflection */}
                   <div
                     aria-hidden="true"
                     className="absolute inset-0 rounded-full opacity-45 mix-blend-screen"
                     style={{
-                      background:
-                        'conic-gradient(from 15deg, transparent 0deg, rgba(45,212,191,0.7) 40deg, rgba(244,114,182,0.65) 95deg, transparent 140deg, transparent 190deg, rgba(56,189,248,0.7) 240deg, rgba(251,191,36,0.55) 290deg, transparent 340deg)',
+                      background: `conic-gradient(from 15deg, transparent 0deg, ${rgbaFromHex(theme.accent, 0.65)} 45deg, rgba(245,245,247,0.5) 95deg, transparent 145deg, transparent 190deg, ${rgbaFromHex(theme.accentSecondary, 0.6)} 240deg, ${rgbaFromHex(theme.accentText, 0.45)} 290deg, transparent 340deg)`,
                     }}
                   />
                 </div>
-                {/* Translucent polycarbonate CD center ring */}
                 <div
                   aria-hidden="true"
-                  className="absolute w-[28%] aspect-square rounded-full bg-[#090E14]/90 border-4 border-white/35 flex items-center justify-center"
+                  className="absolute w-[28%] aspect-square rounded-full bg-[#060607]/90 border-4 border-[#F5F5F7]/35 flex items-center justify-center"
                 >
                   <span
                     className="w-1/2 aspect-square rounded-full border"
                     style={{ borderColor: theme.accent }}
                   />
                 </div>
-                {/* Glass diagonal highlight */}
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0"
                   style={{
                     background:
-                      'linear-gradient(125deg, rgba(255,255,255,0.16) 0%, transparent 42%, transparent 100%)',
+                      'linear-gradient(125deg, rgba(245,245,247,0.16) 0%, transparent 42%, transparent 100%)',
                   }}
                 />
               </div>
             </div>
           </div>
 
-          <div className={`min-w-0 flex-1 space-y-1.5 ${isLarge ? 'w-full px-2' : ''}`}>
-            <div
-              className={`flex items-center gap-2 text-xs text-slate-400 ${
-                isLarge ? 'justify-center' : ''
-              }`}
-            >
+          <div className={`min-w-0 flex-1 space-y-2 ${isLarge ? 'w-full px-2' : ''}`}>
+            <div className={`flex items-center ${isLarge ? 'justify-center' : ''}`}>
               <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
-              <span style={{ color: theme.accentText }} className="font-semibold truncate">
-                {statusLabel}
-              </span>
-              {track && !isCompact ? (
-                <span className="text-slate-400 truncate">· {track.providerLabel}</span>
-              ) : null}
             </div>
             <h2
-              className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-snug line-clamp-2 ${
+              className={`font-[var(--font-display)] font-semibold tracking-tight text-[#F5F5F7] leading-snug line-clamp-2 ${
                 isShowcase
                   ? 'text-3xl sm:text-5xl'
                   : isLarge
@@ -1642,11 +1482,13 @@ function PlayerTileContent({
                       : 'text-sm sm:text-base'
               }`}
             >
-              {track ? track.title : 'Компакт-диск готов'}
+              {track ? track.title : 'Эфир'}
             </h2>
-            <p className="text-xs sm:text-base text-slate-300/90 font-medium truncate">
-              {track ? track.artist : 'Выберите трек на пульте модератора'}
-            </p>
+            {track ? (
+              <p className="text-xs sm:text-base text-[#A6A6AE] font-medium truncate">
+                {track.artist}
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -1655,11 +1497,10 @@ function PlayerTileContent({
     );
   }
 
-  // STYLE 8: CLUB-RADAR (Sweeping DJ radar oscilloscope + concentric rings + pulsing beat core)
+  // STYLE 8: CLUB-RADAR
   if (playerStyle === 'club-radar') {
     const isLarge = density === 'large' || density === 'showcase';
     const isShowcase = density === 'showcase';
-    const isCompact = density === 'compact';
     const radarDim = isShowcase
       ? 'w-56 h-56 sm:w-68 sm:h-68'
       : isLarge
@@ -1681,10 +1522,9 @@ function PlayerTileContent({
           }`}
         >
           <div
-            className={`relative ${radarDim} rounded-full border bg-[#060B12]/90 flex items-center justify-center shrink-0 overflow-hidden shadow-2xl shadow-black/70`}
+            className={`relative ${radarDim} rounded-full border bg-[#060607]/90 flex items-center justify-center shrink-0 overflow-hidden shadow-2xl shadow-black/70`}
             style={{ borderColor: theme.ringBorder }}
           >
-            {/* Crosshair grid */}
             <span
               aria-hidden="true"
               className="absolute inset-x-0 top-1/2 h-[1px] opacity-20"
@@ -1705,15 +1545,13 @@ function PlayerTileContent({
               className="absolute inset-[34%] rounded-full border opacity-30"
               style={{ borderColor: theme.accentSecondary }}
             />
-            {/* Rotating radar sweep cone */}
             <div
               aria-hidden="true"
               className={`fx-radar-sweep ${pausedClass} absolute inset-0 rounded-full`}
               style={{
-                background: `conic-gradient(from 0deg, ${theme.accent}55 0deg, ${theme.accent}18 48deg, transparent 78deg, transparent 360deg)`,
+                background: `conic-gradient(from 0deg, ${rgbaFromHex(theme.accent, 0.35)} 0deg, ${rgbaFromHex(theme.accent, 0.12)} 48deg, transparent 78deg, transparent 360deg)`,
               }}
             />
-            {/* Beat-reactive radar blips */}
             <span
               aria-hidden="true"
               className={`absolute top-[22%] right-[26%] w-2 h-2 rounded-full ${
@@ -1728,7 +1566,6 @@ function PlayerTileContent({
               }`}
               style={{ backgroundColor: theme.accentSecondary }}
             />
-            {/* Center circular cover */}
             <div
               className={`relative z-[1] w-[46%] h-[46%] rounded-full overflow-hidden border-2 shadow-lg ${
                 isPlaying ? 'beat-pump' : ''
@@ -1748,18 +1585,9 @@ function PlayerTileContent({
             </div>
           </div>
 
-          <div className={`min-w-0 flex-1 space-y-1.5 ${isLarge ? 'w-full px-2' : ''}`}>
-            <div
-              className={`flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-slate-400 ${
-                isLarge ? 'justify-center' : ''
-              }`}
-            >
-              <span style={{ color: theme.accent }}>{effectiveBpm} BPM</span>
-              <span aria-hidden="true">//</span>
-              <span className="truncate">{track?.providerLabel ?? 'STANDBY'}</span>
-            </div>
+          <div className={`min-w-0 flex-1 space-y-2 ${isLarge ? 'w-full px-2' : ''}`}>
             <h2
-              className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-tight line-clamp-2 ${
+              className={`font-[var(--font-display)] font-semibold tracking-tight text-[#F5F5F7] leading-tight line-clamp-2 ${
                 isShowcase
                   ? 'text-3xl sm:text-5xl'
                   : isLarge
@@ -1769,17 +1597,13 @@ function PlayerTileContent({
                       : 'text-sm sm:text-base'
               }`}
             >
-              {track ? track.title : 'Радар эфира активен'}
+              {track ? track.title : 'Эфир'}
             </h2>
-            {!isCompact ? (
-              <p className="text-xs sm:text-base text-slate-300/90 font-medium truncate">
-                {track ? track.artist : 'Ожидание сигнала от модератора'}
+            {track ? (
+              <p className="text-xs sm:text-base text-[#A6A6AE] font-medium truncate">
+                {track.artist}
               </p>
-            ) : (
-              <p className="text-xs text-slate-400 truncate">
-                {track ? track.artist : 'Ожидание'}
-              </p>
-            )}
+            ) : null}
           </div>
         </div>
 
@@ -1788,7 +1612,7 @@ function PlayerTileContent({
     );
   }
 
-  // STYLE 7: EDITORIAL-COVER (Magazine poster split with bold cover card & live beat meter)
+  // STYLE 7: EDITORIAL-COVER
   if (playerStyle === 'editorial-cover') {
     const isLarge = density === 'large' || density === 'showcase';
     const isShowcase = density === 'showcase';
@@ -1796,32 +1620,14 @@ function PlayerTileContent({
     const bandVars = ['--beat-bar-1', '--beat-bar-2', '--beat-bar-3', '--beat-bar-4', '--beat-bar-5'];
 
     return (
-      <div className="h-full flex flex-col justify-between gap-4 py-0.5">
-        <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] pb-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className={`w-2 h-2 rounded-full shrink-0 ${isPlaying ? 'beat-pump-strong' : 'opacity-40'}`}
-              style={{ backgroundColor: theme.accent }}
-            />
-            <span
-              className="text-[11px] font-mono uppercase tracking-[0.18em] font-semibold truncate"
-              style={{ color: theme.accentText }}
-            >
-              {statusLabel}
-            </span>
-          </div>
-          <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
-            {effectiveBpm} BPM {track && !isCompact ? `· ${track.providerLabel}` : ''}
-          </span>
-        </div>
-
+      <div className="h-full flex flex-col justify-between gap-4 py-1">
         <div
           className={`my-auto flex ${
             isCompact ? 'items-center gap-3' : isLarge ? 'flex-col sm:flex-row items-stretch gap-6' : 'items-center gap-4'
           } min-w-0`}
         >
           <div
-            className={`relative rounded-2xl overflow-hidden border shadow-2xl shadow-black/60 shrink-0 ${
+            className={`relative rounded-3xl overflow-hidden border shadow-2xl shadow-black/60 shrink-0 ${
               isShowcase
                 ? 'w-52 h-52 sm:w-64 sm:h-64'
                 : isLarge
@@ -1849,10 +1655,10 @@ function PlayerTileContent({
             />
           </div>
 
-          <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5 text-left">
+          <div className="min-w-0 flex-1 flex flex-col justify-between gap-3 text-left">
             <div className="space-y-1.5">
               <h2
-                className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-[1.06] line-clamp-3 ${
+                className={`font-[var(--font-display)] font-semibold tracking-tight text-[#F5F5F7] leading-[1.08] line-clamp-3 ${
                   isShowcase
                     ? 'text-3xl sm:text-5xl'
                     : isLarge
@@ -1862,23 +1668,25 @@ function PlayerTileContent({
                         : 'text-sm sm:text-base'
                 }`}
               >
-                {track ? track.title : 'Ждём первый трек'}
+                {track ? track.title : 'Эфир'}
               </h2>
-              <p
-                className={`font-medium text-slate-300/85 truncate ${
-                  isShowcase ? 'text-lg sm:text-xl' : isLarge ? 'text-base sm:text-lg' : 'text-xs sm:text-sm'
-                }`}
-              >
-                {track ? track.artist : 'Выберите песню на пульте'}
-              </p>
+              {track ? (
+                <p
+                  className={`font-medium text-[#A6A6AE] truncate ${
+                    isShowcase ? 'text-lg sm:text-xl' : isLarge ? 'text-base sm:text-lg' : 'text-xs sm:text-sm'
+                  }`}
+                >
+                  {track.artist}
+                </p>
+              ) : null}
             </div>
 
             {!isCompact ? (
-              <div className="flex items-end gap-1.5 h-6 pt-1" aria-hidden="true">
+              <div className="flex items-end gap-1.5 h-7 pt-1" aria-hidden="true">
                 {bandVars.map((cssVar, idx) => (
                   <span
                     key={cssVar}
-                    className="flex-1 h-full rounded-sm origin-bottom"
+                    className="flex-1 h-full rounded-full origin-bottom"
                     style={{
                       background: `linear-gradient(to top, ${theme.accent}, ${theme.accentSecondary})`,
                       transform: isPlaying ? `scaleY(var(${cssVar}, 0.25))` : 'scaleY(0.2)',
@@ -1896,12 +1704,11 @@ function PlayerTileContent({
     );
   }
 
-  // STYLE 6: AURORA-ORB (Orbital glowing rings spinning around luminous artwork core)
+  // STYLE 6: AURORA-ORB
   if (playerStyle === 'aurora-orb') {
     const isLarge = density === 'large' || density === 'showcase';
     const isShowcase = density === 'showcase';
     const isCompact = density === 'compact';
-    const pausedClass = !isPlaying ? 'anim-paused' : '';
 
     return (
       <div
@@ -1924,25 +1731,12 @@ function PlayerTileContent({
             theme={theme}
           />
 
-          <div className={`min-w-0 flex-1 space-y-1.5 ${isLarge ? 'w-full px-2' : ''}`}>
-            <div
-              className={`flex items-center gap-2 text-xs text-slate-400 ${
-                isLarge ? 'justify-center' : ''
-              }`}
-            >
+          <div className={`min-w-0 flex-1 space-y-2 ${isLarge ? 'w-full px-2' : ''}`}>
+            <div className={`flex items-center ${isLarge ? 'justify-center' : ''}`}>
               <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
-              <span style={{ color: theme.accentText }} className="font-semibold truncate">
-                {statusLabel}
-              </span>
-              {track && !isCompact ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="truncate">{track.providerLabel}</span>
-                </>
-              ) : null}
             </div>
             <h2
-              className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-snug line-clamp-2 ${
+              className={`font-[var(--font-display)] font-semibold tracking-tight text-[#F5F5F7] leading-snug line-clamp-2 ${
                 isShowcase
                   ? 'text-3xl sm:text-5xl'
                   : isLarge
@@ -1952,15 +1746,17 @@ function PlayerTileContent({
                       : 'text-sm sm:text-base'
               }`}
             >
-              {track ? track.title : 'Ждём первый трек'}
+              {track ? track.title : 'Эфир'}
             </h2>
-            <p
-              className={`font-medium text-slate-300/90 truncate ${
-                isShowcase ? 'text-lg sm:text-xl' : isLarge ? 'text-base sm:text-lg' : 'text-xs sm:text-sm'
-              }`}
-            >
-              {track ? track.artist : 'Выберите песню на пульте модератора'}
-            </p>
+            {track ? (
+              <p
+                className={`font-medium text-[#A6A6AE] truncate ${
+                  isShowcase ? 'text-lg sm:text-xl' : isLarge ? 'text-base sm:text-lg' : 'text-xs sm:text-sm'
+                }`}
+              >
+                {track.artist}
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -1973,7 +1769,7 @@ function PlayerTileContent({
     );
   }
 
-  // STYLE 5: PRISM-STAGE (Concert spotlight artwork + tri-color wide spectrum + bright energy bars)
+  // STYLE 5: PRISM-STAGE
   if (playerStyle === 'prism-stage') {
     const isLarge = density === 'large' || density === 'showcase';
     const isShowcase = density === 'showcase';
@@ -1981,27 +1777,7 @@ function PlayerTileContent({
     const pausedClass = !isPlaying ? 'anim-paused' : '';
 
     return (
-      <div className="h-full flex flex-col justify-between gap-3.5 py-0.5">
-        <div className="flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2 text-xs text-slate-300 min-w-0">
-            <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
-            <span style={{ color: theme.accentText }} className="font-semibold truncate">
-              {statusLabel}
-            </span>
-            {track && !isCompact ? (
-              <>
-                <span aria-hidden="true" className="text-slate-500">·</span>
-                <span className="text-slate-400 truncate">{track.providerLabel}</span>
-              </>
-            ) : null}
-          </div>
-          <span
-            aria-hidden="true"
-            className={`w-2.5 h-2.5 rounded-full shrink-0 ${isPlaying ? 'screen-ring' : 'opacity-30'}`}
-            style={{ backgroundColor: theme.accent }}
-          />
-        </div>
-
+      <div className="h-full flex flex-col justify-between gap-4 py-1">
         <div
           className={`my-auto flex ${
             isCompact ? 'items-center gap-3' : isLarge ? 'flex-col sm:flex-row items-center gap-6' : 'items-center gap-4 sm:gap-5'
@@ -2010,13 +1786,13 @@ function PlayerTileContent({
           <div className={`relative shrink-0 ${isPlaying && !isCompact ? 'fx-float-gentle' : ''} ${pausedClass}`}>
             <div
               aria-hidden="true"
-              className="absolute -inset-2 rounded-2xl opacity-65 pointer-events-none"
+              className="absolute -inset-2 rounded-3xl opacity-65 pointer-events-none"
               style={{
-                background: `linear-gradient(135deg, ${theme.accent}55, ${theme.accentSecondary}44, #F472B633)`,
+                background: `linear-gradient(135deg, ${rgbaFromHex(theme.accent, 0.35)}, ${rgbaFromHex(theme.accentSecondary, 0.28)}, ${rgbaFromHex(theme.accentText, 0.2)})`,
               }}
             />
             <div
-              className={`relative rounded-2xl overflow-hidden border border-white/20 shadow-2xl shadow-black/60 ${
+              className={`relative rounded-3xl overflow-hidden border border-[#F5F5F7]/20 shadow-2xl shadow-black/60 ${
                 isShowcase
                   ? 'w-44 h-44 sm:w-52 sm:h-52'
                   : isLarge
@@ -2039,9 +1815,9 @@ function PlayerTileContent({
             </div>
           </div>
 
-          <div className="min-w-0 flex-1 space-y-2 w-full">
+          <div className="min-w-0 flex-1 space-y-2.5 w-full">
             <h2
-              className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-tight line-clamp-2 ${
+              className={`font-[var(--font-display)] font-semibold tracking-tight text-[#F5F5F7] leading-tight line-clamp-2 ${
                 isShowcase
                   ? 'text-3xl sm:text-5xl'
                   : isLarge
@@ -2051,15 +1827,17 @@ function PlayerTileContent({
                       : 'text-sm sm:text-base'
               }`}
             >
-              {track ? track.title : 'Эфир готов к музыке'}
+              {track ? track.title : 'Эфир'}
             </h2>
-            <p
-              className={`text-slate-300/90 font-medium truncate ${
-                isShowcase ? 'text-lg sm:text-xl' : isLarge ? 'text-base sm:text-lg' : 'text-xs sm:text-sm'
-              }`}
-            >
-              {track ? track.artist : 'Выберите песню на пульте модератора'}
-            </p>
+            {track ? (
+              <p
+                className={`text-[#A6A6AE] font-medium truncate ${
+                  isShowcase ? 'text-lg sm:text-xl' : isLarge ? 'text-base sm:text-lg' : 'text-xs sm:text-sm'
+                }`}
+              >
+                {track.artist}
+              </p>
+            ) : null}
             <div className="pt-1">
               <WideSpectrumBars
                 playing={isPlaying}
@@ -2078,34 +1856,24 @@ function PlayerTileContent({
     );
   }
 
-  // STYLE 4: MINIMAL-WAVE (Oversized architectural typography + 18-bar multicolor GPU spectrum)
+  // STYLE 4: MINIMAL-WAVE
   if (playerStyle === 'minimal-wave') {
     const isLarge = density === 'large' || density === 'showcase';
     const isShowcase = density === 'showcase';
     return (
       <div className="h-full flex flex-col justify-between gap-4 py-1">
-        <div className="flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="my-auto space-y-3 min-w-0">
+          <div className="flex items-center gap-3">
             <TrackCover
               src={track?.thumbnailUrl ?? null}
               alt={track?.title ?? 'Эфир'}
-              className={`${isLarge ? 'w-12 h-12' : 'w-9 h-9'} rounded-xl border border-white/15 shrink-0`}
+              className={`${isLarge ? 'w-14 h-14' : 'w-10 h-10'} rounded-2xl border border-[#F5F5F7]/15 shrink-0`}
             />
-            <div className="min-w-0">
-              <p className="text-xs font-semibold truncate" style={{ color: theme.accentText }}>
-                {statusLabel}
-              </p>
-              {track ? (
-                <p className="text-[11px] text-slate-400 truncate">{track.providerLabel}</p>
-              ) : null}
-            </div>
+            <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
           </div>
-          <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
-        </div>
 
-        <div className="my-auto space-y-2.5 min-w-0">
           <h1
-            className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-[1.08] line-clamp-2 ${
+            className={`font-[var(--font-display)] font-semibold tracking-tight text-[#F5F5F7] leading-[1.08] line-clamp-2 ${
               isShowcase
                 ? 'text-4xl sm:text-6xl'
                 : isLarge
@@ -2115,17 +1883,18 @@ function PlayerTileContent({
                     : 'text-base sm:text-lg'
             }`}
           >
-            {track ? track.title : 'Ждём первый трек'}
+            {track ? track.title : 'Эфир'}
           </h1>
-          <p
-            className={`font-medium text-slate-400 truncate ${
-              isShowcase ? 'text-xl sm:text-2xl' : isLarge ? 'text-base sm:text-xl' : 'text-xs sm:text-sm'
-            }`}
-          >
-            {track ? track.artist : 'Подключите музыку на пульте модератора'}
-          </p>
+          {track ? (
+            <p
+              className={`font-medium text-[#A6A6AE] truncate ${
+                isShowcase ? 'text-xl sm:text-2xl' : isLarge ? 'text-base sm:text-xl' : 'text-xs sm:text-sm'
+              }`}
+            >
+              {track.artist}
+            </p>
+          ) : null}
 
-          {/* 18-bar GPU-composited multicolor wave spectrum */}
           <div className="pt-2">
             <WideSpectrumBars
               playing={isPlaying}
@@ -2143,7 +1912,7 @@ function PlayerTileContent({
     );
   }
 
-  // STYLE 3: CASSETTE DECK (Dual spinning reels + tape window + studio label)
+  // STYLE 3: CASSETTE DECK
   if (playerStyle === 'cassette') {
     const isLarge = density === 'large' || density === 'showcase';
     const isShowcase = density === 'showcase';
@@ -2155,9 +1924,6 @@ function PlayerTileContent({
       >
         <div className={`w-full flex ${density === 'medium' ? 'items-center gap-5 my-auto' : 'flex-col items-center gap-4 my-auto'}`}>
           <CassetteDeckVisual
-            title={track ? track.title : 'ЭФИР · C-90'}
-            artist={track ? track.artist : 'Ожидание трека'}
-            providerLabel={track?.providerLabel ?? 'HI-FI'}
             isPlaying={isPlaying}
             density={density}
             theme={theme}
@@ -2168,18 +1934,8 @@ function PlayerTileContent({
               density === 'medium' ? 'flex-1 text-left' : 'w-full text-center'
             }`}
           >
-            <div
-              className={`flex items-center gap-2 text-xs text-slate-400 ${
-                density === 'medium' ? 'justify-start' : 'justify-center'
-              }`}
-            >
-              <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
-              <span style={{ color: theme.accentText }} className="font-medium truncate">
-                {statusLabel}
-              </span>
-            </div>
             <h2
-              className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-snug line-clamp-2 ${
+              className={`font-[var(--font-display)] font-semibold tracking-tight text-[#F5F5F7] leading-snug line-clamp-2 ${
                 isShowcase
                   ? 'text-3xl sm:text-4xl'
                   : isLarge
@@ -2189,11 +1945,11 @@ function PlayerTileContent({
                       : 'text-sm sm:text-base'
               }`}
             >
-              {track ? track.title : 'Эфир свободен'}
+              {track ? track.title : 'Эфир'}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-400 truncate">
-              {track ? track.artist : 'Выберите песню на пульте'}
-            </p>
+            {track ? (
+              <p className="text-xs sm:text-sm text-[#A6A6AE] truncate">{track.artist}</p>
+            ) : null}
           </div>
         </div>
 
@@ -2202,7 +1958,7 @@ function PlayerTileContent({
     );
   }
 
-  // STYLE 2: COVER-CARD (Floating luminous album poster + glowing aura)
+  // STYLE 2: COVER-CARD
   if (playerStyle === 'cover-card') {
     const isLarge = density === 'large' || density === 'showcase';
     const isShowcase = density === 'showcase';
@@ -2222,13 +1978,13 @@ function PlayerTileContent({
             <div className={`relative shrink-0 ${isPlaying ? 'fx-float-gentle' : ''} ${pausedClass}`}>
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -inset-2 rounded-2xl opacity-70"
+                className="pointer-events-none absolute -inset-2 rounded-3xl opacity-70"
                 style={{
-                  background: `radial-gradient(circle, ${theme.accent}44, ${theme.accentSecondary}22, transparent 72%)`,
+                  background: `radial-gradient(circle, ${rgbaFromHex(theme.accent, 0.28)}, ${rgbaFromHex(theme.accentSecondary, 0.14)}, transparent 72%)`,
                 }}
               />
               <div
-                className={`relative ${coverDim} rounded-2xl p-1 border shrink-0 shadow-2xl shadow-black/50`}
+                className={`relative ${coverDim} rounded-3xl p-1 border shrink-0 shadow-2xl shadow-black/50`}
                 style={{
                   borderColor: theme.ringBorder,
                   backgroundColor: theme.tileBgSubtle,
@@ -2242,27 +1998,22 @@ function PlayerTileContent({
                   }
                   alt={track?.title ?? 'Обложка'}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover rounded-xl"
+                  className="w-full h-full object-cover rounded-2xl"
                 />
               </div>
             </div>
             <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs text-slate-400">
-                <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
-                <span style={{ color: theme.accentText }} className="font-medium truncate">
-                  {statusLabel}
-                </span>
-              </div>
+              <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
               <h2
-                className={`font-[var(--font-display)] font-semibold text-slate-50 leading-snug line-clamp-2 ${
+                className={`font-[var(--font-display)] font-semibold text-[#F5F5F7] leading-snug line-clamp-2 ${
                   density === 'medium' ? 'text-xl sm:text-2xl' : 'text-sm sm:text-base'
                 }`}
               >
-                {track ? track.title : 'Эфир свободен'}
+                {track ? track.title : 'Эфир'}
               </h2>
-              <p className="text-xs sm:text-sm text-slate-400 truncate">
-                {track ? `${track.artist} · ${track.providerLabel}` : 'Выберите песню'}
-              </p>
+              {track ? (
+                <p className="text-xs sm:text-sm text-[#A6A6AE] truncate">{track.artist}</p>
+              ) : null}
             </div>
           </div>
           {progressBar}
@@ -2275,13 +2026,13 @@ function PlayerTileContent({
         <div className={`relative ${isPlaying ? 'fx-float-gentle' : ''} ${pausedClass}`}>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -inset-4 rounded-[34px] opacity-80"
+            className="pointer-events-none absolute -inset-4 rounded-[36px] opacity-80"
             style={{
-              background: `radial-gradient(circle, ${theme.accent}40, ${theme.accentSecondary}26, transparent 74%)`,
+              background: `radial-gradient(circle, ${rgbaFromHex(theme.accent, 0.26)}, ${rgbaFromHex(theme.accentSecondary, 0.16)}, transparent 74%)`,
             }}
           />
           <div
-            className={`relative ${coverDim} rounded-[26px] p-2 border shadow-2xl shadow-black/60 overflow-hidden`}
+            className={`relative ${coverDim} rounded-[28px] p-2 border shadow-2xl shadow-black/60 overflow-hidden`}
             style={{
               borderColor: theme.ringBorder,
               background: `linear-gradient(145deg, ${theme.tileBgSubtle}, rgba(0,0,0,0.5))`,
@@ -2295,40 +2046,33 @@ function PlayerTileContent({
               }
               alt={track?.title ?? 'Обложка'}
               referrerPolicy="no-referrer"
-              className="w-full h-full object-cover rounded-[18px]"
+              className="w-full h-full object-cover rounded-[20px]"
             />
           </div>
         </div>
 
         <div className="space-y-2 w-full px-2">
-          <div className="flex items-center justify-center gap-2.5 text-xs text-slate-400">
+          <div className="flex items-center justify-center">
             <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
-            <span style={{ color: theme.accentText }} className="font-medium">
-              {statusLabel}
-            </span>
-            {track ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{track.providerLabel}</span>
-              </>
-            ) : null}
           </div>
 
           <h1
-            className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-tight line-clamp-2 ${
+            className={`font-[var(--font-display)] font-semibold tracking-tight text-[#F5F5F7] leading-tight line-clamp-2 ${
               isShowcase ? 'text-3xl sm:text-5xl' : 'text-2xl sm:text-4xl'
             }`}
           >
-            {track ? track.title : 'Ждём первый трек'}
+            {track ? track.title : 'Эфир'}
           </h1>
 
-          <p
-            className={`text-slate-400 font-medium truncate ${
-              isShowcase ? 'text-base sm:text-xl' : 'text-sm sm:text-lg'
-            }`}
-          >
-            {track ? track.artist : 'Подключите музыку на пульте модератора'}
-          </p>
+          {track ? (
+            <p
+              className={`text-[#A6A6AE] font-medium truncate ${
+                isShowcase ? 'text-base sm:text-xl' : 'text-sm sm:text-lg'
+              }`}
+            >
+              {track.artist}
+            </p>
+          ) : null}
         </div>
 
         {progressBar}
@@ -2336,11 +2080,14 @@ function PlayerTileContent({
     );
   }
 
-  // STYLE 1 (DEFAULT): VINYL DISC
+  // STYLE 1 (DEFAULT): CLUB VINYL STAGE + ANIMATED MULTI-BAND EQUALIZER
   if (density === 'compact') {
     return (
       <div className="h-full flex flex-col justify-between gap-3">
-        <div className="flex items-center gap-3.5 my-auto min-w-0">
+        <div
+          key={track?.id ?? 'idle'}
+          className="screen-track-enter flex items-center gap-3.5 my-auto min-w-0"
+        >
           <AnimatedCoverStage
             thumbnailUrl={track?.thumbnailUrl ?? null}
             title={track?.title ?? 'Эфир'}
@@ -2348,19 +2095,14 @@ function PlayerTileContent({
             size="mini"
             theme={theme}
           />
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex items-center gap-2 text-[11px] text-slate-400">
-              <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
-              <span style={{ color: theme.accentText }} className="font-medium truncate">
-                {statusLabel}
-              </span>
-            </div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-50 leading-snug line-clamp-2">
-              {track ? track.title : 'Эфир свободен'}
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
+            <h2 className="text-sm sm:text-base font-semibold text-[#F5F5F7] leading-snug line-clamp-2">
+              {track ? track.title : 'Эфир'}
             </h2>
-            <p className="text-xs text-slate-400 truncate">
-              {track ? track.artist : 'Выберите песню'}
-            </p>
+            {track ? (
+              <p className="text-xs text-[#A6A6AE] truncate">{track.artist}</p>
+            ) : null}
           </div>
         </div>
         {progressBar}
@@ -2371,7 +2113,10 @@ function PlayerTileContent({
   if (density === 'medium') {
     return (
       <div className="h-full flex flex-col justify-between gap-4">
-        <div className="flex items-center gap-5 sm:gap-6 my-auto min-w-0">
+        <div
+          key={track?.id ?? 'idle'}
+          className="screen-track-enter flex items-center gap-5 sm:gap-6 my-auto min-w-0"
+        >
           <AnimatedCoverStage
             thumbnailUrl={track?.thumbnailUrl ?? null}
             title={track?.title ?? 'Эфир'}
@@ -2379,90 +2124,84 @@ function PlayerTileContent({
             size="medium"
             theme={theme}
           />
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex items-center gap-2.5 text-xs text-slate-400">
-              <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
-              <span style={{ color: theme.accentText }} className="font-medium">
-                {statusLabel}
-              </span>
-              {track ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="truncate">{track.providerLabel}</span>
-                </>
-              ) : null}
-            </div>
-            <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-50 leading-snug line-clamp-2">
-              {track ? track.title : 'Эфир свободен'}
+          <div className="min-w-0 flex-1 space-y-2">
+            <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
+            <h2 className="font-[var(--font-display)] text-lg sm:text-2xl font-medium tracking-[-0.02em] text-[#F5F5F7] leading-snug line-clamp-2">
+              {track ? track.title : 'Эфир'}
             </h2>
-            <p className="text-sm text-slate-400 truncate">
-              {track ? track.artist : 'Выберите песню на пульте модератора'}
-            </p>
+            {track ? (
+              <p className="text-sm text-[#A6A6AE] truncate">{track.artist}</p>
+            ) : null}
           </div>
         </div>
-        {progressBar}
+        <div className="space-y-2.5">
+          <ClubStageEqualizer
+            playing={isPlaying}
+            accent={theme.accent}
+            accentSecondary={theme.accentSecondary}
+            barCount={14}
+            compact
+          />
+          {progressBar}
+        </div>
       </div>
     );
   }
 
   const isShowcase = density === 'showcase';
   return (
-    <div className="h-full flex flex-col items-center justify-center text-center gap-6 sm:gap-7 max-w-2xl mx-auto w-full py-2">
-      <AnimatedCoverStage
-        thumbnailUrl={track?.thumbnailUrl ?? null}
-        title={track?.title ?? 'Ожидание трека'}
-        isPlaying={isPlaying}
-        size={isShowcase ? 'showcase' : 'large'}
-        theme={theme}
-      />
+    <div className="h-full flex flex-col items-center justify-between gap-5 sm:gap-6 max-w-2xl mx-auto w-full py-2 sm:py-3">
+      <div
+        key={track?.id ?? 'idle'}
+        className="screen-track-enter flex-1 flex flex-col items-center justify-center text-center gap-6 sm:gap-7 w-full min-h-0"
+      >
+        <AnimatedCoverStage
+          thumbnailUrl={track?.thumbnailUrl ?? null}
+          title={track?.title ?? 'Эфир'}
+          isPlaying={isPlaying}
+          size={isShowcase ? 'showcase' : 'large'}
+          theme={theme}
+        />
 
-      <div className="space-y-2.5 w-full px-2">
-        <div className="flex items-center justify-center gap-2.5 text-xs text-slate-400">
-          <EqualizerBars playing={isPlaying} accentColor={theme.accent} />
-          <span style={{ color: theme.accentText }} className="font-medium">
-            {statusLabel}
-          </span>
+        <div className="space-y-2 w-full px-2">
+          <h1
+            className={`font-[var(--font-display)] font-medium tracking-[-0.02em] text-[#F5F5F7] leading-[1.12] line-clamp-2 ${
+              isShowcase ? 'text-3xl sm:text-5xl xl:text-[52px]' : 'text-2xl sm:text-4xl xl:text-[42px]'
+            }`}
+          >
+            {track ? track.title : 'Эфир'}
+          </h1>
+
           {track ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>{track.providerLabel}</span>
-            </>
+            <p
+              className={`${
+                isShowcase ? 'text-base sm:text-xl' : 'text-sm sm:text-lg'
+              } text-[#A6A6AE] font-normal truncate`}
+            >
+              {track.artist}
+            </p>
           ) : null}
         </div>
-
-        <h1
-          className={`${
-            isShowcase ? 'text-3xl sm:text-5xl' : 'text-2xl sm:text-4xl'
-          } font-semibold tracking-tight text-slate-50 leading-tight line-clamp-2`}
-        >
-          {track ? track.title : 'Ждём первый трек'}
-        </h1>
-
-        <p
-          className={`${
-            isShowcase ? 'text-base sm:text-xl' : 'text-sm sm:text-lg'
-          } text-slate-400 font-medium truncate`}
-        >
-          {track ? track.artist : 'Подключите музыку на пульте модератора'}
-        </p>
       </div>
 
-      {progressBar}
+      <div className="w-full max-w-xl flex flex-col items-center gap-3.5 shrink-0">
+        <ClubStageEqualizer
+          playing={isPlaying}
+          accent={theme.accent}
+          accentSecondary={theme.accentSecondary}
+          barCount={22}
+        />
+        {progressBar}
+      </div>
     </div>
   );
 }
 
 function CassetteDeckVisual({
-  title,
-  artist,
-  providerLabel,
   isPlaying,
   density,
   theme,
 }: {
-  title: string;
-  artist: string;
-  providerLabel: string;
   isPlaying: boolean;
   density: TileDensity;
   theme: ScreenThemeTokens;
@@ -2479,36 +2218,23 @@ function CassetteDeckVisual({
 
   return (
     <div
-      className={`relative rounded-2xl border bg-black/55 shadow-2xl shadow-black/50 ${shellSize}`}
+      className={`relative rounded-3xl border bg-[#060607]/75 shadow-2xl shadow-black/50 ${shellSize}`}
       style={{ borderColor: theme.ringBorder }}
     >
-      {/* Corner Screws */}
-      <span aria-hidden="true" className="absolute top-2 left-2 w-1.5 h-1.5 rounded-full bg-white/25" />
-      <span aria-hidden="true" className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-white/25" />
-      <span aria-hidden="true" className="absolute bottom-2 left-2 w-1.5 h-1.5 rounded-full bg-white/25" />
-      <span aria-hidden="true" className="absolute bottom-2 right-2 w-1.5 h-1.5 rounded-full bg-white/25" />
+      <span aria-hidden="true" className="absolute top-2.5 left-2.5 w-1.5 h-1.5 rounded-full bg-[#F5F5F7]/25" />
+      <span aria-hidden="true" className="absolute top-2.5 right-2.5 w-1.5 h-1.5 rounded-full bg-[#F5F5F7]/25" />
+      <span aria-hidden="true" className="absolute bottom-2.5 left-2.5 w-1.5 h-1.5 rounded-full bg-[#F5F5F7]/25" />
+      <span aria-hidden="true" className="absolute bottom-2.5 right-2.5 w-1.5 h-1.5 rounded-full bg-[#F5F5F7]/25" />
 
-      {/* Printed Studio Label Strip */}
       <div
-        className="rounded-xl px-3 py-1.5 mb-3 border text-left"
+        className="h-3 rounded-full mb-3 border"
         style={{
-          backgroundColor: theme.tileBgSubtle,
+          background: `linear-gradient(90deg, ${rgbaFromHex(theme.accent, 0.35)}, ${rgbaFromHex(theme.accentSecondary, 0.28)})`,
           borderColor: theme.tileBorder,
         }}
-      >
-        <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider">
-          <span style={{ color: theme.accentText }}>SIDE A</span>
-          <span className="text-slate-400 truncate">{providerLabel}</span>
-        </div>
-        {!isCompact ? (
-          <p className="text-xs font-semibold text-slate-100 truncate mt-0.5">
-            {artist} — {title}
-          </p>
-        ) : null}
-      </div>
+      />
 
-      {/* Translucent Tape Window with Dual Spinning Reels */}
-      <div className="rounded-xl bg-[#06090E] border border-white/[0.1] px-4 py-2.5 flex items-center justify-between gap-3">
+      <div className="rounded-2xl bg-[#0B0B0D] border border-[#F5F5F7]/[0.1] px-4 py-3 flex items-center justify-between gap-3">
         {[0, 1].map((reelIdx) => (
           <div
             key={reelIdx}
@@ -2520,21 +2246,20 @@ function CassetteDeckVisual({
               animationDuration: reelIdx === 0 ? '4.2s' : '3.6s',
             }}
           >
-            <div className="w-2.5 h-2.5 rounded-full bg-[#06090E] border border-white/40 relative">
+            <div className="w-2.5 h-2.5 rounded-full bg-[#060607] border border-[#F5F5F7]/40 relative">
               <span
                 aria-hidden="true"
-                className="absolute -top-2 left-1/2 -translate-x-1/2 w-[2px] h-1.5 bg-white/60"
+                className="absolute -top-2 left-1/2 -translate-x-1/2 w-[2px] h-1.5 bg-[#F5F5F7]/60"
               />
               <span
                 aria-hidden="true"
-                className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-[2px] h-1.5 bg-white/60"
+                className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-[2px] h-1.5 bg-[#F5F5F7]/60"
               />
             </div>
           </div>
         ))}
 
-        {/* Animated Tape Bridge Shimmer Indicator */}
-        <div className="relative flex-1 h-2.5 rounded-full bg-white/[0.06] overflow-hidden border border-white/[0.08]">
+        <div className="relative flex-1 h-2.5 rounded-full bg-[#F5F5F7]/[0.06] overflow-hidden border border-[#F5F5F7]/[0.08]">
           <div
             className="h-full w-full rounded-full opacity-55"
             style={{ background: `linear-gradient(90deg, ${theme.accent}, ${theme.accentSecondary})` }}
@@ -2542,7 +2267,7 @@ function CassetteDeckVisual({
           <div
             className={`fx-tape-ribbon ${!isPlaying ? 'anim-paused' : ''} absolute inset-y-0 left-0 w-1/2 rounded-full opacity-75`}
             style={{
-              background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.65), transparent)',
+              background: 'linear-gradient(90deg, transparent, rgba(245,245,247,0.65), transparent)',
             }}
           />
         </div>
@@ -2576,20 +2301,18 @@ function OrbitCoverStage({
 
   return (
     <div className={`relative flex items-center justify-center shrink-0 ${size === 'mini' ? 'p-2' : 'p-3'}`}>
-      {/* Multi-color soft aura behind core */}
       <div
         aria-hidden="true"
         className={`fx-aurora-a ${pausedClass} absolute inset-0 rounded-full`}
         style={{
-          background: `radial-gradient(circle, ${theme.accent}44 0%, ${theme.accentSecondary}24 45%, transparent 72%)`,
+          background: `radial-gradient(circle, ${rgbaFromHex(theme.accent, 0.28)} 0%, ${rgbaFromHex(theme.accentSecondary, 0.16)} 45%, transparent 72%)`,
         }}
       />
 
-      {/* Outer clockwise dashed orbital ring with glowing node */}
       <div
         aria-hidden="true"
         className={`fx-orb-cw ${pausedClass} absolute inset-0 rounded-full border border-dashed`}
-        style={{ borderColor: `${theme.accent}70` }}
+        style={{ borderColor: rgbaFromHex(theme.accent, 0.45) }}
       >
         <span
           className="absolute -top-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full"
@@ -2597,16 +2320,15 @@ function OrbitCoverStage({
         />
       </div>
 
-      {/* Middle counter-clockwise dual-hue orbital ring */}
       {size !== 'mini' ? (
         <div
           aria-hidden="true"
           className={`fx-orb-ccw ${pausedClass} absolute inset-1.5 rounded-full border`}
-          style={{ borderColor: `${theme.accentSecondary}55` }}
+          style={{ borderColor: rgbaFromHex(theme.accentSecondary, 0.36) }}
         >
           <span
             className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full"
-            style={{ backgroundColor: '#F472B6' }}
+            style={{ backgroundColor: theme.accentText }}
           />
           <span
             className="absolute top-1/2 -right-1 -translate-y-1/2 w-2 h-2 rounded-full"
@@ -2615,9 +2337,8 @@ function OrbitCoverStage({
         </div>
       ) : null}
 
-      {/* Core framed artwork circle */}
       <div
-        className={`relative ${dim} rounded-full p-1.5 bg-[#090E14] border shadow-2xl shadow-black/60 ${
+        className={`relative ${dim} rounded-full p-1.5 bg-[#060607] border shadow-2xl shadow-black/60 ${
           isPlaying ? 'beat-pump' : ''
         }`}
         style={{ borderColor: theme.ringBorder }}
@@ -2648,6 +2369,7 @@ function WideSpectrumBars({
   tall: boolean;
   multicolor?: boolean;
 }) {
+  const tertiary = mixHex(accentSecondary, '#F5F5F7', 0.38);
   const bars = Array.from({ length: count }, (_, i) => {
     const wave = Math.sin((i / Math.max(1, count - 1)) * Math.PI);
     const heightPct = Math.round(35 + wave * 65);
@@ -2670,8 +2392,8 @@ function WideSpectrumBars({
               ? bar.band === 0
                 ? `linear-gradient(to top, ${accent}, ${accentSecondary})`
                 : bar.band === 1
-                  ? `linear-gradient(to top, ${accentSecondary}, #F472B6)`
-                  : `linear-gradient(to top, ${accent}, #38BDF8)`
+                  ? `linear-gradient(to top, ${accentSecondary}, ${tertiary})`
+                  : `linear-gradient(to top, ${accent}, ${tertiary})`
               : bar.band === 0
                 ? accentSecondary
                 : accent,
@@ -2699,14 +2421,14 @@ function AnimatedCoverStage({
 }) {
   const dim =
     size === 'showcase'
-      ? 'w-56 h-56 sm:w-68 sm:h-68'
+      ? 'w-60 h-60 sm:w-72 sm:h-72 xl:w-80 xl:h-80'
       : size === 'large'
-        ? 'w-44 h-44 sm:w-56 sm:h-56'
+        ? 'w-48 h-48 sm:w-60 sm:h-60 xl:w-68 xl:h-68'
         : size === 'medium'
           ? 'w-28 h-28 sm:w-36 sm:h-36'
           : 'w-20 h-20 sm:w-24 sm:h-24';
 
-  const labelScale = size === 'mini' ? 'inset-3.5' : size === 'medium' ? 'inset-5' : 'inset-7';
+  const labelScale = size === 'mini' ? 'inset-3.5' : size === 'medium' ? 'inset-5' : 'inset-7 sm:inset-8';
   const spindle =
     size === 'mini' ? 'w-3.5 h-3.5' : size === 'medium' ? 'w-5 h-5' : 'w-7 h-7';
 
@@ -2733,28 +2455,26 @@ function AnimatedCoverStage({
         </>
       ) : null}
 
-      {/* Luminous colored aura behind vinyl record */}
       <div
         aria-hidden="true"
         className={`fx-aurora-a ${!isPlaying ? 'anim-paused opacity-20' : ''} absolute -inset-3 rounded-full pointer-events-none`}
         style={{
-          background: `radial-gradient(circle, ${theme.accent}42, ${theme.accentSecondary}18 55%, transparent 75%)`,
+          background: `radial-gradient(circle, ${rgbaFromHex(theme.accent, 0.28)}, ${rgbaFromHex(theme.accentSecondary, 0.14)} 55%, transparent 75%)`,
         }}
       />
 
       <div
-        className={`relative ${dim} rounded-full p-1 bg-[#070A0F] border border-white/[0.14] shadow-2xl shadow-black/70 overflow-hidden ${
+        className={`relative ${dim} rounded-full p-1 bg-[#060607] border border-[#F5F5F7]/[0.14] shadow-2xl shadow-black/70 overflow-hidden ${
           isPlaying ? 'beat-pump' : ''
         }`}
       >
-        {/* Grooved LP Vinyl Texture + Glossy Sheen + Center Label Artwork */}
         <div
           className={`relative w-full h-full rounded-full vinyl-orbit ${
             !isPlaying ? 'anim-paused' : ''
           }`}
           style={{
             background:
-              'repeating-radial-gradient(circle at center, #0d1219 0px, #0d1219 3px, #171f2b 4px, #0b0f15 6px)',
+              'repeating-radial-gradient(circle at center, #0b0b0d 0px, #0b0b0d 3px, #1c1c20 4px, #060607 6px)',
           }}
         >
           <div
@@ -2762,7 +2482,7 @@ function AnimatedCoverStage({
             className="absolute inset-0 rounded-full opacity-35"
             style={{
               background:
-                'conic-gradient(from 35deg, transparent 0deg, rgba(255,255,255,0.22) 28deg, transparent 70deg, transparent 180deg, rgba(255,255,255,0.16) 215deg, transparent 255deg)',
+                'conic-gradient(from 35deg, transparent 0deg, rgba(245,245,247,0.22) 28deg, transparent 70deg, transparent 180deg, rgba(245,245,247,0.16) 215deg, transparent 255deg)',
             }}
           />
           <div
@@ -2779,10 +2499,76 @@ function AnimatedCoverStage({
         </div>
         <div
           aria-hidden="true"
-          className={`absolute inset-0 m-auto ${spindle} rounded-full bg-[#090E14] border-2`}
+          className={`absolute inset-0 m-auto ${spindle} rounded-full bg-[#060607] border-2`}
           style={{ borderColor: theme.accent }}
         />
       </div>
+    </div>
+  );
+}
+
+function ClubStageEqualizer({
+  playing,
+  accent,
+  accentSecondary,
+  barCount = 20,
+  compact = false,
+}: {
+  playing: boolean;
+  accent: string;
+  accentSecondary: string;
+  barCount?: number;
+  compact?: boolean;
+}) {
+  const bandVars = [
+    '--beat-bar-1',
+    '--beat-bar-2',
+    '--beat-bar-3',
+    '--beat-bar-4',
+    '--beat-bar-5',
+  ];
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`w-full flex items-end justify-center gap-1 sm:gap-1.5 ${
+        compact ? 'h-7' : 'h-11 sm:h-14'
+      }`}
+    >
+      {Array.from({ length: barCount }, (_, idx) => {
+        const norm = idx / Math.max(1, barCount - 1);
+        const arch = Math.sin(norm * Math.PI);
+        const baseHeightPct = Math.round(34 + arch * 66);
+        const mult = (1.15 + ((idx * 7) % 5) * 0.16).toFixed(2);
+        const delayMs = `${(idx * 58) % 440}ms`;
+        const bandVar = bandVars[idx % bandVars.length];
+        return (
+          <span
+            key={idx}
+            className="flex-1 max-w-[14px] h-full flex items-end"
+            style={
+              playing
+                ? {
+                    transform: `scaleY(calc(0.55 + var(${bandVar}, 0.5) * 0.45))`,
+                    transformOrigin: 'bottom',
+                    willChange: 'transform',
+                  }
+                : undefined
+            }
+          >
+            <span
+              className={`w-full rounded-full ${playing ? 'club-eq-bar' : 'club-eq-bar-paused'}`}
+              style={{
+                height: `${baseHeightPct}%`,
+                background: `linear-gradient(to top, ${accent}, ${accentSecondary})`,
+                opacity: playing ? 0.88 : 0.24,
+                ['--eq-mult' as string]: mult,
+                ['--eq-delay' as string]: delayMs,
+              }}
+            />
+          </span>
+        );
+      })}
     </div>
   );
 }

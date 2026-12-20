@@ -229,22 +229,22 @@ export function AddTrackModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#12110F]/82 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#060607]/82 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-track-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-2xl bg-[#1C1A18] border border-[#EFE9DE]/[0.12] p-6 space-y-5 max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-xl rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.12] p-6 space-y-5 max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="add-track-title" className="text-lg font-semibold text-[#EFE9DE]">
+            <h2 id="add-track-title" className="text-lg font-semibold text-[#F5F5F7]">
               Добавить музыку в эфир
             </h2>
-            <p className="text-xs text-[#AAA398] mt-1">
+            <p className="text-xs text-[#A6A6AE] mt-1">
               Ищите песни по названию, вставляйте ссылку или загружайте публичный плейлист.
             </p>
           </div>
@@ -252,23 +252,23 @@ export function AddTrackModal({
             type="button"
             onClick={onClose}
             aria-label="Закрыть"
-            className="w-9 h-9 rounded-lg bg-[#262421] hover:bg-[#312E2A] text-[#AAA398] hover:text-[#EFE9DE] flex items-center justify-center transition-colors shrink-0"
+            className="w-9 h-9 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] text-[#A6A6AE] hover:text-[#F5F5F7] flex items-center justify-center transition-colors shrink-0"
           >
             <X className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.08]">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08]">
           <button
             type="button"
             onClick={() => {
               setInputMode('search');
               setError(null);
             }}
-            className={`h-9 px-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`h-9 px-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap ${
               inputMode === 'search'
-                ? 'bg-[#262421] text-[#EFE9DE]'
-                : 'text-[#AAA398] hover:text-[#EFE9DE]'
+                ? 'bg-[#1C1C20] text-[#F5F5F7]'
+                : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
             }`}
           >
             Поиск треков
@@ -279,10 +279,10 @@ export function AddTrackModal({
               setInputMode('link');
               setError(null);
             }}
-            className={`h-9 px-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`h-9 px-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap ${
               inputMode === 'link'
-                ? 'bg-[#262421] text-[#EFE9DE]'
-                : 'text-[#AAA398] hover:text-[#EFE9DE]'
+                ? 'bg-[#1C1C20] text-[#F5F5F7]'
+                : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
             }`}
           >
             По ссылке
@@ -293,10 +293,10 @@ export function AddTrackModal({
               setInputMode('playlist');
               setError(null);
             }}
-            className={`h-9 px-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`h-9 px-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap ${
               inputMode === 'playlist'
-                ? 'bg-[#262421] text-[#EFE9DE]'
-                : 'text-[#AAA398] hover:text-[#EFE9DE]'
+                ? 'bg-[#1C1C20] text-[#F5F5F7]'
+                : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
             }`}
           >
             Плейлист / Списком
@@ -307,7 +307,7 @@ export function AddTrackModal({
           <div className="space-y-4">
             <div className="relative">
               <Search
-                className="w-4 h-4 text-[#918B80] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 text-[#7C7C85] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 strokeWidth={1.5}
               />
               <input
@@ -316,11 +316,11 @@ export function AddTrackModal({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Кино, Баста, Daft Punk"
-                className="w-full h-11 pl-10 pr-10 rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.1] focus:border-[#E5A94C]/70 focus:outline-none text-sm text-[#EFE9DE] placeholder:text-[#918B80]"
+                className="w-full h-11 pl-10 pr-10 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.1] focus:border-[#F5F5F7]/70 focus:outline-none text-sm text-[#F5F5F7] placeholder:text-[#7C7C85]"
               />
               {searching ? (
                 <Loader2
-                  className="w-4 h-4 text-[#E5A94C] animate-spin absolute right-3.5 top-1/2 -translate-y-1/2"
+                  className="w-4 h-4 text-[#F5F5F7] animate-spin absolute right-3.5 top-1/2 -translate-y-1/2"
                   strokeWidth={1.5}
                 />
               ) : null}
@@ -334,10 +334,10 @@ export function AddTrackModal({
                     key={src.id}
                     type="button"
                     onClick={() => setSearchSource(src.id)}
-                    className={`h-8 px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`h-8 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-[#E5A94C]/15 border-[#E5A94C]/45 text-[#F4D19B]'
-                        : 'bg-[#12110F] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
+                        ? 'bg-[#F5F5F7]/15 border-[#F5F5F7]/45 text-[#FFFFFF]'
+                        : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
                     }`}
                   >
                     {src.label}
@@ -348,14 +348,14 @@ export function AddTrackModal({
 
             {searchQuery.trim().length < 2 ? (
               <div className="space-y-2">
-                <p className="text-xs text-[#AAA398]">Популярные запросы:</p>
+                <p className="text-xs text-[#A6A6AE]">Популярные запросы:</p>
                 <div className="flex flex-wrap gap-2">
                   {['Кино', 'Баста', 'Daft Punk', 'Земфира', 'The Weeknd'].map((q) => (
                     <button
                       key={q}
                       type="button"
                       onClick={() => setSearchQuery(q)}
-                      className="h-8 px-3 rounded-lg bg-[#262421] hover:bg-[#312E2A] border border-[#EFE9DE]/[0.08] text-xs text-[#EFE9DE] transition-colors"
+                      className="h-8 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs text-[#F5F5F7] transition-colors"
                     >
                       {q}
                     </button>
@@ -363,34 +363,34 @@ export function AddTrackModal({
                 </div>
               </div>
             ) : searchResults.length === 0 && !searching ? (
-              <p className="text-xs text-[#AAA398] py-4 text-center">
+              <p className="text-xs text-[#A6A6AE] py-4 text-center">
                 Ничего не найдено. Выберите другую площадку или вкладку «По ссылке».
               </p>
             ) : (
-              <ul className="divide-y divide-[#EFE9DE]/[0.06] rounded-xl border border-[#EFE9DE]/[0.08] overflow-hidden bg-[#12110F]">
+              <ul className="divide-y divide-[#F5F5F7]/[0.06] rounded-2xl border border-[#F5F5F7]/[0.08] overflow-hidden bg-[#060607]">
                 {searchResults.map((track) => {
                   const alreadyAdded = addedSearchUrls.has(track.url);
                   return (
                     <li
                       key={track.url}
-                      className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#1C1A18] transition-colors"
+                      className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#131316] transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <TrackCover
                           src={track.thumbnailUrl}
                           alt={track.title}
-                          className="w-10 h-10 rounded-lg"
+                          className="w-10 h-10 rounded-xl"
                         />
                         <div className="min-w-0">
-                          <p className="text-sm font-medium text-[#EFE9DE] truncate">
+                          <p className="text-sm font-medium text-[#F5F5F7] truncate">
                             {track.title}
                           </p>
-                          <p className="text-xs text-[#AAA398] truncate">
+                          <p className="text-xs text-[#A6A6AE] truncate">
                             {track.artist}
                             <span aria-hidden="true"> · </span>
-                            <span className="text-[#918B80]">{track.providerLabel}</span>
+                            <span className="text-[#7C7C85]">{track.providerLabel}</span>
                             {track.durationText ? (
-                              <span className="font-mono tabular-nums text-[#918B80]">
+                              <span className="font-mono tabular-nums text-[#7C7C85]">
                                 {' '}
                                 · {track.durationText}
                               </span>
@@ -402,10 +402,10 @@ export function AddTrackModal({
                         type="button"
                         disabled={submittingId === track.url}
                         onClick={() => handleQuickAddSearchTrack(track)}
-                        className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg font-semibold text-xs transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 ${
+                        className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-xl font-semibold text-xs transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 ${
                           alreadyAdded
-                            ? 'bg-[#4CC38A]/18 border border-[#4CC38A]/40 text-[#A7E6C6] hover:bg-[#4CC38A]/28'
-                            : 'bg-[#E5A94C] hover:bg-[#ECB96A] text-[#161513]'
+                            ? 'bg-[#4CC38A]/18 border border-[#4CC38A]/40 text-[#B6EBD1] hover:bg-[#4CC38A]/28'
+                            : 'bg-[#F5F5F7] hover:bg-[#FFFFFF] text-[#0B0B0D]'
                         }`}
                       >
                         {submittingId === track.url ? (
@@ -425,31 +425,31 @@ export function AddTrackModal({
 
             {addedSearchUrls.size > 0 ? (
               <div className="flex items-center justify-between gap-3 pt-1">
-                <p className="text-xs text-[#A7E6C6]">
+                <p className="text-xs text-[#B6EBD1]">
                   Добавлено в эфир: {addedSearchUrls.size}. Можно продолжать выбирать ещё треки.
                 </p>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="h-8 px-3 rounded-lg bg-[#262421] hover:bg-[#312E2A] text-xs font-medium text-[#EFE9DE] transition-colors whitespace-nowrap"
+                  className="h-8 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
                 >
                   Готово
                 </button>
               </div>
             ) : null}
 
-            {error ? <p className="text-xs text-[#F2B8B5]">{error}</p> : null}
+            {error ? <p className="text-xs text-[#F4B8BC]">{error}</p> : null}
           </div>
         ) : inputMode === 'link' ? (
           <form onSubmit={handleSubmitLink} className="space-y-4">
             <div className="space-y-2">
-              <label htmlFor="host-track-url" className="block text-xs font-medium text-[#AAA398]">
+              <label htmlFor="host-track-url" className="block text-xs font-medium text-[#A6A6AE]">
                 Яндекс Музыка, VK Музыка, Звук, YouTube, SoundCloud, Deezer, Apple Music, Audius, Spotify, MP3
               </label>
               <div className="flex gap-2">
                 <div className="relative flex-1">
                   <Link2
-                    className="w-4 h-4 text-[#918B80] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="w-4 h-4 text-[#7C7C85] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                     strokeWidth={1.5}
                   />
                   <input
@@ -465,14 +465,14 @@ export function AddTrackModal({
                       }
                     }}
                     placeholder="Вставьте ссылку или текст из кнопки «Поделиться»"
-                    className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.1] focus:border-[#E5A94C]/70 focus:outline-none text-sm text-[#EFE9DE] placeholder:text-[#918B80]"
+                    className="w-full h-11 pl-10 pr-4 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.1] focus:border-[#F5F5F7]/70 focus:outline-none text-sm text-[#F5F5F7] placeholder:text-[#7C7C85]"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => handleResolve(url)}
                   disabled={resolving || !url.trim() || looksLikePlaylist}
-                  className="h-11 px-4 rounded-xl bg-[#262421] hover:bg-[#312E2A] disabled:opacity-40 border border-[#EFE9DE]/[0.1] text-xs font-medium text-[#EFE9DE] transition-colors whitespace-nowrap shrink-0"
+                  className="h-11 px-4 rounded-2xl bg-[#1C1C20] hover:bg-[#26262C] disabled:opacity-40 border border-[#F5F5F7]/[0.1] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap shrink-0"
                 >
                   {resolving ? (
                     <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
@@ -484,12 +484,12 @@ export function AddTrackModal({
             </div>
 
             {looksLikePlaylist ? (
-              <div className="rounded-xl bg-[#E5A94C]/12 border border-[#E5A94C]/35 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-2xl bg-[#F5F5F7]/12 border border-[#F5F5F7]/35 p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1 min-w-0">
-                  <p className="text-xs font-semibold text-[#F4D19B]">
+                  <p className="text-xs font-semibold text-[#FFFFFF]">
                     Похоже, это ссылка на плейлист или альбом
                   </p>
-                  <p className="text-xs text-[#AAA398]">
+                  <p className="text-xs text-[#A6A6AE]">
                     Откройте массовую загрузку, чтобы выбрать и добавить сразу все треки.
                   </p>
                 </div>
@@ -500,7 +500,7 @@ export function AddTrackModal({
                     setInputMode('playlist');
                     setError(null);
                   }}
-                  className="inline-flex items-center gap-2 h-9 px-3 rounded-lg bg-[#E5A94C] hover:bg-[#ECB96A] text-[#161513] font-semibold text-xs transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-2 h-9 px-3 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] text-[#0B0B0D] font-semibold text-xs transition-colors whitespace-nowrap shrink-0"
                 >
                   <ListMusic className="w-4 h-4" strokeWidth={1.5} />
                   Загрузить плейлист
@@ -509,7 +509,7 @@ export function AddTrackModal({
             ) : null}
 
             <div className="space-y-2">
-              <span className="block text-xs text-[#AAA398]">Примеры полных треков (YouTube):</span>
+              <span className="block text-xs text-[#A6A6AE]">Примеры полных треков (YouTube):</span>
               <div className="flex flex-wrap gap-2">
                 {SAMPLE_LINKS.map((sample) => (
                   <button
@@ -519,7 +519,7 @@ export function AddTrackModal({
                       setUrl(sample.url);
                       handleResolve(sample.url);
                     }}
-                    className="h-8 px-3 rounded-lg bg-[#262421] hover:bg-[#312E2A] border border-[#EFE9DE]/[0.08] text-xs text-[#AAA398] hover:text-[#EFE9DE] transition-colors text-left"
+                    className="h-8 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors text-left"
                   >
                     {sample.label}
                   </button>
@@ -528,17 +528,17 @@ export function AddTrackModal({
             </div>
 
             {preview ? (
-              <div className="flex items-center gap-3 p-3 rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.08]">
+              <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08]">
                 <TrackCover
                   src={preview.thumbnailUrl}
                   alt={preview.title}
-                  className="w-12 h-12 rounded-lg"
+                  className="w-12 h-12 rounded-xl"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-[#EFE9DE] truncate">
+                  <p className="text-sm font-medium text-[#F5F5F7] truncate">
                     {customTitle || preview.title}
                   </p>
-                  <p className="text-xs text-[#AAA398] truncate">
+                  <p className="text-xs text-[#A6A6AE] truncate">
                     {preview.providerLabel} · {customArtist || preview.artist}
                   </p>
                 </div>
@@ -547,7 +547,7 @@ export function AddTrackModal({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label htmlFor="host-track-title" className="block text-xs text-[#AAA398]">
+                <label htmlFor="host-track-title" className="block text-xs text-[#A6A6AE]">
                   Название (необязательно)
                 </label>
                 <input
@@ -557,11 +557,11 @@ export function AddTrackModal({
                   value={customTitle}
                   onChange={(e) => setCustomTitle(e.target.value)}
                   placeholder="Подтянется автоматически"
-                  className="w-full h-10 px-3 rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.1] focus:border-[#E5A94C]/70 focus:outline-none text-sm text-[#EFE9DE] placeholder:text-[#918B80]"
+                  className="w-full h-10 px-3 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.1] focus:border-[#F5F5F7]/70 focus:outline-none text-sm text-[#F5F5F7] placeholder:text-[#7C7C85]"
                 />
               </div>
               <div className="space-y-1.5">
-                <label htmlFor="host-track-artist" className="block text-xs text-[#AAA398]">
+                <label htmlFor="host-track-artist" className="block text-xs text-[#A6A6AE]">
                   Исполнитель
                 </label>
                 <input
@@ -571,25 +571,25 @@ export function AddTrackModal({
                   value={customArtist}
                   onChange={(e) => setCustomArtist(e.target.value)}
                   placeholder="Подтянется автоматически"
-                  className="w-full h-10 px-3 rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.1] focus:border-[#E5A94C]/70 focus:outline-none text-sm text-[#EFE9DE] placeholder:text-[#918B80]"
+                  className="w-full h-10 px-3 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.1] focus:border-[#F5F5F7]/70 focus:outline-none text-sm text-[#F5F5F7] placeholder:text-[#7C7C85]"
                 />
               </div>
             </div>
 
-            {error ? <p className="text-xs text-[#F2B8B5]">{error}</p> : null}
+            {error ? <p className="text-xs text-[#F4B8BC]">{error}</p> : null}
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="h-10 px-4 rounded-xl bg-[#262421] hover:bg-[#312E2A] text-sm font-medium text-[#AAA398] hover:text-[#EFE9DE] transition-colors whitespace-nowrap"
+                className="h-10 px-4 rounded-2xl bg-[#1C1C20] hover:bg-[#26262C] text-sm font-medium text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors whitespace-nowrap"
               >
                 Отмена
               </button>
               <button
                 type="submit"
                 disabled={submittingId === 'link'}
-                className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-[#E5A94C] hover:bg-[#ECB96A] disabled:opacity-50 text-[#161513] font-semibold text-sm transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 h-10 px-4 rounded-2xl bg-[#F5F5F7] hover:bg-[#FFFFFF] disabled:opacity-50 text-[#0B0B0D] font-semibold text-sm transition-colors whitespace-nowrap"
               >
                 {submittingId === 'link' ? (
                   <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
@@ -603,12 +603,12 @@ export function AddTrackModal({
         ) : (
           <div className="space-y-4">
             {bulkSuccessNotice ? (
-              <div className="flex items-center justify-between gap-3 rounded-xl bg-[#4CC38A]/12 border border-[#4CC38A]/35 px-4 py-3">
-                <p className="text-xs text-[#A7E6C6]">{bulkSuccessNotice}</p>
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#4CC38A]/12 border border-[#4CC38A]/35 px-4 py-3">
+                <p className="text-xs text-[#B6EBD1]">{bulkSuccessNotice}</p>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="h-8 px-3 rounded-lg bg-[#4CC38A]/20 hover:bg-[#4CC38A]/30 text-xs font-semibold text-[#A7E6C6] whitespace-nowrap"
+                  className="h-8 px-3 rounded-xl bg-[#4CC38A]/20 hover:bg-[#4CC38A]/30 text-xs font-semibold text-[#B6EBD1] whitespace-nowrap"
                 >
                   Готово
                 </button>

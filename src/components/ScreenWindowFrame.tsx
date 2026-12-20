@@ -46,7 +46,7 @@ export function getWindowFrameShellProps(
 
   if (frame === 'double-frame') {
     return {
-      className: 'rounded-2xl border',
+      className: 'rounded-3xl border',
       style: {
         backgroundColor: theme.tileBg,
         borderColor: rgbaFromHex(accent, 0.42),
@@ -57,7 +57,7 @@ export function getWindowFrameShellProps(
 
   if (frame === 'neon-tube') {
     return {
-      className: 'rounded-2xl border-2',
+      className: 'rounded-3xl border-2',
       style: {
         backgroundColor: theme.tileBg,
         borderColor: rgbaFromHex(accent, 0.85),
@@ -74,9 +74,9 @@ export function getWindowFrameShellProps(
       className: 'rounded-3xl border',
       style: {
         backgroundColor: theme.tileBg,
-        borderColor: 'rgba(255, 255, 255, 0.2)',
-        backgroundImage: `linear-gradient(140deg, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0.03) 34%, transparent 62%, ${rgbaFromHex(accent, 0.08)} 100%)`,
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.28), inset 1px 0 0 rgba(255,255,255,0.12)',
+        borderColor: rgbaFromHex(accent, 0.28),
+        backgroundImage: `linear-gradient(140deg, ${rgbaFromHex(accent, 0.14)} 0%, rgba(255,255,255,0.03) 34%, transparent 62%, ${rgbaFromHex(secondary, 0.1)} 100%)`,
+        boxShadow: `inset 0 1px 0 ${rgbaFromHex(accent, 0.32)}, inset 1px 0 0 ${rgbaFromHex(secondary, 0.14)}`,
       },
       contentClassName: '',
     };
@@ -84,7 +84,7 @@ export function getWindowFrameShellProps(
 
   if (frame === 'retro-os') {
     return {
-      className: 'rounded-xl border',
+      className: 'rounded-2xl border',
       style: {
         backgroundColor: theme.tileBg,
         borderColor: rgbaFromHex(accent, 0.34),
@@ -95,10 +95,10 @@ export function getWindowFrameShellProps(
 
   if (frame === 'stage-rig') {
     return {
-      className: 'rounded-xl border',
+      className: 'rounded-2xl border',
       style: {
         backgroundColor: theme.tileBg,
-        borderColor: 'rgba(255, 255, 255, 0.14)',
+        borderColor: rgbaFromHex(accent, 0.28),
         boxShadow: `inset 0 0 0 1px rgba(0, 0, 0, 0.45)`,
       },
       contentClassName: compact ? 'py-1' : 'py-1.5',
@@ -107,7 +107,7 @@ export function getWindowFrameShellProps(
 
   if (frame === 'vinyl-sleeve') {
     return {
-      className: 'rounded-md border',
+      className: 'rounded-xl border',
       style: {
         backgroundColor: theme.tileBg,
         borderColor: rgbaFromHex(accent, 0.28),
@@ -118,7 +118,7 @@ export function getWindowFrameShellProps(
 
   if (frame === 'dashed-blueprint') {
     return {
-      className: 'rounded-xl border border-dashed',
+      className: 'rounded-2xl border border-dashed',
       style: {
         backgroundColor: theme.tileBg,
         borderColor: rgbaFromHex(accent, 0.48),
@@ -129,7 +129,7 @@ export function getWindowFrameShellProps(
 
   // clean (default)
   return {
-    className: 'rounded-2xl border',
+    className: 'rounded-3xl border',
     style: {
       backgroundColor: theme.tileBg,
       borderColor: theme.tileBorder,
@@ -259,28 +259,28 @@ export function ScreenWindowFrameOverlay({
   }
 
   if (frame === 'double-frame') {
-    const inset = compact ? 'inset-[4px]' : 'inset-[7px]';
+    const inset = compact ? 'inset-[5px]' : 'inset-[7px]';
     const dotPos = compact ? 'w-1 h-1' : 'w-1.5 h-1.5';
     return (
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[3]">
         <div
-          className={`absolute ${inset} rounded-[11px] border`}
-          style={{ borderColor: rgbaFromHex(secondary, 0.36) }}
+          className={`absolute ${inset} rounded-[18px] border`}
+          style={{ borderColor: rgbaFromHex(secondary, 0.38) }}
         />
         <span
-          className={`absolute top-1.5 left-1.5 ${dotPos} rounded-full`}
+          className={`absolute top-2 left-2 ${dotPos} rounded-full`}
           style={{ backgroundColor: accent }}
         />
         <span
-          className={`absolute top-1.5 right-1.5 ${dotPos} rounded-full`}
+          className={`absolute top-2 right-2 ${dotPos} rounded-full`}
           style={{ backgroundColor: accent }}
         />
         <span
-          className={`absolute bottom-1.5 left-1.5 ${dotPos} rounded-full`}
+          className={`absolute bottom-2 left-2 ${dotPos} rounded-full`}
           style={{ backgroundColor: secondary }}
         />
         <span
-          className={`absolute bottom-1.5 right-1.5 ${dotPos} rounded-full`}
+          className={`absolute bottom-2 right-2 ${dotPos} rounded-full`}
           style={{ backgroundColor: secondary }}
         />
       </div>
@@ -291,7 +291,7 @@ export function ScreenWindowFrameOverlay({
     return (
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[3] rounded-[inherit]">
         <div
-          className="absolute inset-[3px] rounded-[13px] border opacity-45"
+          className="absolute inset-[4px] rounded-[20px] border opacity-45"
           style={{ borderColor: secondary }}
         />
         <span
@@ -309,15 +309,15 @@ export function ScreenWindowFrameOverlay({
     return (
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[3] rounded-[inherit] overflow-hidden">
         <div
-          className="absolute inset-x-4 top-0 h-[1px]"
+          className="absolute inset-x-5 top-0 h-[1px]"
           style={{
-            background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.65), transparent)',
+            background: `linear-gradient(90deg, transparent, ${rgbaFromHex(accent, 0.72)}, ${rgbaFromHex(secondary, 0.5)}, transparent)`,
           }}
         />
         <div
-          className="absolute -top-1/2 -left-1/4 w-[80%] h-[90%] rotate-12 opacity-20"
+          className="absolute -top-1/2 -left-1/4 w-[80%] h-[90%] rotate-12 opacity-22"
           style={{
-            background: 'linear-gradient(180deg, rgba(255,255,255,0.28) 0%, transparent 100%)',
+            background: `linear-gradient(180deg, ${rgbaFromHex(accent, 0.32)} 0%, transparent 100%)`,
           }}
         />
       </div>
@@ -384,10 +384,22 @@ export function ScreenWindowFrameOverlay({
           }}
         />
         {/* Four corner rack bolts */}
-        <span className={`absolute top-2 left-2 ${screwCls} rounded-full border border-white/35 bg-black/50`} />
-        <span className={`absolute top-2 right-2 ${screwCls} rounded-full border border-white/35 bg-black/50`} />
-        <span className={`absolute bottom-2 left-2 ${screwCls} rounded-full border border-white/35 bg-black/50`} />
-        <span className={`absolute bottom-2 right-2 ${screwCls} rounded-full border border-white/35 bg-black/50`} />
+        <span
+          className={`absolute top-2.5 left-2.5 ${screwCls} rounded-full border bg-black/50`}
+          style={{ borderColor: rgbaFromHex(accent, 0.5) }}
+        />
+        <span
+          className={`absolute top-2.5 right-2.5 ${screwCls} rounded-full border bg-black/50`}
+          style={{ borderColor: rgbaFromHex(accent, 0.5) }}
+        />
+        <span
+          className={`absolute bottom-2.5 left-2.5 ${screwCls} rounded-full border bg-black/50`}
+          style={{ borderColor: rgbaFromHex(secondary, 0.5) }}
+        />
+        <span
+          className={`absolute bottom-2.5 right-2.5 ${screwCls} rounded-full border bg-black/50`}
+          style={{ borderColor: rgbaFromHex(secondary, 0.5) }}
+        />
       </div>
     );
   }

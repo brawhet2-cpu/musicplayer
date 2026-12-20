@@ -112,7 +112,7 @@ function WidgetIcon({
     case 'qr':
       return <QrCode className={cls} strokeWidth={1.5} style={{ color }} />;
     case 'none':
-      return <EyeOff className={cls} strokeWidth={1.5} style={{ color: '#918B80' }} />;
+      return <EyeOff className={cls} strokeWidth={1.5} style={{ color: '#7C7C85' }} />;
   }
 }
 
@@ -336,13 +336,13 @@ export function ScreenLayoutStudio({
         type="button"
         onClick={() => setSelectedSlot(slotId)}
         className={`relative text-left transition-[border-color,background-color] duration-150 flex flex-col justify-between overflow-hidden ${
-          isHidden ? 'rounded-xl border border-dashed' : frameShell.className
+          isHidden ? 'rounded-2xl border border-dashed' : frameShell.className
         } ${compact ? 'p-3' : 'p-4'} ${extraClass}`}
         style={
           isHidden
             ? {
                 backgroundColor: 'rgba(18, 17, 15, 0.58)',
-                borderColor: isSelected ? theme.accent : 'rgba(239, 233, 222, 0.1)',
+                borderColor: isSelected ? theme.accent : 'rgba(238, 240, 245, 0.1)',
                 boxShadow: isSelected ? `0 0 0 1px ${theme.accent}` : undefined,
               }
             : {
@@ -382,14 +382,14 @@ export function ScreenLayoutStudio({
             !isHidden && frameStyle === 'retro-os' ? 'pt-3.5' : ''
           }`}
         >
-          <span className="text-xs font-medium text-[#AAA398] truncate">
+          <span className="text-xs font-medium text-[#A6A6AE] truncate">
             {SCREEN_SLOT_LABELS[slotId].title}
           </span>
           {(slotThemeId !== 'inherit' || Boolean(slotHex)) && !isHidden ? (
             <span
               aria-hidden="true"
               title="Свой цвет окна"
-              className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#EFE9DE]/30"
+              className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#F5F5F7]/30"
               style={{ backgroundColor: slotHex ?? theme.swatch }}
             />
           ) : null}
@@ -404,7 +404,7 @@ export function ScreenLayoutStudio({
           <span
             className={`font-semibold truncate max-w-full ${
               compact ? 'text-xs' : 'text-sm'
-            } ${isHidden ? 'text-[#918B80]' : 'text-[#EFE9DE]'}`}
+            } ${isHidden ? 'text-[#7C7C85]' : 'text-[#F5F5F7]'}`}
           >
             {SCREEN_WIDGET_LABELS[widget]}
           </span>
@@ -420,7 +420,7 @@ export function ScreenLayoutStudio({
           ) : null}
         </div>
 
-        <div className="relative z-[2] h-1 w-full rounded-full bg-[#EFE9DE]/[0.08] overflow-hidden">
+        <div className="relative z-[2] h-1 w-full rounded-full bg-[#F5F5F7]/[0.08] overflow-hidden">
           {!isHidden ? (
             <div
               className="h-full w-full rounded-full origin-left"
@@ -447,19 +447,19 @@ export function ScreenLayoutStudio({
       <div className="space-y-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <LayoutGrid className="w-4 h-4 text-[#E5A94C]" strokeWidth={1.5} />
-            <h3 className="text-sm font-semibold text-[#EFE9DE]">
+            <LayoutGrid className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
+            <h3 className="text-sm font-semibold text-[#F5F5F7]">
               Схема окон на Экране (нажмите на любой блок)
             </h3>
           </div>
-          <p className="text-xs text-[#AAA398] leading-relaxed max-w-2xl">
+          <p className="text-xs text-[#A6A6AE] leading-relaxed max-w-2xl">
             Назначьте в любой блок Плеер, Караоке, Очередь или QR, объединяйте до {MAX_COMBINED_WINDOW_EFFECTS} эффектов в одном окне, меняйте их цвет и синхронизируйте с ритмом музыки.
           </p>
         </div>
 
         {/* Quick Presets Row */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-[#AAA398] mr-1">Быстрые раскладки:</span>
+          <span className="text-xs text-[#A6A6AE] mr-1">Быстрые раскладки:</span>
           {SCREEN_LAYOUT_PRESETS.map((preset) => {
             const isActive =
               layout.slots.main === preset.slots.main &&
@@ -472,10 +472,10 @@ export function ScreenLayoutStudio({
                 key={preset.id}
                 type="button"
                 onClick={() => onUpdateLayout({ slots: preset.slots })}
-                className={`h-8 px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`h-8 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
                   isActive
-                    ? 'bg-[#E5A94C]/15 border-[#E5A94C]/45 text-[#F4D19B]'
-                    : 'bg-[#12110F] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
+                    ? 'bg-[#F5F5F7]/15 border-[#F5F5F7]/45 text-[#FFFFFF]'
+                    : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
                 }`}
               >
                 {preset.label}
@@ -488,10 +488,10 @@ export function ScreenLayoutStudio({
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
           {/* Interactive Miniature of the 16:9 Screen */}
           <div
-            className="xl:col-span-7 rounded-2xl border border-[#EFE9DE]/[0.1] p-4 flex flex-col gap-3 transition-colors duration-300"
+            className="xl:col-span-7 rounded-3xl border border-[#F5F5F7]/[0.1] p-4 flex flex-col gap-3 transition-colors duration-300"
             style={previewStyle}
           >
-            <div className="flex items-center justify-between text-xs text-[#AAA398] px-0.5">
+            <div className="flex items-center justify-between text-xs text-[#A6A6AE] px-0.5">
               <span>Предпросмотр Экрана (16:9)</span>
               <span style={{ color: globalThemeTokens.accentText }}>
                 {beatSync ? `Ритм ${bpmDraft >= 60 ? `${bpmDraft} BPM` : 'Авто'}` : 'Без ритма'} ·{' '}
@@ -512,15 +512,15 @@ export function ScreenLayoutStudio({
           </div>
 
           {/* Selected Slot Controls */}
-          <div className="xl:col-span-5 rounded-2xl bg-[#12110F] border border-[#EFE9DE]/[0.08] p-4 flex flex-col justify-between gap-4">
+          <div className="xl:col-span-5 rounded-3xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-4 flex flex-col justify-between gap-4">
             <div className="space-y-3">
               <div>
-                <p className="text-sm font-semibold text-[#EFE9DE]">{selectedSlotMeta.title}</p>
-                <p className="text-xs text-[#AAA398]">{selectedSlotMeta.subtitle}</p>
+                <p className="text-sm font-semibold text-[#F5F5F7]">{selectedSlotMeta.title}</p>
+                <p className="text-xs text-[#A6A6AE]">{selectedSlotMeta.subtitle}</p>
               </div>
 
               <div className="space-y-2">
-                <p className="text-xs text-[#AAA398]">Что показать в этом окне:</p>
+                <p className="text-xs text-[#A6A6AE]">Что показать в этом окне:</p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-2 gap-2">
                   {WIDGET_OPTIONS.map((opt) => {
                     const Icon = opt.icon;
@@ -530,10 +530,10 @@ export function ScreenLayoutStudio({
                         key={opt.id}
                         type="button"
                         onClick={() => handleAssignWidget(opt.id)}
-                        className={`inline-flex items-center gap-2 h-9 px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                        className={`inline-flex items-center gap-2 h-9 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
                           active
-                            ? 'bg-[#E5A94C] text-[#161513] border-[#E5A94C] font-semibold'
-                            : 'bg-[#1C1A18] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#EFE9DE]'
+                            ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
+                            : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#F5F5F7]'
                         }`}
                       >
                         <Icon className="w-4 h-4 shrink-0" strokeWidth={1.5} />
@@ -547,12 +547,12 @@ export function ScreenLayoutStudio({
 
             {/* Selected Window Frame + Combinable Effects + Color Override */}
             {selectedWidget !== 'none' ? (
-              <div className="pt-3 border-t border-[#EFE9DE]/[0.08] space-y-3">
+              <div className="pt-3 border-t border-[#F5F5F7]/[0.08] space-y-3">
                 {/* Window Frame / Border Architecture Picker */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-[#AAA398] inline-flex items-center gap-1.5">
-                      <Frame className="w-4 h-4 text-[#E5A94C]" strokeWidth={1.5} />
+                    <p className="text-xs text-[#A6A6AE] inline-flex items-center gap-1.5">
+                      <Frame className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
                       Рамка и форма окна:
                     </p>
                     <button
@@ -560,7 +560,7 @@ export function ScreenLayoutStudio({
                       onClick={() =>
                         handleCopyFrameToAllWindows(windowFrames[selectedWidget] ?? 'clean')
                       }
-                      className="text-xs text-[#E5A94C] hover:underline whitespace-nowrap"
+                      className="text-xs text-[#F5F5F7] hover:underline whitespace-nowrap"
                     >
                       Ко всем окнам
                     </button>
@@ -574,10 +574,10 @@ export function ScreenLayoutStudio({
                           type="button"
                           title={frameOpt.hint}
                           onClick={() => handleSetWindowFrame(selectedWidget, frameOpt.id)}
-                          className={`h-8 px-2.5 rounded-lg border text-xs font-medium truncate text-left transition-colors ${
+                          className={`h-8 px-2.5 rounded-xl border text-xs font-medium truncate text-left transition-colors ${
                             activeFrame
-                              ? 'bg-[#E5A94C] text-[#161513] border-[#E5A94C] font-semibold'
-                              : 'bg-[#1C1A18] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
+                              ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
+                              : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
                           }`}
                         >
                           {frameOpt.label}
@@ -587,10 +587,10 @@ export function ScreenLayoutStudio({
                   </div>
                 </div>
 
-                <div className="space-y-2 pt-3 border-t border-[#EFE9DE]/[0.06]">
+                <div className="space-y-2 pt-3 border-t border-[#F5F5F7]/[0.06]">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-[#AAA398] inline-flex items-center gap-1.5">
-                      <Layers className="w-4 h-4 text-[#E5A94C]" strokeWidth={1.5} />
+                    <p className="text-xs text-[#A6A6AE] inline-flex items-center gap-1.5">
+                      <Layers className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
                       Эффекты окна (до {MAX_COMBINED_WINDOW_EFFECTS} вместе):
                     </p>
                     <div className="flex items-center gap-2">
@@ -598,7 +598,7 @@ export function ScreenLayoutStudio({
                         <button
                           type="button"
                           onClick={() => handleClearWindowEffects(selectedWidget)}
-                          className="text-xs text-[#AAA398] hover:text-[#EFE9DE] whitespace-nowrap"
+                          className="text-xs text-[#A6A6AE] hover:text-[#F5F5F7] whitespace-nowrap"
                         >
                           Очистить
                         </button>
@@ -606,7 +606,7 @@ export function ScreenLayoutStudio({
                       <button
                         type="button"
                         onClick={() => handleCopyFxToAllWindows(selectedWidget)}
-                        className="text-xs text-[#E5A94C] hover:underline whitespace-nowrap"
+                        className="text-xs text-[#F5F5F7] hover:underline whitespace-nowrap"
                       >
                         Ко всем окнам
                       </button>
@@ -621,10 +621,10 @@ export function ScreenLayoutStudio({
                           type="button"
                           title={fxOpt.hint}
                           onClick={() => handleToggleWindowEffect(selectedWidget, fxOpt.id)}
-                          className={`h-8 px-2.5 rounded-lg border text-xs font-medium truncate text-left transition-colors ${
+                          className={`h-8 px-2.5 rounded-xl border text-xs font-medium truncate text-left transition-colors ${
                             activeFx
-                              ? 'bg-[#E5A94C] text-[#161513] border-[#E5A94C] font-semibold'
-                              : 'bg-[#1C1A18] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
+                              ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
+                              : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
                           }`}
                         >
                           {fxOpt.label}
@@ -651,9 +651,9 @@ export function ScreenLayoutStudio({
             ) : null}
 
             {/* Individual Window Color Theme Override + Free Hex Color Picker */}
-            <div className="pt-3 border-t border-[#EFE9DE]/[0.08] space-y-2">
+            <div className="pt-3 border-t border-[#F5F5F7]/[0.08] space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-[#AAA398]">Цвет только этого окна:</span>
+                <span className="text-xs text-[#A6A6AE]">Цвет только этого окна:</span>
                 {selectedSlotThemeId !== 'inherit' || selectedSlotCustomHex ? (
                   <button
                     type="button"
@@ -663,7 +663,7 @@ export function ScreenLayoutStudio({
                         slotCustomColors: { [selectedSlot]: null },
                       })
                     }
-                    className="text-xs text-[#E5A94C] hover:underline whitespace-nowrap"
+                    className="text-xs text-[#F5F5F7] hover:underline whitespace-nowrap"
                   >
                     Как общий фон
                   </button>
@@ -677,12 +677,19 @@ export function ScreenLayoutStudio({
                     onUpdateLayout({
                       slotThemes: { [selectedSlot]: 'inherit' },
                       slotCustomColors: { [selectedSlot]: null },
+                      ...(selectedWidget !== 'none'
+                        ? {
+                            windowEffectColors: {
+                              [selectedWidget]: null,
+                            } as Partial<ScreenWindowEffectColors>,
+                          }
+                        : {}),
                     })
                   }
-                  className={`h-8 px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`h-8 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
                     selectedSlotThemeId === 'inherit' && !selectedSlotCustomHex
-                      ? 'bg-[#262421] border-[#EFE9DE]/35 text-[#EFE9DE]'
-                      : 'bg-[#1C1A18] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
+                      ? 'bg-[#1C1C20] border-[#F5F5F7]/35 text-[#F5F5F7]'
+                      : 'bg-[#131316] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
                   }`}
                 >
                   Как экран
@@ -700,12 +707,19 @@ export function ScreenLayoutStudio({
                         onUpdateLayout({
                           slotThemes: { [selectedSlot]: t.id },
                           slotCustomColors: { [selectedSlot]: null },
+                          ...(selectedWidget !== 'none'
+                            ? {
+                                windowEffectColors: {
+                                  [selectedWidget]: null,
+                                } as Partial<ScreenWindowEffectColors>,
+                              }
+                            : {}),
                         })
                       }
-                      className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors ${
+                      className={`w-7 h-7 rounded-xl border flex items-center justify-center transition-colors ${
                         active
-                          ? 'border-[#EFE9DE] ring-2 ring-[#EFE9DE] ring-offset-1 ring-offset-[#12110F]'
-                          : 'border-[#EFE9DE]/[0.14] hover:border-[#EFE9DE]/45'
+                          ? 'border-[#F5F5F7] ring-2 ring-[#F5F5F7] ring-offset-1 ring-offset-[#060607]'
+                          : 'border-[#F5F5F7]/[0.14] hover:border-[#F5F5F7]/45'
                       }`}
                       style={{ backgroundColor: t.canvasBg }}
                     >
@@ -719,10 +733,10 @@ export function ScreenLayoutStudio({
 
                 <label
                   title="Любой свой цвет для этого окна"
-                  className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                  className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border text-xs cursor-pointer transition-colors ${
                     selectedSlotCustomHex
-                      ? 'border-[#EFE9DE]/45 bg-[#262421] text-[#EFE9DE]'
-                      : 'border-[#EFE9DE]/[0.12] bg-[#1C1A18] text-[#AAA398] hover:border-[#EFE9DE]/35'
+                      ? 'border-[#F5F5F7]/45 bg-[#1C1C20] text-[#F5F5F7]'
+                      : 'border-[#F5F5F7]/[0.12] bg-[#131316] text-[#A6A6AE] hover:border-[#F5F5F7]/35'
                   }`}
                 >
                   <input
@@ -735,6 +749,13 @@ export function ScreenLayoutStudio({
                     onChange={(e) =>
                       commitDebounced({
                         slotCustomColors: { [selectedSlot]: e.target.value },
+                        ...(selectedWidget !== 'none'
+                          ? {
+                              windowEffectColors: {
+                                [selectedWidget]: null,
+                              } as Partial<ScreenWindowEffectColors>,
+                            }
+                          : {}),
                       })
                     }
                     className="w-4 h-4 rounded border-0 bg-transparent cursor-pointer p-0"
@@ -748,16 +769,16 @@ export function ScreenLayoutStudio({
       </div>
 
       {/* SECTION 1B: MUSIC RHYTHM (BPM) SYNCHRONIZATION */}
-      <div className="pt-5 border-t border-[#EFE9DE]/[0.08] space-y-3">
+      <div className="pt-5 border-t border-[#F5F5F7]/[0.08] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-[#E5A94C]" strokeWidth={1.5} />
-              <h3 className="text-sm font-semibold text-[#EFE9DE]">
+              <Activity className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
+              <h3 className="text-sm font-semibold text-[#F5F5F7]">
                 Синхронизация эффектов с ритмом музыки (BPM)
               </h3>
             </div>
-            <p className="text-xs text-[#AAA398] leading-relaxed max-w-xl">
+            <p className="text-xs text-[#A6A6AE] leading-relaxed max-w-xl">
               В режиме «Авто» определяется реальный BPM песни, а на самом Экране можно одним нажатием включить «Живой бит» по микрофону.
             </p>
           </div>
@@ -765,10 +786,10 @@ export function ScreenLayoutStudio({
           <button
             type="button"
             onClick={() => onUpdateLayout({ beatSync: !beatSync })}
-            className={`h-9 px-4 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`h-9 px-4 rounded-2xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               beatSync
-                ? 'bg-[#E5A94C] text-[#161513] border-[#E5A94C]'
-                : 'bg-[#12110F] hover:bg-[#262421] border-[#EFE9DE]/[0.1] text-[#AAA398] hover:text-[#EFE9DE]'
+                ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7]'
+                : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.1] text-[#A6A6AE] hover:text-[#F5F5F7]'
             }`}
           >
             {beatSync ? 'Ритм-синхронизация вкл.' : 'Ритм-синхронизация выкл.'}
@@ -776,7 +797,7 @@ export function ScreenLayoutStudio({
         </div>
 
         {beatSync ? (
-          <div className="rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.08] p-4 space-y-3">
+          <div className="rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               {BEAT_TEMPO_PRESETS.map((preset) => {
                 const active = (preset.bpm === 0 && bpmDraft === 0) || bpmDraft === preset.bpm;
@@ -790,10 +811,10 @@ export function ScreenLayoutStudio({
                       setBpmDraft(preset.bpm);
                       onUpdateLayout({ beatBpm: preset.bpm });
                     }}
-                    className={`h-8 px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`h-8 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
                       active
-                        ? 'bg-[#E5A94C]/18 border-[#E5A94C]/45 text-[#F4D19B] font-semibold'
-                        : 'bg-[#1C1A18] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
+                        ? 'bg-[#F5F5F7]/18 border-[#F5F5F7]/45 text-[#FFFFFF] font-semibold'
+                        : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
                     }`}
                   >
                     {preset.label}
@@ -804,7 +825,7 @@ export function ScreenLayoutStudio({
               <button
                 type="button"
                 onClick={handleTapBpm}
-                className="h-8 px-3 rounded-lg border border-[#E5A94C]/45 bg-[#E5A94C]/15 hover:bg-[#E5A94C]/25 active:scale-95 text-xs font-semibold text-[#F4D19B] transition-[background-color,border-color,transform] whitespace-nowrap"
+                className="h-8 px-3 rounded-xl border border-[#F5F5F7]/45 bg-[#F5F5F7]/15 hover:bg-[#F5F5F7]/25 active:scale-95 text-xs font-semibold text-[#FFFFFF] transition-[background-color,border-color,transform] whitespace-nowrap"
               >
                 {tapCount >= 2 && bpmDraft >= 60
                   ? `Настучать бит · ${bpmDraft}`
@@ -814,10 +835,10 @@ export function ScreenLayoutStudio({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <label htmlFor="beat-bpm-slider" className="text-[#AAA398]">
+                <label htmlFor="beat-bpm-slider" className="text-[#A6A6AE]">
                   Точный темп вручную:
                 </label>
-                <span className="font-mono tabular-nums text-[#E5A94C]">
+                <span className="font-mono tabular-nums text-[#F5F5F7]">
                   {bpmDraft >= 60 ? `${bpmDraft} BPM` : 'Авто по треку'}
                 </span>
               </div>
@@ -833,7 +854,7 @@ export function ScreenLayoutStudio({
                   setBpmDraft(val);
                   commitDebounced({ beatBpm: val });
                 }}
-                className="w-full accent-[#E5A94C] cursor-pointer"
+                className="w-full accent-[#F5F5F7] cursor-pointer"
               />
             </div>
           </div>
@@ -841,15 +862,15 @@ export function ScreenLayoutStudio({
       </div>
 
       {/* SECTION 2: PER-WINDOW VISUAL STYLES, COMBINABLE EFFECTS & COLORS */}
-      <div className="pt-5 border-t border-[#EFE9DE]/[0.08] space-y-4">
+      <div className="pt-5 border-t border-[#F5F5F7]/[0.08] space-y-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-[#E5A94C]" strokeWidth={1.5} />
-            <h3 className="text-sm font-semibold text-[#EFE9DE]">
+            <SlidersHorizontal className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
+            <h3 className="text-sm font-semibold text-[#F5F5F7]">
               Стили, комбинации эффектов и цвета для каждого окна
             </h3>
           </div>
-          <p className="text-xs text-[#AAA398] leading-relaxed max-w-2xl">
+          <p className="text-xs text-[#A6A6AE] leading-relaxed max-w-2xl">
             Включайте сразу несколько эффектов на одном окне (например «Неон-рамка + Спектр + Лучи сцены») и задавайте им собственный цвет или радужный режим.
           </p>
         </div>
@@ -869,14 +890,14 @@ export function ScreenLayoutStudio({
             return (
               <div
                 key={key}
-                className="rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.08] p-4 space-y-3"
+                className="rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-4 space-y-3"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#EFE9DE]">
-                    <Icon className="w-4 h-4 text-[#E5A94C]" strokeWidth={1.5} />
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#F5F5F7]">
+                    <Icon className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
                     <span>{label}</span>
                   </div>
-                  <span className="text-xs text-[#E5A94C] truncate">
+                  <span className="text-xs text-[#F5F5F7] truncate">
                     {activeFrame !== 'clean' ? `${getWindowFrameLabel(key, windowFrames)} · ` : ''}
                     {getWidgetStyleLabel(key, widgetStyles)}
                     {activeFxList.length > 0 ? ` · ${getWindowEffectSummary(key, windowEffects)}` : ''}
@@ -886,14 +907,14 @@ export function ScreenLayoutStudio({
                 {/* Window Frame / Section Border Style Picker */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-[#AAA398] flex items-center gap-1.5">
-                      <Frame className="w-3.5 h-3.5 text-[#E5A94C]" strokeWidth={1.5} />
+                    <p className="text-xs text-[#A6A6AE] flex items-center gap-1.5">
+                      <Frame className="w-3.5 h-3.5 text-[#F5F5F7]" strokeWidth={1.5} />
                       Рамка и форма секции:
                     </p>
                     <button
                       type="button"
                       onClick={() => handleCopyFrameToAllWindows(activeFrame)}
-                      className="text-xs text-[#AAA398] hover:text-[#E5A94C] whitespace-nowrap"
+                      className="text-xs text-[#A6A6AE] hover:text-[#F5F5F7] whitespace-nowrap"
                     >
                       Всем окнам
                     </button>
@@ -907,10 +928,10 @@ export function ScreenLayoutStudio({
                           type="button"
                           title={frameOpt.hint}
                           onClick={() => handleSetWindowFrame(key, frameOpt.id)}
-                          className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
+                          className={`px-2.5 py-1 rounded-full border text-xs font-medium transition-colors whitespace-nowrap ${
                             active
-                              ? 'bg-[#E5A94C] text-[#161513] border-[#E5A94C] font-semibold'
-                              : 'bg-[#1C1A18] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
+                              ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
+                              : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
                           }`}
                         >
                           {frameOpt.label}
@@ -920,8 +941,8 @@ export function ScreenLayoutStudio({
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-[#EFE9DE]/[0.06] space-y-2">
-                  <p className="text-xs text-[#AAA398]">
+                <div className="pt-3 border-t border-[#F5F5F7]/[0.06] space-y-2">
+                  <p className="text-xs text-[#A6A6AE]">
                     Вид секции ({options.length} вариантов):
                   </p>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -936,16 +957,16 @@ export function ScreenLayoutStudio({
                               widgetStyles: { [key]: opt.id } as Partial<ScreenWidgetStyles>,
                             })
                           }
-                          className={`px-3 py-2 rounded-lg border text-left transition-colors ${
+                          className={`px-3 py-2 rounded-xl border text-left transition-colors ${
                             active
-                              ? 'bg-[#E5A94C] text-[#161513] border-[#E5A94C]'
-                              : 'bg-[#1C1A18] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#EFE9DE]'
+                              ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7]'
+                              : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#F5F5F7]'
                           }`}
                         >
                           <p className="text-xs font-semibold truncate">{opt.label}</p>
                           <p
                             className={`text-xs truncate mt-0.5 ${
-                              active ? 'text-[#161513]/75' : 'text-[#AAA398]'
+                              active ? 'text-[#0B0B0D]/75' : 'text-[#A6A6AE]'
                             }`}
                           >
                             {opt.hint}
@@ -957,17 +978,17 @@ export function ScreenLayoutStudio({
                 </div>
 
                 {/* Multi-select Combinable Window Effects */}
-                <div className="pt-3 border-t border-[#EFE9DE]/[0.06] space-y-2">
+                <div className="pt-3 border-t border-[#F5F5F7]/[0.06] space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-[#AAA398] flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5 text-[#E5A94C]" strokeWidth={1.5} />
+                    <p className="text-xs text-[#A6A6AE] flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-[#F5F5F7]" strokeWidth={1.5} />
                       Эффекты ({activeFxList.length}/{MAX_COMBINED_WINDOW_EFFECTS}):
                     </p>
                     {activeFxList.length > 0 ? (
                       <button
                         type="button"
                         onClick={() => handleClearWindowEffects(key)}
-                        className="text-xs text-[#AAA398] hover:text-[#EFE9DE]"
+                        className="text-xs text-[#A6A6AE] hover:text-[#F5F5F7]"
                       >
                         Сбросить
                       </button>
@@ -982,10 +1003,10 @@ export function ScreenLayoutStudio({
                           type="button"
                           title={opt.hint}
                           onClick={() => handleToggleWindowEffect(key, opt.id)}
-                          className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
+                          className={`px-2.5 py-1 rounded-full border text-xs font-medium transition-colors whitespace-nowrap ${
                             active
-                              ? 'bg-[#E5A94C]/18 border-[#E5A94C]/50 text-[#F4D19B] font-semibold'
-                              : 'bg-[#1C1A18] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
+                              ? 'bg-[#F5F5F7]/18 border-[#F5F5F7]/50 text-[#FFFFFF] font-semibold'
+                              : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
                           }`}
                         >
                           {opt.label}
@@ -1012,11 +1033,11 @@ export function ScreenLayoutStudio({
       </div>
 
       {/* SECTION 3: GLOBAL SCREEN THEME + FULL COLOR FREEDOM */}
-      <div className="pt-5 border-t border-[#EFE9DE]/[0.08] space-y-4">
+      <div className="pt-5 border-t border-[#F5F5F7]/[0.08] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Palette className="w-4 h-4 text-[#E5A94C]" strokeWidth={1.5} />
-            <h3 className="text-sm font-semibold text-[#EFE9DE]">
+            <Palette className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
+            <h3 className="text-sm font-semibold text-[#F5F5F7]">
               Общая цветовая тема и свободная палитра Экрана
             </h3>
           </div>
@@ -1025,7 +1046,7 @@ export function ScreenLayoutStudio({
               <button
                 type="button"
                 onClick={handleResetGlobalCustomColors}
-                className="inline-flex items-center gap-1.5 text-xs text-[#E5A94C] hover:underline whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 text-xs text-[#F5F5F7] hover:underline whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
                 Сбросить свои цвета
@@ -1035,7 +1056,7 @@ export function ScreenLayoutStudio({
               <button
                 type="button"
                 onClick={handleResetSlotThemes}
-                className="text-xs text-[#AAA398] hover:text-[#E5A94C] transition-colors whitespace-nowrap"
+                className="text-xs text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors whitespace-nowrap"
               >
                 Сбросить цвета окон
               </button>
@@ -1045,30 +1066,44 @@ export function ScreenLayoutStudio({
 
         {/* Adaptive Theme by Currently Playing Track */}
         <div
-          className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+          className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 transition-colors ${
             adaptiveTheme
-              ? 'bg-[#E5A94C]/[0.1] border-[#E5A94C]/40'
-              : 'bg-[#12110F] border-[#EFE9DE]/[0.08]'
+              ? 'bg-[#F5F5F7]/[0.1] border-[#F5F5F7]/40'
+              : 'bg-[#060607] border-[#F5F5F7]/[0.08]'
           }`}
         >
           <div className="space-y-1 min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <Palette className="w-4 h-4 text-[#E5A94C] shrink-0" strokeWidth={1.5} />
-              <p className="text-xs font-semibold text-[#EFE9DE]">
+              <Palette className="w-4 h-4 text-[#F5F5F7] shrink-0" strokeWidth={1.5} />
+              <p className="text-xs font-semibold text-[#F5F5F7]">
                 Адаптация темы по треку
               </p>
             </div>
-            <p className="text-xs text-[#AAA398] leading-relaxed">
+            <p className="text-xs text-[#A6A6AE] leading-relaxed">
               Экран автоматически подбирает цвета фона, акцентов и свечения под обложку текущей песни и плавно перестраивается при смене трека. Свои цвета отдельных окон сохраняются.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => onUpdateLayout({ adaptiveTheme: !adaptiveTheme })}
-            className={`h-9 px-4 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            onClick={() =>
+              onUpdateLayout({
+                adaptiveTheme: !adaptiveTheme,
+                ...(!adaptiveTheme
+                  ? {
+                      windowEffectColors: {
+                        player: null,
+                        lyrics: null,
+                        queue: null,
+                        qr: null,
+                      },
+                    }
+                  : {}),
+              })
+            }
+            className={`h-9 px-4 rounded-2xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               adaptiveTheme
-                ? 'bg-[#E5A94C] border-[#E5A94C] text-[#161513]'
-                : 'bg-[#1C1A18] hover:bg-[#262421] border-[#EFE9DE]/[0.1] text-[#EFE9DE]'
+                ? 'bg-[#F5F5F7] border-[#F5F5F7] text-[#0B0B0D]'
+                : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.1] text-[#F5F5F7]'
             }`}
           >
             {adaptiveTheme ? 'Включена' : 'Выключена'}
@@ -1082,19 +1117,36 @@ export function ScreenLayoutStudio({
               <button
                 key={theme.id}
                 type="button"
-                onClick={() => onUpdateLayout({ globalTheme: theme.id })}
-                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors ${
+                onClick={() =>
+                  onUpdateLayout({
+                    globalTheme: theme.id,
+                    adaptiveTheme: false,
+                    customGlobalColors: {
+                      canvasBg: null,
+                      tileBg: null,
+                      accent: null,
+                      accentSecondary: null,
+                    },
+                    windowEffectColors: {
+                      player: null,
+                      lyrics: null,
+                      queue: null,
+                      qr: null,
+                    },
+                  })
+                }
+                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl border text-left transition-colors ${
                   active
-                    ? 'border-[#EFE9DE]/45 text-[#EFE9DE]'
-                    : 'border-[#EFE9DE]/[0.08] text-[#AAA398] hover:border-[#EFE9DE]/[0.24]'
+                    ? 'border-[#F5F5F7]/45 text-[#F5F5F7]'
+                    : 'border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:border-[#F5F5F7]/[0.24]'
                 }`}
                 style={{
-                  backgroundColor: active ? theme.tileBg : '#12110F',
+                  backgroundColor: active ? theme.tileBg : '#060607',
                 }}
               >
                 <span
                   aria-hidden="true"
-                  className="w-4 h-4 rounded-full shrink-0 border border-[#EFE9DE]/25"
+                  className="w-4 h-4 rounded-full shrink-0 border border-[#F5F5F7]/25"
                   style={{ backgroundColor: theme.swatch }}
                 />
                 <span className="text-xs font-medium truncate">{theme.label}</span>
@@ -1104,8 +1156,8 @@ export function ScreenLayoutStudio({
         </div>
 
         {/* Free Custom Color Pickers for Global Theme */}
-        <div className="rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.08] p-4 space-y-3">
-          <p className="text-xs font-medium text-[#EFE9DE]">
+        <div className="rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
+          <p className="text-xs font-medium text-[#F5F5F7]">
             Своя палитра (переопределяет любой цвет выбранной темы):
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1119,7 +1171,7 @@ export function ScreenLayoutStudio({
                 {
                   key: 'tileBg',
                   label: 'Фон окон',
-                  fallback: '#1C1A18',
+                  fallback: '#131316',
                 },
                 {
                   key: 'accent',
@@ -1138,7 +1190,7 @@ export function ScreenLayoutStudio({
               return (
                 <div
                   key={key}
-                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#1C1A18] border border-[#EFE9DE]/[0.08]"
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#131316] border border-[#F5F5F7]/[0.08]"
                 >
                   <label className="flex items-center gap-2 min-w-0 cursor-pointer flex-1">
                     <input
@@ -1151,7 +1203,7 @@ export function ScreenLayoutStudio({
                       }
                       className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer shrink-0 p-0"
                     />
-                    <span className="text-xs text-[#EFE9DE] truncate">{label}</span>
+                    <span className="text-xs text-[#F5F5F7] truncate">{label}</span>
                   </label>
                   {currentHex ? (
                     <button
@@ -1160,7 +1212,7 @@ export function ScreenLayoutStudio({
                       onClick={() =>
                         onUpdateLayout({ customGlobalColors: { [key]: null } })
                       }
-                      className="text-xs text-[#AAA398] hover:text-[#EFE9DE] px-1"
+                      className="text-xs text-[#A6A6AE] hover:text-[#F5F5F7] px-1"
                     >
                       ×
                     </button>
@@ -1173,16 +1225,16 @@ export function ScreenLayoutStudio({
       </div>
 
       {/* SECTION 4: SEAMLESS TRANSITION & DJ CROSSFADE CONTROLS */}
-      <div className="pt-5 border-t border-[#EFE9DE]/[0.08] space-y-3">
+      <div className="pt-5 border-t border-[#F5F5F7]/[0.08] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <Waves className="w-4 h-4 text-[#E5A94C]" strokeWidth={1.5} />
-              <h3 className="text-sm font-semibold text-[#EFE9DE]">
+              <Waves className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
+              <h3 className="text-sm font-semibold text-[#F5F5F7]">
                 Плавное сведение треков (кроссфейд)
               </h3>
             </div>
-            <p className="text-xs text-[#AAA398] leading-relaxed max-w-xl">
+            <p className="text-xs text-[#A6A6AE] leading-relaxed max-w-xl">
               Следующий трек буферизуется заранее. Когда кроссфейд включён, в конце трека музыка плавно затухает и смешивается со следующим треком; если выключен — следующий трек стартует сразу без паузы.
             </p>
           </div>
@@ -1190,10 +1242,10 @@ export function ScreenLayoutStudio({
           <button
             type="button"
             onClick={() => onUpdateCrossfade({ enabled: !crossfade.enabled })}
-            className={`h-9 px-4 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`h-9 px-4 rounded-2xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               crossfade.enabled
-                ? 'bg-[#E5A94C] text-[#161513] border-[#E5A94C]'
-                : 'bg-[#12110F] hover:bg-[#262421] border-[#EFE9DE]/[0.1] text-[#AAA398] hover:text-[#EFE9DE]'
+                ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7]'
+                : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.1] text-[#A6A6AE] hover:text-[#F5F5F7]'
             }`}
           >
             {crossfade.enabled ? 'Кроссфейд вкл.' : 'Кроссфейд выкл.'}
@@ -1202,7 +1254,7 @@ export function ScreenLayoutStudio({
 
         {crossfade.enabled ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-[#AAA398] mr-1">Длительность смешивания:</span>
+            <span className="text-xs text-[#A6A6AE] mr-1">Длительность смешивания:</span>
             {CROSSFADE_DURATIONS.map((sec) => {
               const active = crossfade.durationSec === sec;
               return (
@@ -1210,10 +1262,10 @@ export function ScreenLayoutStudio({
                   key={sec}
                   type="button"
                   onClick={() => onUpdateCrossfade({ durationSec: sec })}
-                  className={`h-8 px-3 rounded-lg border text-xs font-mono tabular-nums transition-colors whitespace-nowrap ${
+                  className={`h-8 px-3 rounded-xl border text-xs font-mono tabular-nums transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-[#E5A94C]/18 border-[#E5A94C]/45 text-[#F4D19B] font-semibold'
-                      : 'bg-[#12110F] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
+                      ? 'bg-[#F5F5F7]/18 border-[#F5F5F7]/45 text-[#FFFFFF] font-semibold'
+                      : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
                   }`}
                 >
                   {sec} сек
@@ -1243,7 +1295,7 @@ function EffectColorBar({
 
   return (
     <div className="space-y-2 pt-1">
-      <p className="text-xs text-[#AAA398]">{label}</p>
+      <p className="text-xs text-[#A6A6AE]">{label}</p>
       <div className="flex flex-wrap items-center gap-2">
         {EFFECT_COLOR_PRESETS.map((preset) => {
           const active = value === preset.value;
@@ -1253,10 +1305,10 @@ function EffectColorBar({
                 key="theme"
                 type="button"
                 onClick={() => onChange(null)}
-                className={`h-7 px-2.5 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`h-7 px-2.5 rounded-full border text-xs font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-[#262421] border-[#EFE9DE]/40 text-[#EFE9DE]'
-                    : 'bg-[#1C1A18] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
+                    ? 'bg-[#1C1C20] border-[#F5F5F7]/40 text-[#F5F5F7]'
+                    : 'bg-[#131316] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
                 }`}
               >
                 {preset.label}
@@ -1272,8 +1324,8 @@ function EffectColorBar({
               onClick={() => onChange(preset.value)}
               className={`w-5 h-5 rounded-full border transition-colors ${
                 active
-                  ? 'border-[#EFE9DE] ring-2 ring-[#EFE9DE] ring-offset-1 ring-offset-[#12110F]'
-                  : 'border-[#EFE9DE]/25 hover:border-[#EFE9DE]/65'
+                  ? 'border-[#F5F5F7] ring-2 ring-[#F5F5F7] ring-offset-1 ring-offset-[#060607]'
+                  : 'border-[#F5F5F7]/25 hover:border-[#F5F5F7]/65'
               }`}
               style={{ background: preset.preview }}
             />
@@ -1282,15 +1334,15 @@ function EffectColorBar({
 
         <label
           title="Выбрать любой цвет эффекта"
-          className={`inline-flex items-center gap-1.5 h-7 px-2 rounded-md border text-xs cursor-pointer transition-colors ${
+          className={`inline-flex items-center gap-1.5 h-7 px-2 rounded-full border text-xs cursor-pointer transition-colors ${
             isCustomHex
-              ? 'border-[#EFE9DE]/45 bg-[#262421] text-[#EFE9DE]'
-              : 'border-[#EFE9DE]/[0.1] bg-[#1C1A18] text-[#AAA398] hover:border-[#EFE9DE]/35'
+              ? 'border-[#F5F5F7]/45 bg-[#1C1C20] text-[#F5F5F7]'
+              : 'border-[#F5F5F7]/[0.1] bg-[#131316] text-[#A6A6AE] hover:border-[#F5F5F7]/35'
           }`}
         >
           <input
             type="color"
-            value={isValidHexColor(value) ? value : '#E5A94C'}
+            value={isValidHexColor(value) ? value : '#F5F5F7'}
             onChange={(e) => onDebouncedHex(e.target.value)}
             className="w-3.5 h-3.5 rounded border-0 bg-transparent cursor-pointer p-0"
           />

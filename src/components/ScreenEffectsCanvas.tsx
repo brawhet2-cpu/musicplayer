@@ -6,6 +6,7 @@ interface ScreenEffectsCanvasProps {
   config: ScreenEffectsConfig;
   isPlaying: boolean;
   accentColor?: string;
+  accentSecondary?: string;
   beatBpm?: number;
   compact?: boolean;
   className?: string;
@@ -29,15 +30,12 @@ interface Particle {
 
 const AUTUMN_COLORS = ['#EA7B3C', '#D95B38', '#F2AE44', '#C94B3A', '#E6B85C'];
 const SAKURA_COLORS = ['#FCE7F3', '#FBCFE8', '#F9A8D4', '#FDE2E4'];
-const FIREFLY_COLORS = ['#FDE68A', '#FCD34D', '#67E8F9', '#5EEAD4'];
-const STAR_COLORS = ['#F8FAFC', '#E2E8F0', '#BAE6FD', '#FEF3C7'];
-const BOKEH_COLORS = ['#2DD4BF', '#38BDF8', '#34D399', '#818CF8', '#99F6E4'];
-const DUST_COLORS = ['#E2E8F0', '#99F6E4', '#BAE6FD'];
 const RAINBOW_COLORS = ['#2DD4BF', '#38BDF8', '#A78BFA', '#F472B6', '#FBBF24', '#34D399'];
 
 function buildPalette(
   type: ScreenEffectType,
   accentColor: string,
+  accentSecondary?: string,
   colorOverride?: string | null
 ): string[] {
   if (colorOverride === 'rainbow') return RAINBOW_COLORS;
@@ -46,18 +44,25 @@ function buildPalette(
     const secondary = deriveSecondaryAccent(primary);
     return [primary, secondary, mixHex(primary, '#FFFFFF', 0.32), mixHex(secondary, '#FFFFFF', 0.25)];
   }
+  const primary = isValidHexColor(accentColor) ? accentColor.trim() : '#F5F5F7';
+  const secondary = isValidHexColor(accentSecondary)
+    ? accentSecondary.trim()
+    : deriveSecondaryAccent(primary);
+  const softPrimary = mixHex(primary, '#FFFFFF', 0.34);
+  const softSecondary = mixHex(secondary, '#FFFFFF', 0.26);
+
   if (type === 'bokeh' || type === 'ambient-glow' || type === 'ribbons') {
-    return [accentColor, deriveSecondaryAccent(accentColor), ...BOKEH_COLORS.slice(0, 3)];
+    return [primary, secondary, softPrimary, softSecondary];
   }
   if (type === 'dust' || type === 'geometric') {
-    return [accentColor, ...DUST_COLORS];
+    return [primary, secondary, softPrimary, '#F5F5F7'];
   }
   if (type === 'leaves') return AUTUMN_COLORS;
   if (type === 'sakura') return SAKURA_COLORS;
-  if (type === 'fireflies') return [...FIREFLY_COLORS, accentColor];
-  if (type === 'stars') return STAR_COLORS;
-  if (type === 'rain') return ['#BAE6FD', accentColor];
-  return ['#F1F5F9'];
+  if (type === 'fireflies') return [primary, secondary, softPrimary, mixHex(primary, '#FEF3C7', 0.35)];
+  if (type === 'stars') return ['#F5F5F7', softPrimary, primary, softSecondary];
+  if (type === 'rain') return [softPrimary, primary, secondary];
+  return ['#F5F5F7', mixHex('#F5F5F7', primary, 0.16)];
 }
 
 function targetCount(
@@ -313,7 +318,8 @@ function createParticle(
 export function ScreenEffectsCanvas({
   config,
   isPlaying,
-  accentColor = '#E5A94C',
+  accentColor = '#F5F5F7',
+  accentSecondary,
   beatBpm = 0,
   compact = false,
   className = '',
@@ -325,6 +331,8 @@ export function ScreenEffectsCanvas({
   isPlayingRef.current = isPlaying;
   const accentRef = useRef(accentColor);
   accentRef.current = accentColor;
+  const accentSecondaryRef = useRef(accentSecondary);
+  accentSecondaryRef.current = accentSecondary;
   const beatBpmRef = useRef(beatBpm);
   beatBpmRef.current = beatBpm;
 
@@ -356,7 +364,12 @@ export function ScreenEffectsCanvas({
     const syncPool = (forceReset: boolean) => {
       const cfg = configRef.current;
       const desired = targetCount(cfg.type, cfg.intensity, compact);
-      const palette = buildPalette(cfg.type, accentRef.current, cfg.colorOverride);
+      const palette = buildPalette(
+        cfg.type,
+        accentRef.current,
+        accentSecondaryRef.current,
+        cfg.colorOverride
+      );
       if (forceReset) {
         particles = Array.from({ length: desired }, (_, idx) =>
           createParticle(cfg.type, width, height, true, palette, idx)
@@ -392,7 +405,7 @@ export function ScreenEffectsCanvas({
     let isInViewport = true;
     let activeType: ScreenEffectType = configRef.current.type;
     let activeIntensity = configRef.current.intensity;
-    let activeColorKey = `${accentRef.current}|${configRef.current.colorOverride ?? ''}`;
+    let activeColorKey = `${accentRef.current}|${accentSecondaryRef.current ?? ''}|${configRef.current.colorOverride ?? ''}`;
 
     // Pre-rendered radial glow sprites keyed by color to avoid per-frame createRadialGradient allocations
     const glowSpriteCache = new Map<string, HTMLCanvasElement>();
@@ -424,7 +437,7 @@ export function ScreenEffectsCanvas({
 
     const drawFrame = (dt: number) => {
       const cfg = configRef.current;
-      const nextColorKey = `${accentRef.current}|${cfg.colorOverride ?? ''}`;
+      const nextColorKey = `${accentRef.current}|${accentSecondaryRef.current ?? ''}|${cfg.colorOverride ?? ''}`;
       if (cfg.type !== activeType || nextColorKey !== activeColorKey) {
         activeType = cfg.type;
         activeIntensity = cfg.intensity;

@@ -44,13 +44,16 @@ function resolveFxPalette(theme: ScreenThemeTokens, colorOverride?: string | nul
   if (isValidHexColor(colorOverride)) {
     const primary = colorOverride.trim();
     const secondary = deriveSecondaryAccent(primary);
-    const tertiary = mixHex(primary, '#FFFFFF', 0.28);
+    const tertiary = mixHex(primary, '#FFFFFF', 0.32);
     return { primary, secondary, tertiary, isRainbow: false };
   }
+  const primary = theme.accent;
+  const secondary = theme.accentSecondary;
+  const tertiary = mixHex(secondary, theme.accentText || '#F5F5F7', 0.36);
   return {
-    primary: theme.accent,
-    secondary: theme.accentSecondary,
-    tertiary: mixHex(theme.accent, '#F472B6', 0.42),
+    primary,
+    secondary,
+    tertiary,
     isRainbow: false,
   };
 }
@@ -205,12 +208,13 @@ function renderSingleEffect(
   }
 
   if (effect === 'spotlight') {
+    const beamHighlight = mixHex(primary, '#FFFFFF', 0.42);
     return (
       <div key={effect} className="absolute inset-0 overflow-hidden" style={{ opacity: stackDim }}>
         <div
           className="absolute inset-0 opacity-75"
           style={{
-            background: `radial-gradient(ellipse 90% 55% at 50% 0%, ${rgbaFromHex(primary, 0.2)} 0%, transparent 72%)`,
+            background: `radial-gradient(ellipse 90% 55% at 50% 0%, ${rgbaFromHex(primary, 0.24)} 0%, transparent 72%)`,
           }}
         />
         <div
@@ -219,7 +223,7 @@ function renderSingleEffect(
             width: '52cqmax',
             background: isRainbow
               ? 'linear-gradient(90deg, transparent 0%, rgba(45,212,191,0.18) 32%, rgba(255,255,255,0.18) 50%, rgba(244,114,182,0.18) 68%, transparent 100%)'
-              : `linear-gradient(90deg, transparent 0%, ${rgbaFromHex(primary, 0.2)} 38%, rgba(255,255,255,0.16) 50%, ${rgbaFromHex(secondary, 0.18)} 62%, transparent 100%)`,
+              : `linear-gradient(90deg, transparent 0%, ${rgbaFromHex(primary, 0.22)} 34%, ${rgbaFromHex(beamHighlight, 0.22)} 50%, ${rgbaFromHex(secondary, 0.2)} 66%, transparent 100%)`,
           }}
         />
       </div>

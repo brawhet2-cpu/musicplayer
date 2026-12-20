@@ -4,7 +4,9 @@ import { GuestView } from './components/GuestView';
 import { HostView } from './components/HostView';
 import { LandingView } from './components/LandingView';
 import { ScreenView } from './components/ScreenView';
+import { useAdaptiveTrackPalette } from './hooks/useAdaptiveTrackPalette';
 import { type RoomNotificationEvent, useRoomSocket } from './hooks/useRoomSocket';
+import { rgbaFromHex } from './shared/screenThemes';
 import {
   createRoom,
   fetchRoom,
@@ -432,29 +434,67 @@ export default function App() {
     }
   };
 
+  const ambientTrackPalette = useAdaptiveTrackPalette(
+    room?.nowPlaying ?? null,
+    mode !== 'landing' && mode !== 'screen' && Boolean(room?.nowPlaying)
+  );
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (ambientTrackPalette) {
+      root.style.setProperty(
+        '--ambient-primary',
+        rgbaFromHex(ambientTrackPalette.accent, 0.56, 'rgba(245, 245, 247, 0.24)')
+      );
+      root.style.setProperty(
+        '--ambient-secondary',
+        rgbaFromHex(ambientTrackPalette.accentSecondary, 0.42, 'rgba(166, 166, 174, 0.16)')
+      );
+    } else {
+      root.style.setProperty('--ambient-primary', 'rgba(245, 245, 247, 0.24)');
+      root.style.setProperty('--ambient-secondary', 'rgba(166, 166, 174, 0.16)');
+    }
+  }, [ambientTrackPalette]);
+
+  const ambientBackdrop =
+    mode !== 'screen' ? (
+      <div aria-hidden="true" className="club-ambient-stage">
+        <div className="club-ambient-orb-primary" />
+        <div className="club-ambient-orb-secondary" />
+      </div>
+    ) : null;
+
   if (bootingJoin) {
     return (
-      <div className="min-h-screen bg-[#161513] text-[#EFE9DE] flex flex-col items-center justify-center gap-3 p-6">
-        <Loader2 className="w-6 h-6 text-[#E5A94C] animate-spin" strokeWidth={1.5} />
-        <p className="text-sm text-[#AAA398]">Восстанавливаем сессию комнаты</p>
-      </div>
+      <>
+        {ambientBackdrop}
+        <div className="relative z-10 min-h-screen text-[#F5F5F7] flex flex-col items-center justify-center gap-3 p-6">
+          <Loader2 className="w-6 h-6 text-[#F5F5F7] animate-spin" strokeWidth={1.5} />
+          <p className="text-sm text-[#A6A6AE]">Восстанавливаем сессию комнаты</p>
+        </div>
+      </>
     );
   }
 
   if (mode === 'host' && room && hostToken) {
     return (
-      <HostView
-        room={room}
-        hostToken={hostToken}
-        connected={connected}
-        screenTelemetry={screenTelemetry}
-        recentSubmissionAlert={recentSubmissionAlert}
-        onDismissAlert={() => setRecentSubmissionAlert(null)}
-        onSendRemoteCommand={sendHostCommand}
-        onRoomChange={setRoom}
-        onSwitchToGuestPreview={handleSwitchToGuestPreview}
-        onLeaveHost={handleLeave}
-      />
+      <>
+        {ambientBackdrop}
+        <div className="relative z-10">
+          <HostView
+            room={room}
+            hostToken={hostToken}
+            connected={connected}
+            screenTelemetry={screenTelemetry}
+            recentSubmissionAlert={recentSubmissionAlert}
+            onDismissAlert={() => setRecentSubmissionAlert(null)}
+            onSendRemoteCommand={sendHostCommand}
+            onRoomChange={setRoom}
+            onSwitchToGuestPreview={handleSwitchToGuestPreview}
+            onLeaveHost={handleLeave}
+          />
+        </div>
+      </>
     );
   }
 
@@ -473,39 +513,49 @@ export default function App() {
 
   if (mode === 'guest' && room) {
     return (
-      <GuestView
-        room={room}
-        guestClientId={guestClientId}
-        guestSession={guestSession}
-        connected={connected}
-        sessionExpiresAt={guestSessionExpiresAt}
-        sessionExpiredReason={guestExpiredReason}
-        rejectionAlerts={guestRejectionAlerts}
-        onDismissRejectionAlert={(trackId) =>
-          setGuestRejectionAlerts((prev) => prev.filter((a) => a.trackId !== trackId))
-        }
-        canReturnToHost={Boolean(hostToken && hostRoomCode === room.code)}
-        onReturnToHost={handleReturnToHost}
-        onLeaveRoom={handleLeave}
-        onReconnectGuest={handleReconnectGuest}
-        onLocalExpire={handleLocalGuestExpire}
-        onRoomChange={setRoom}
-        onGuestSessionChange={(nextSession) => {
-          if (nextSession) {
-            applyServerGuestSession(nextSession, room.settings.guestTimeoutSec);
-          }
-        }}
-      />
+      <>
+        {ambientBackdrop}
+        <div className="relative z-10">
+          <GuestView
+            room={room}
+            guestClientId={guestClientId}
+            guestSession={guestSession}
+            connected={connected}
+            sessionExpiresAt={guestSessionExpiresAt}
+            sessionExpiredReason={guestExpiredReason}
+            rejectionAlerts={guestRejectionAlerts}
+            onDismissRejectionAlert={(trackId) =>
+              setGuestRejectionAlerts((prev) => prev.filter((a) => a.trackId !== trackId))
+            }
+            canReturnToHost={Boolean(hostToken && hostRoomCode === room.code)}
+            onReturnToHost={handleReturnToHost}
+            onLeaveRoom={handleLeave}
+            onReconnectGuest={handleReconnectGuest}
+            onLocalExpire={handleLocalGuestExpire}
+            onRoomChange={setRoom}
+            onGuestSessionChange={(nextSession) => {
+              if (nextSession) {
+                applyServerGuestSession(nextSession, room.settings.guestTimeoutSec);
+              }
+            }}
+          />
+        </div>
+      </>
     );
   }
 
   return (
-    <LandingView
-      creating={creating}
-      joining={joining}
-      error={error}
-      onCreateHostRoom={handleCreateHostRoom}
-      onJoinByCode={handleJoinByCode}
-    />
+    <>
+      {ambientBackdrop}
+      <div className="relative z-10">
+        <LandingView
+          creating={creating}
+          joining={joining}
+          error={error}
+          onCreateHostRoom={handleCreateHostRoom}
+          onJoinByCode={handleJoinByCode}
+        />
+      </div>
+    </>
   );
 }

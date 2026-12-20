@@ -32,6 +32,7 @@ const WORKSPACE_KEY = 'efir_workspace_session_v1';
 const HOST_UI_KEY_PREFIX = 'efir_host_ui_v1:';
 const PLAYER_PREFS_KEY = 'efir_player_prefs_v1';
 const GUEST_UI_KEY = 'efir_guest_ui_v1';
+const REJECT_REASONS_KEY = 'efir_recent_reject_reasons_v1';
 
 function safeReadJson<T>(key: string): T | null {
   try {
@@ -132,4 +133,29 @@ export function loadGuestUiState(): SavedGuestUiState {
 export function saveGuestUiState(patch: Partial<SavedGuestUiState>): void {
   const current = loadGuestUiState();
   safeWriteJson(GUEST_UI_KEY, { ...current, ...patch });
+}
+
+export function loadRecentRejectReasons(): string[] {
+  try {
+    const raw = window.localStorage.getItem(REJECT_REASONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      .slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentRejectReason(reason: string): string[] {
+  const trimmed = reason.trim();
+  if (!trimmed) return loadRecentRejectReasons();
+  const prev = loadRecentRejectReasons().filter(
+    (item) => item.toLowerCase() !== trimmed.toLowerCase()
+  );
+  const next = [trimmed, ...prev].slice(0, 4);
+  safeWriteJson(REJECT_REASONS_KEY, next);
+  return next;
 }

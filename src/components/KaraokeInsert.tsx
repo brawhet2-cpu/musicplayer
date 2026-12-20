@@ -347,45 +347,63 @@ export function KaraokeInsert({
     if (showLoading) {
       return (
         <div
-          className={`flex flex-col items-center justify-center gap-3 text-[#AAA398] ${
-            mode === 'inline' ? 'h-56' : 'h-full min-h-[280px]'
+          className={`flex flex-col items-center justify-center gap-3 text-[#A6A6AE] ${
+            mode === 'inline' ? 'h-56' : 'h-full min-h-[200px]'
           }`}
         >
-          <Loader2 className="w-5 h-5 animate-spin text-[#E5A94C]" strokeWidth={1.5} />
-          <p className="text-xs sm:text-sm">Загружаем синхронизированный текст</p>
+          <Loader2
+            className="w-5 h-5 animate-spin"
+            strokeWidth={1.5}
+            style={{ color: accentColor || '#F5F5F7' }}
+          />
+          {mode !== 'screen' ? (
+            <p className="text-xs sm:text-sm">Загружаем синхронизированный текст</p>
+          ) : null}
         </div>
       );
     }
 
     if (lyrics?.instrumental) {
+      if (mode === 'screen') {
+        return (
+          <div className="h-full flex items-center justify-center text-[#7C7C85]/55">
+            <span className="font-[var(--font-display)] text-2xl tracking-[0.35em]">···</span>
+          </div>
+        );
+      }
       return (
         <div
           className={`flex flex-col items-center justify-center gap-2 text-center px-4 ${
             mode === 'inline' ? 'h-48' : 'h-full min-h-[260px]'
           }`}
         >
-          <p className="text-sm sm:text-base font-semibold text-[#EFE9DE]">
+          <p className="text-sm sm:text-base font-semibold text-[#F5F5F7]">
             Инструментальная композиция
           </p>
-          <p className="text-xs text-[#AAA398]">В этом треке нет вокальной партии.</p>
+          <p className="text-xs text-[#A6A6AE]">В этом треке нет вокальной партии.</p>
         </div>
       );
     }
 
     if (!lyrics?.found || (lyrics.lines.length === 0 && lyrics.plainLines.length === 0)) {
+      if (mode === 'screen') {
+        return (
+          <div className="h-full flex items-center justify-center text-[#7C7C85]/55">
+            <span className="font-[var(--font-display)] text-2xl tracking-[0.35em]">···</span>
+          </div>
+        );
+      }
       return (
         <div
           className={`flex flex-col items-center justify-center gap-3 text-center px-4 ${
             mode === 'inline' ? 'py-10' : 'h-full min-h-[260px]'
           }`}
         >
-          <p className="text-sm sm:text-base font-medium text-[#EFE9DE]">
+          <p className="text-sm sm:text-base font-medium text-[#F5F5F7]">
             Текст для этого трека пока не найден
           </p>
-          <p className="text-xs text-[#AAA398] max-w-md leading-relaxed">
-            {mode === 'screen'
-              ? 'Модератор может добавить свой текст и вывести его прямо на этот экран.'
-              : 'Уточните название песни вручную или вставьте готовый текст (поддерживается формат LRC).'}
+          <p className="text-xs text-[#A6A6AE] max-w-md leading-relaxed">
+            Уточните название песни вручную или вставьте готовый текст (поддерживается формат LRC).
           </p>
           {mode === 'inline' ? (
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -395,7 +413,7 @@ export function KaraokeInsert({
                   setShowSearchBar(true);
                   setShowPasteBox(false);
                 }}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#E5A94C] hover:bg-[#ECB96A] text-[#161513] text-xs font-semibold transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] text-[#0B0B0D] text-xs font-semibold transition-colors whitespace-nowrap"
               >
                 <Search className="w-4 h-4" strokeWidth={1.5} />
                 Уточнить песню
@@ -406,7 +424,7 @@ export function KaraokeInsert({
                   setShowPasteBox(true);
                   setShowSearchBar(false);
                 }}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#262421] hover:bg-[#312E2A] border border-[#EFE9DE]/[0.08] text-xs font-medium text-[#EFE9DE] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
               >
                 <FileText className="w-4 h-4" strokeWidth={1.5} />
                 Вставить текст
@@ -433,11 +451,10 @@ export function KaraokeInsert({
         return (
           <div className="h-full flex flex-col items-center justify-center text-center gap-4 px-2 sm:px-4">
             {introCountdownSec !== null ? (
-              <div className="px-4 py-1.5 rounded-lg bg-[#12110F]/60 border border-[#EFE9DE]/[0.1] text-xs text-[#AAA398]">
-                Вступление ·{' '}
+              <div className="px-3.5 py-1 rounded-full bg-[#060607]/60 border border-[#F5F5F7]/[0.1] text-xs">
                 <span
                   className="font-mono tabular-nums font-semibold"
-                  style={{ color: accentColor || '#E5A94C' }}
+                  style={{ color: accentColor || '#F5F5F7' }}
                 >
                   {formatTime(introCountdownSec)}
                 </span>
@@ -445,16 +462,16 @@ export function KaraokeInsert({
             ) : null}
 
             {prevLine && !compact ? (
-              <p className="text-xs sm:text-sm text-[#918B80]/80 line-clamp-1 max-w-xl">
+              <p className="text-xs sm:text-sm text-[#7C7C85]/80 line-clamp-1 max-w-xl">
                 {prevLine.text}
               </p>
             ) : null}
 
             <div
-              className={`w-full max-w-2xl rounded-2xl bg-[#12110F]/65 border px-4 ${
+              className={`w-full max-w-2xl rounded-3xl bg-[#060607]/65 border px-4 ${
                 compact ? 'py-3' : 'py-5 sm:px-6'
               }`}
-              style={{ borderColor: accentColor ? `${accentColor}44` : 'rgba(229,169,76,0.32)' }}
+              style={{ borderColor: accentColor ? `${accentColor}44` : 'rgba(245,245,247,0.22)' }}
             >
               {activeLine ? (
                 <p
@@ -467,7 +484,7 @@ export function KaraokeInsert({
                 </p>
               ) : (
                 <p
-                  className={`font-[var(--font-display)] font-medium text-[#AAA398] ${
+                  className={`font-[var(--font-display)] font-medium text-[#A6A6AE] ${
                     compact ? 'text-sm' : 'text-lg sm:text-xl'
                   }`}
                 >
@@ -478,7 +495,7 @@ export function KaraokeInsert({
 
             {nextLine ? (
               <p
-                className={`font-[var(--font-display)] font-medium text-[#AAA398] max-w-xl line-clamp-2 ${
+                className={`font-[var(--font-display)] font-medium text-[#A6A6AE] max-w-xl line-clamp-2 ${
                   compact ? 'text-xs' : 'text-base sm:text-lg'
                 }`}
               >
@@ -500,17 +517,28 @@ export function KaraokeInsert({
       return (
         <div className="relative h-full flex flex-col">
           {introCountdownSec !== null ? (
-            <div className="mb-3 flex items-center justify-between gap-3 px-4 py-2 rounded-lg bg-[#E5A94C]/12 border border-[#E5A94C]/28 text-xs shrink-0">
-              <span className="text-[#F4D19B]">
-                Вступление · первая строка через{' '}
-                <span className="font-mono tabular-nums font-semibold text-[#E5A94C]">
+            mode === 'screen' ? (
+              <div className="mb-2 flex justify-center shrink-0">
+                <span
+                  className="px-3 py-1 rounded-full bg-[#060607]/60 border border-[#F5F5F7]/[0.1] font-mono tabular-nums text-xs font-semibold"
+                  style={{ color: accentColor || '#F5F5F7' }}
+                >
                   {formatTime(introCountdownSec)}
                 </span>
-              </span>
-              <span className="text-[#AAA398] truncate max-w-[50%]">
-                «{lyrics.lines[0].text}»
-              </span>
-            </div>
+              </div>
+            ) : (
+              <div className="mb-3 flex items-center justify-between gap-3 px-4 py-2 rounded-xl bg-[#F5F5F7]/12 border border-[#F5F5F7]/28 text-xs shrink-0">
+                <span className="text-[#FFFFFF]">
+                  Вступление · первая строка через{' '}
+                  <span className="font-mono tabular-nums font-semibold text-[#F5F5F7]">
+                    {formatTime(introCountdownSec)}
+                  </span>
+                </span>
+                <span className="text-[#A6A6AE] truncate max-w-[50%]">
+                  «{lyrics.lines[0].text}»
+                </span>
+              </div>
+            )
           ) : null}
 
           <div
@@ -544,7 +572,7 @@ export function KaraokeInsert({
                   } as CSSProperties)
                 : undefined;
 
-              const activeNeonBorder = accentColor || '#E5A94C';
+              const activeNeonBorder = accentColor || '#F5F5F7';
 
               return (
                 <button
@@ -564,7 +592,7 @@ export function KaraokeInsert({
                       ? {
                           borderLeftColor: isActive
                             ? activeNeonBorder
-                            : 'rgba(239,233,222,0.1)',
+                            : 'rgba(245,245,247,0.1)',
                         }
                       : isNeonStageStyle && isActive
                         ? {
@@ -573,7 +601,7 @@ export function KaraokeInsert({
                           }
                         : isTypewriterStyle && isActive
                           ? {
-                              backgroundColor: 'rgba(239,233,222,0.05)',
+                              backgroundColor: 'rgba(245,245,247,0.05)',
                               borderColor: `${activeNeonBorder}55`,
                             }
                           : undefined
@@ -581,10 +609,10 @@ export function KaraokeInsert({
                   className={`block w-full transition-opacity duration-200 ${
                     isBookStyle
                       ? `border-l-2 pl-4 pr-2 py-1.5 rounded-r-lg text-left ${
-                          isActive ? 'bg-[#EFE9DE]/[0.04]' : ''
+                          isActive ? 'bg-[#F5F5F7]/[0.04]' : ''
                         }`
                       : isNeonStageStyle
-                        ? `rounded-2xl border px-4 py-2 text-center ${
+                        ? `rounded-3xl border px-4 py-2 text-center ${
                             isActive
                               ? isPlaying
                                 ? 'beat-pump'
@@ -592,17 +620,17 @@ export function KaraokeInsert({
                               : 'border-transparent'
                           }`
                         : isTypewriterStyle
-                          ? `rounded-lg border px-3 py-1.5 text-left ${
+                          ? `rounded-xl border px-3 py-1.5 text-left ${
                               isActive ? '' : 'border-transparent'
                             }`
-                          : `rounded-lg px-2 py-1 ${isCenteredFocus ? 'text-center' : 'text-left'}`
-                  } ${canSeek ? 'hover:bg-[#EFE9DE]/[0.04]' : 'cursor-default'}`}
+                          : `rounded-xl px-2 py-1 ${isCenteredFocus ? 'text-center' : 'text-left'}`
+                  } ${canSeek ? 'hover:bg-[#F5F5F7]/[0.04]' : 'cursor-default'}`}
                 >
                   {isTypewriterStyle ? (
                     <span className="flex items-baseline gap-2.5 min-w-0 font-mono">
                       <span
                         className="text-xs tabular-nums shrink-0 opacity-75"
-                        style={{ color: isActive ? activeNeonBorder : '#918B80' }}
+                        style={{ color: isActive ? activeNeonBorder : '#7C7C85' }}
                       >
                         {formatTime(line.time)}
                       </span>
@@ -614,10 +642,10 @@ export function KaraokeInsert({
                               ? 'text-sm sm:text-base font-semibold karaoke-active-sweep'
                               : 'text-base sm:text-xl font-semibold karaoke-active-sweep'
                             : isNext
-                              ? 'text-xs sm:text-sm text-[#EFE9DE]/80'
+                              ? 'text-xs sm:text-sm text-[#F5F5F7]/80'
                               : isPast
-                                ? 'text-xs text-[#918B80]/60'
-                                : 'text-xs sm:text-sm text-[#AAA398]/75'
+                                ? 'text-xs text-[#7C7C85]/60'
+                                : 'text-xs sm:text-sm text-[#A6A6AE]/75'
                         }`}
                       >
                         {isActive ? '▸ ' : ''}
@@ -640,22 +668,22 @@ export function KaraokeInsert({
                                     : 'text-xl sm:text-2xl xl:text-3xl font-semibold tracking-tight karaoke-active-sweep'
                               : isNext
                                 ? mode === 'stage'
-                                  ? 'text-xl sm:text-2xl lg:text-3xl font-medium text-[#EFE9DE]/75'
+                                  ? 'text-xl sm:text-2xl lg:text-3xl font-medium text-[#F5F5F7]/75'
                                   : isBookStyle
-                                    ? 'text-base sm:text-lg font-medium text-[#EFE9DE]/80'
-                                    : 'text-lg sm:text-xl font-medium text-[#EFE9DE]/75'
+                                    ? 'text-base sm:text-lg font-medium text-[#F5F5F7]/80'
+                                    : 'text-lg sm:text-xl font-medium text-[#F5F5F7]/75'
                                 : isPast
-                                  ? 'text-base sm:text-lg font-normal text-[#918B80]/60'
-                                  : 'text-base sm:text-lg font-normal text-[#AAA398]/70'
+                                  ? 'text-base sm:text-lg font-normal text-[#7C7C85]/60'
+                                  : 'text-base sm:text-lg font-normal text-[#A6A6AE]/70'
                             : isActive
                               ? compact
                                 ? 'text-base sm:text-lg font-semibold karaoke-active-sweep'
                                 : 'text-lg sm:text-xl font-semibold karaoke-active-sweep'
                               : isNext
-                                ? 'text-sm font-medium text-[#EFE9DE]/80'
+                                ? 'text-sm font-medium text-[#F5F5F7]/80'
                                 : isPast
-                                  ? 'text-xs sm:text-sm font-normal text-[#918B80]/60'
-                                  : 'text-xs sm:text-sm font-normal text-[#AAA398]/75'
+                                  ? 'text-xs sm:text-sm font-normal text-[#7C7C85]/60'
+                                  : 'text-xs sm:text-sm font-normal text-[#A6A6AE]/75'
                         }`}
                       >
                         {line.text}
@@ -681,7 +709,7 @@ export function KaraokeInsert({
               <button
                 type="button"
                 onClick={handleRecenter}
-                className="h-8 px-3 rounded-lg bg-[#262421] hover:bg-[#312E2A] border border-[#EFE9DE]/[0.12] text-xs font-medium text-[#E5A94C] transition-colors whitespace-nowrap"
+                className="h-8 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.12] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
               >
                 К текущей строке
               </button>
@@ -714,9 +742,9 @@ export function KaraokeInsert({
           ) : mode === 'screen' && lyricsStyle === 'typewriter' ? (
             <p
               key={`plain-${idx}`}
-              className="font-mono text-sm sm:text-base text-[#EFE9DE]/90 leading-relaxed flex items-baseline gap-3"
+              className="font-mono text-sm sm:text-base text-[#F5F5F7]/90 leading-relaxed flex items-baseline gap-3"
             >
-              <span className="text-xs tabular-nums text-[#918B80] w-6 shrink-0">
+              <span className="text-xs tabular-nums text-[#7C7C85] w-6 shrink-0">
                 {idx + 1}
               </span>
               <span>{line}</span>
@@ -726,19 +754,19 @@ export function KaraokeInsert({
               key={`plain-${idx}`}
               style={
                 mode === 'screen' && lyricsStyle === 'book'
-                  ? { borderLeftColor: accentColor ? `${accentColor}44` : 'rgba(229,169,76,0.32)' }
+                  ? { borderLeftColor: accentColor ? `${accentColor}44` : 'rgba(245,245,247,0.22)' }
                   : undefined
               }
               className={
                 isLarge
                   ? `${
                       mode === 'screen' && (lyricsStyle === 'cinema' || lyricsStyle === 'neon-stage')
-                        ? 'text-xl sm:text-2xl font-semibold text-[#EFE9DE]'
+                        ? 'text-xl sm:text-2xl font-semibold text-[#F5F5F7]'
                         : mode === 'screen' && lyricsStyle === 'book'
-                          ? 'text-base sm:text-xl font-medium text-[#EFE9DE]/90 border-l-2 pl-3'
-                          : 'text-lg sm:text-2xl font-medium text-[#EFE9DE]/90'
+                          ? 'text-base sm:text-xl font-medium text-[#F5F5F7]/90 border-l-2 pl-3'
+                          : 'text-lg sm:text-2xl font-medium text-[#F5F5F7]/90'
                     } leading-relaxed font-[var(--font-display)]`
-                  : 'text-sm sm:text-[15px] text-[#EFE9DE]/90 leading-relaxed'
+                  : 'text-sm sm:text-[15px] text-[#F5F5F7]/90 leading-relaxed'
               }
             >
               {line}
@@ -749,44 +777,11 @@ export function KaraokeInsert({
     );
   };
 
-  // Dedicated ScreenView embedded column variant (clean, respects window theme)
+  // Dedicated ScreenView embedded column variant (pure lyrics block, zero extra header chrome)
   if (variant === 'screen') {
     return (
       <div className="h-full flex flex-col min-h-0">
-        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#EFE9DE]/[0.08] shrink-0">
-          <div className="flex items-center gap-2 text-xs text-[#AAA398] min-w-0">
-            <Mic
-              className="w-4 h-4 shrink-0"
-              strokeWidth={1.5}
-              style={{ color: accentColor || '#E5A94C' }}
-            />
-            <span className="font-semibold text-[#EFE9DE] whitespace-nowrap">Караоке-текст</span>
-            {!compact ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="truncate">
-                  {activeCustomLyrics
-                    ? 'Выведен модератором'
-                    : lyrics?.synced
-                      ? 'Синхронизирован'
-                      : lyrics?.found
-                        ? 'Текст песни'
-                        : 'Ожидание'}
-                </span>
-              </>
-            ) : null}
-          </div>
-          {offsetSec !== 0 && lyrics?.synced ? (
-            <span
-              className="text-xs font-mono tabular-nums whitespace-nowrap shrink-0"
-              style={{ color: accentSoftColor || '#F4D19B' }}
-            >
-              {offsetSec > 0 ? '+' : ''}
-              {offsetSec.toFixed(1)}с
-            </span>
-          ) : null}
-        </div>
-        <div className="flex-1 min-h-0 pt-2">{renderLyricsBody('screen')}</div>
+        <div className="flex-1 min-h-0">{renderLyricsBody('screen')}</div>
       </div>
     );
   }
@@ -795,11 +790,11 @@ export function KaraokeInsert({
 
   return (
     <>
-      <div className="pt-4 border-t border-[#EFE9DE]/[0.08] space-y-3">
+      <div className="pt-4 border-t border-[#F5F5F7]/[0.08] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#AAA398] min-w-0">
-            <Mic className="w-4 h-4 text-[#E5A94C] shrink-0" strokeWidth={1.5} />
-            <span className="font-semibold text-[#EFE9DE]">Караоке-текст</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#A6A6AE] min-w-0">
+            <Mic className="w-4 h-4 text-[#F5F5F7] shrink-0" strokeWidth={1.5} />
+            <span className="font-semibold text-[#F5F5F7]">Караоке-текст</span>
             <span aria-hidden="true">·</span>
             <span>
               {activeCustomLyrics
@@ -819,14 +814,14 @@ export function KaraokeInsert({
           <div className="flex flex-wrap items-center gap-2">
             {lyrics?.synced ? (
               <div
-                className="inline-flex items-center rounded-lg bg-[#12110F] border border-[#EFE9DE]/[0.08] overflow-hidden"
+                className="inline-flex items-center rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.08] overflow-hidden"
                 title="Сдвинуть текст раньше или позже"
               >
                 <button
                   type="button"
                   onClick={() => updateOffset(offsetSec - 0.5)}
                   aria-label="Сдвинуть текст позже"
-                  className="h-8 px-2 text-[#AAA398] hover:text-[#EFE9DE] hover:bg-[#262421] transition-colors"
+                  className="h-8 px-2 text-[#A6A6AE] hover:text-[#F5F5F7] hover:bg-[#1C1C20] transition-colors"
                 >
                   <Minus className="w-3.5 h-3.5" strokeWidth={1.5} />
                 </button>
@@ -834,7 +829,7 @@ export function KaraokeInsert({
                   type="button"
                   onClick={() => updateOffset(0)}
                   title="Сбросить сдвиг"
-                  className="px-2 h-8 text-xs font-mono tabular-nums text-[#EFE9DE] hover:text-[#E5A94C] transition-colors min-w-[54px] text-center"
+                  className="px-2 h-8 text-xs font-mono tabular-nums text-[#F5F5F7] hover:text-[#F5F5F7] transition-colors min-w-[54px] text-center"
                 >
                   {offsetSec === 0 ? '0.0с' : `${offsetSec > 0 ? '+' : ''}${offsetSec.toFixed(1)}с`}
                 </button>
@@ -842,7 +837,7 @@ export function KaraokeInsert({
                   type="button"
                   onClick={() => updateOffset(offsetSec + 0.5)}
                   aria-label="Сдвинуть текст раньше"
-                  className="h-8 px-2 text-[#AAA398] hover:text-[#EFE9DE] hover:bg-[#262421] transition-colors"
+                  className="h-8 px-2 text-[#A6A6AE] hover:text-[#F5F5F7] hover:bg-[#1C1C20] transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
                 </button>
@@ -855,10 +850,10 @@ export function KaraokeInsert({
                 setShowSearchBar((s) => !s);
                 setShowPasteBox(false);
               }}
-              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
                 showSearchBar
-                  ? 'bg-[#E5A94C]/15 border-[#E5A94C]/40 text-[#F4D19B]'
-                  : 'bg-[#262421] hover:bg-[#312E2A] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
+                  ? 'bg-[#F5F5F7]/15 border-[#F5F5F7]/40 text-[#FFFFFF]'
+                  : 'bg-[#1C1C20] hover:bg-[#26262C] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
               }`}
             >
               <Search className="w-4 h-4" strokeWidth={1.5} />
@@ -871,10 +866,10 @@ export function KaraokeInsert({
                 setShowPasteBox((s) => !s);
                 setShowSearchBar(false);
               }}
-              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
                 showPasteBox
-                  ? 'bg-[#E5A94C]/15 border-[#E5A94C]/40 text-[#F4D19B]'
-                  : 'bg-[#262421] hover:bg-[#312E2A] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
+                  ? 'bg-[#F5F5F7]/15 border-[#F5F5F7]/40 text-[#FFFFFF]'
+                  : 'bg-[#1C1C20] hover:bg-[#26262C] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
               }`}
             >
               <FileText className="w-4 h-4" strokeWidth={1.5} />
@@ -884,9 +879,9 @@ export function KaraokeInsert({
             <button
               type="button"
               onClick={() => setFullscreen(true)}
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#262421] hover:bg-[#312E2A] border border-[#EFE9DE]/[0.1] text-xs font-medium text-[#EFE9DE] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.1] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
             >
-              <Maximize2 className="w-4 h-4 text-[#E5A94C]" strokeWidth={1.5} />
+              <Maximize2 className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
               На экран
             </button>
           </div>
@@ -899,12 +894,12 @@ export function KaraokeInsert({
               value={customQuery}
               onChange={(e) => setCustomQuery(e.target.value)}
               placeholder="Исполнитель — название песни"
-              className="flex-1 h-9 px-3 rounded-lg bg-[#12110F] border border-[#EFE9DE]/[0.1] focus:border-[#E5A94C]/70 focus:outline-none text-xs text-[#EFE9DE] placeholder:text-[#918B80]"
+              className="flex-1 h-9 px-3 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.1] focus:border-[#F5F5F7]/70 focus:outline-none text-xs text-[#F5F5F7] placeholder:text-[#7C7C85]"
             />
             <button
               type="submit"
               disabled={loading || customQuery.trim().length < 2}
-              className="h-9 px-4 rounded-lg bg-[#E5A94C] hover:bg-[#ECB96A] disabled:opacity-40 text-[#161513] font-semibold text-xs whitespace-nowrap"
+              className="h-9 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] disabled:opacity-40 text-[#0B0B0D] font-semibold text-xs whitespace-nowrap"
             >
               Найти текст
             </button>
@@ -918,20 +913,20 @@ export function KaraokeInsert({
               value={pasteDraft}
               onChange={(e) => setPasteDraft(e.target.value)}
               placeholder="Вставьте обычный текст песни или строки LRC с таймкодами, например: [00:15.20] Первая строка"
-              className="w-full px-3 py-2.5 rounded-lg bg-[#12110F] border border-[#EFE9DE]/[0.1] focus:border-[#E5A94C]/70 focus:outline-none text-xs text-[#EFE9DE] placeholder:text-[#918B80] resize-y"
+              className="w-full px-3 py-2.5 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.1] focus:border-[#F5F5F7]/70 focus:outline-none text-xs text-[#F5F5F7] placeholder:text-[#7C7C85] resize-y"
             />
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowPasteBox(false)}
-                className="h-8 px-3 rounded-lg bg-[#262421] hover:bg-[#312E2A] text-xs text-[#AAA398] hover:text-[#EFE9DE]"
+                className="h-8 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] text-xs text-[#A6A6AE] hover:text-[#F5F5F7]"
               >
                 Отмена
               </button>
               <button
                 type="submit"
                 disabled={!pasteDraft.trim()}
-                className="h-8 px-4 rounded-lg bg-[#E5A94C] hover:bg-[#ECB96A] disabled:opacity-40 text-[#161513] font-semibold text-xs whitespace-nowrap"
+                className="h-8 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] disabled:opacity-40 text-[#0B0B0D] font-semibold text-xs whitespace-nowrap"
               >
                 Показать в караоке
               </button>
@@ -939,7 +934,7 @@ export function KaraokeInsert({
           </form>
         ) : null}
 
-        <div className="rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.08] px-3 py-2">
+        <div className="rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] px-3 py-2">
           {renderLyricsBody('inline')}
         </div>
       </div>
@@ -950,7 +945,7 @@ export function KaraokeInsert({
           role="dialog"
           aria-modal="true"
           aria-label="Полноэкранный режим караоке"
-          className="fixed inset-0 z-50 bg-[#12110F] text-[#EFE9DE] flex flex-col overflow-hidden"
+          className="fixed inset-0 z-50 bg-[#060607] text-[#F5F5F7] flex flex-col overflow-hidden"
         >
           {track.thumbnailUrl && isSafeHttpUrl(track.thumbnailUrl) ? (
             <div
@@ -963,16 +958,16 @@ export function KaraokeInsert({
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover blur-2xl scale-105"
               />
-              <div className="absolute inset-0 bg-gradient-to-b from-[#12110F]/80 via-[#12110F]/65 to-[#12110F]" />
+              <div className="absolute inset-0 bg-gradient-to-b from-[#060607]/80 via-[#060607]/65 to-[#060607]" />
             </div>
           ) : null}
 
-          <header className="relative z-10 px-5 sm:px-8 h-16 border-b border-[#EFE9DE]/[0.08] flex items-center justify-between gap-4 shrink-0">
+          <header className="relative z-10 px-5 sm:px-8 h-16 border-b border-[#F5F5F7]/[0.08] flex items-center justify-between gap-4 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
-              <TrackCover src={track.thumbnailUrl} alt={track.title} className="w-10 h-10 rounded-lg" />
+              <TrackCover src={track.thumbnailUrl} alt={track.title} className="w-10 h-10 rounded-xl" />
               <div className="min-w-0">
-                <p className="text-sm sm:text-base font-semibold text-[#EFE9DE] truncate">{track.title}</p>
-                <p className="text-xs text-[#AAA398] truncate">
+                <p className="text-sm sm:text-base font-semibold text-[#F5F5F7] truncate">{track.title}</p>
+                <p className="text-xs text-[#A6A6AE] truncate">
                   {track.artist} · Режим караоке
                 </p>
               </div>
@@ -980,19 +975,19 @@ export function KaraokeInsert({
 
             <div className="flex items-center gap-2 shrink-0">
               {lyrics?.synced ? (
-                <div className="hidden sm:inline-flex items-center rounded-lg bg-[#1C1A18] border border-[#EFE9DE]/[0.1] overflow-hidden">
+                <div className="hidden sm:inline-flex items-center rounded-xl bg-[#131316] border border-[#F5F5F7]/[0.1] overflow-hidden">
                   <button
                     type="button"
                     onClick={() => updateOffset(offsetSec - 0.5)}
                     aria-label="Сдвинуть текст позже"
-                    className="h-9 px-2.5 text-[#AAA398] hover:text-[#EFE9DE] hover:bg-[#262421]"
+                    className="h-9 px-2.5 text-[#A6A6AE] hover:text-[#F5F5F7] hover:bg-[#1C1C20]"
                   >
                     <Minus className="w-4 h-4" strokeWidth={1.5} />
                   </button>
                   <button
                     type="button"
                     onClick={() => updateOffset(0)}
-                    className="px-2.5 h-9 text-xs font-mono tabular-nums text-[#EFE9DE] hover:text-[#E5A94C] min-w-[58px] text-center"
+                    className="px-2.5 h-9 text-xs font-mono tabular-nums text-[#F5F5F7] hover:text-[#F5F5F7] min-w-[58px] text-center"
                   >
                     {offsetSec === 0 ? '0.0с' : `${offsetSec > 0 ? '+' : ''}${offsetSec.toFixed(1)}с`}
                   </button>
@@ -1000,7 +995,7 @@ export function KaraokeInsert({
                     type="button"
                     onClick={() => updateOffset(offsetSec + 0.5)}
                     aria-label="Сдвинуть текст раньше"
-                    className="h-9 px-2.5 text-[#AAA398] hover:text-[#EFE9DE] hover:bg-[#262421]"
+                    className="h-9 px-2.5 text-[#A6A6AE] hover:text-[#F5F5F7] hover:bg-[#1C1C20]"
                   >
                     <Plus className="w-4 h-4" strokeWidth={1.5} />
                   </button>
@@ -1012,7 +1007,7 @@ export function KaraokeInsert({
                   type="button"
                   onClick={() => updateOffset(0)}
                   aria-label="Сбросить сдвиг"
-                  className="sm:hidden w-9 h-9 rounded-lg bg-[#262421] text-[#E5A94C] flex items-center justify-center"
+                  className="sm:hidden w-9 h-9 rounded-xl bg-[#1C1C20] text-[#F5F5F7] flex items-center justify-center"
                 >
                   <RotateCcw className="w-4 h-4" strokeWidth={1.5} />
                 </button>
@@ -1021,7 +1016,7 @@ export function KaraokeInsert({
               <button
                 type="button"
                 onClick={() => setFullscreen(false)}
-                className="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-[#262421] hover:bg-[#312E2A] border border-[#EFE9DE]/[0.1] text-xs font-medium text-[#EFE9DE] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 h-9 px-4 rounded-2xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.1] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
               >
                 <X className="w-4 h-4" strokeWidth={1.5} />
                 Закрыть
@@ -1033,17 +1028,17 @@ export function KaraokeInsert({
             {renderLyricsBody('stage')}
           </div>
 
-          <footer className="relative z-10 px-5 sm:px-8 py-4 border-t border-[#EFE9DE]/[0.08] bg-[#161513]/92 backdrop-blur-md shrink-0">
+          <footer className="relative z-10 px-5 sm:px-8 py-4 border-t border-[#F5F5F7]/[0.08] bg-[#0B0B0D]/92 backdrop-blur-md shrink-0">
             <div className="max-w-4xl mx-auto space-y-3">
               {canSeek ? (
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-mono tabular-nums text-[#AAA398] w-11">
+                  <span className="text-xs font-mono tabular-nums text-[#A6A6AE] w-11">
                     {formatTime(currentTime)}
                   </span>
                   <div className="relative flex-1 h-5 flex items-center">
-                    <div className="w-full h-1.5 rounded-full bg-[#EFE9DE]/[0.14] overflow-hidden pointer-events-none">
+                    <div className="w-full h-1.5 rounded-full bg-[#F5F5F7]/[0.14] overflow-hidden pointer-events-none">
                       <div
-                        className="h-full w-full bg-[#E5A94C] rounded-full origin-left will-change-transform"
+                        className="h-full w-full bg-[#F5F5F7] rounded-full origin-left will-change-transform"
                         style={{ transform: `scaleX(${progressRatio})` }}
                       />
                     </div>
@@ -1058,7 +1053,7 @@ export function KaraokeInsert({
                       className="console-range console-range-overlay absolute inset-0 w-full"
                     />
                   </div>
-                  <span className="text-xs font-mono tabular-nums text-[#AAA398] w-11 text-right">
+                  <span className="text-xs font-mono tabular-nums text-[#A6A6AE] w-11 text-right">
                     {duration > 0 ? formatTime(duration) : track.durationText || '—:—'}
                   </span>
                 </div>
@@ -1069,7 +1064,7 @@ export function KaraokeInsert({
                   type="button"
                   onClick={onSkipPrev}
                   aria-label="Предыдущий трек или сначала"
-                  className="w-10 h-10 rounded-xl bg-[#262421] hover:bg-[#312E2A] text-[#EFE9DE] flex items-center justify-center transition-colors"
+                  className="w-10 h-10 rounded-2xl bg-[#1C1C20] hover:bg-[#26262C] text-[#F5F5F7] flex items-center justify-center transition-colors"
                 >
                   <SkipBack className="w-4 h-4" strokeWidth={1.5} />
                 </button>
@@ -1078,7 +1073,7 @@ export function KaraokeInsert({
                     type="button"
                     onClick={onTogglePlay}
                     aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-                    className="w-12 h-12 rounded-full bg-[#E5A94C] hover:bg-[#ECB96A] text-[#161513] flex items-center justify-center transition-colors"
+                    className="w-12 h-12 rounded-full bg-[#F5F5F7] hover:bg-[#FFFFFF] text-[#0B0B0D] flex items-center justify-center transition-colors"
                   >
                     {isPlaying ? (
                       <Pause className="w-5 h-5 fill-current" strokeWidth={1.5} />
@@ -1090,7 +1085,7 @@ export function KaraokeInsert({
                 <button
                   type="button"
                   onClick={onSkipNext}
-                  className="inline-flex items-center gap-2 px-4 h-10 rounded-xl bg-[#262421] hover:bg-[#312E2A] text-xs font-medium text-[#EFE9DE] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-4 h-10 rounded-2xl bg-[#1C1C20] hover:bg-[#26262C] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
                 >
                   <SkipForward className="w-4 h-4" strokeWidth={1.5} />
                   {queueLength > 0 ? `Далее (${queueLength})` : 'Следующий'}

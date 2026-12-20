@@ -63,7 +63,7 @@ export function hexToRgb(hex: string): { r: number; g: number; b: number } | nul
   };
 }
 
-export function rgbaFromHex(hex: string, alpha: number, fallback = 'rgba(45, 212, 191, 0.22)'): string {
+export function rgbaFromHex(hex: string, alpha: number, fallback = 'rgba(245, 245, 247, 0.22)'): string {
   const rgb = hexToRgb(hex);
   if (!rgb) return fallback;
   return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${Math.max(0, Math.min(1, alpha))})`;
@@ -85,7 +85,13 @@ export function mixHex(hexA: string, hexB: string, ratioB: number): string {
 /** Rotate hue approximately by shifting RGB channels gently to produce a harmonious secondary color */
 export function deriveSecondaryAccent(accentHex: string): string {
   const rgb = hexToRgb(accentHex);
-  if (!rgb) return '#38BDF8';
+  if (!rgb) return '#A6A6AE';
+  // Keep grayscale / monochrome accents strictly monochrome instead of tinting them
+  const maxC = Math.max(rgb.r, rgb.g, rgb.b);
+  const minC = Math.min(rgb.r, rgb.g, rgb.b);
+  if (maxC - minC <= 18) {
+    return maxC > 140 ? mixHex(accentHex, '#7C7C85', 0.42) : mixHex(accentHex, '#F5F5F7', 0.35);
+  }
   // Softly blend toward a shifted channel order so secondary is vibrant and distinct
   const shifted = `#${Math.round(rgb.g * 0.65 + rgb.r * 0.35)
     .toString(16)

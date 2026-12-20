@@ -269,7 +269,7 @@ export function HostPlayer({
         <div
           className={
             isDeckAVisible
-              ? 'mx-6 mt-6 aspect-video rounded-xl overflow-hidden bg-black border border-[#EFE9DE]/[0.10]'
+              ? 'mx-6 mt-6 aspect-video rounded-2xl overflow-hidden bg-black border border-[#F5F5F7]/[0.10]'
               : 'fixed -left-[9999px] top-0 w-[320px] h-[180px] pointer-events-none'
           }
         >
@@ -278,7 +278,7 @@ export function HostPlayer({
         <div
           className={
             isDeckBVisible
-              ? 'mx-6 mt-6 aspect-video rounded-xl overflow-hidden bg-black border border-[#EFE9DE]/[0.10]'
+              ? 'mx-6 mt-6 aspect-video rounded-2xl overflow-hidden bg-black border border-[#F5F5F7]/[0.10]'
               : 'fixed -left-[9999px] top-0 w-[320px] h-[180px] pointer-events-none'
           }
         >
@@ -344,12 +344,12 @@ export function HostPlayer({
   };
 
   return (
-    <section className="rounded-2xl bg-[#1C1A18] border border-[#EFE9DE]/[0.08] overflow-hidden relative">
+    <section className="rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] overflow-hidden relative">
       {renderLocalEngineMounts()}
       {!track ? (
         <div className="p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center gap-6">
-            <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden border border-[#EFE9DE]/[0.08] shrink-0 bg-[#12110F]">
+            <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border border-[#F5F5F7]/[0.08] shrink-0 bg-[#060607]">
               <img
                 src={FALLBACK_DECK_ART}
                 alt="Плеер модератора"
@@ -360,27 +360,27 @@ export function HostPlayer({
             </div>
 
             <div className="min-w-0 flex-1 space-y-2">
-              <p className="text-xs text-[#E5A94C]">
+              <p className="text-xs text-[#F5F5F7]">
                 {remoteScreenActive
                   ? 'Экран подключён · звук пойдёт на второй экран'
                   : 'Плеер готов · предзагрузка следующего трека включена'}
               </p>
-              <h2 className="text-xl sm:text-2xl font-medium text-[#EFE9DE] leading-snug">
+              <h2 className="text-xl sm:text-2xl font-medium text-[#F5F5F7] leading-snug">
                 Включите первый трек или покажите QR гостям
               </h2>
-              <p className="text-sm text-[#AAA398] leading-relaxed max-w-lg">
+              <p className="text-sm text-[#A6A6AE] leading-relaxed max-w-lg">
                 Следующая песня из очереди загружается заранее в фоне, поэтому переключение происходит без паузы
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#EFE9DE]/[0.08]">
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#F5F5F7]/[0.08]">
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 disabled
                 aria-label="Предыдущий трек"
-                className="w-10 h-10 rounded-lg bg-[#262421] text-[#918B80] flex items-center justify-center opacity-45"
+                className="w-10 h-10 rounded-xl bg-[#1C1C20] text-[#7C7C85] flex items-center justify-center opacity-45"
               >
                 <SkipBack className="w-4 h-4" strokeWidth={1.5} />
               </button>
@@ -388,7 +388,7 @@ export function HostPlayer({
                 type="button"
                 onClick={onOpenAddModal}
                 aria-label="Выбрать и включить трек"
-                className="w-12 h-12 rounded-full bg-[#E5A94C] hover:bg-[#ECB96A] active:scale-[0.97] text-[#161513] flex items-center justify-center transition-[background-color,transform] duration-150 shrink-0"
+                className="w-12 h-12 rounded-full bg-[#F5F5F7] hover:bg-[#FFFFFF] active:scale-[0.97] text-[#0B0B0D] flex items-center justify-center transition-[background-color,transform] duration-150 shrink-0"
               >
                 <Play className="w-5 h-5 fill-current ml-0.5" strokeWidth={1.5} />
               </button>
@@ -396,7 +396,7 @@ export function HostPlayer({
                 type="button"
                 disabled
                 aria-label="Следующий трек"
-                className="w-10 h-10 rounded-lg bg-[#262421] text-[#918B80] flex items-center justify-center opacity-45"
+                className="w-10 h-10 rounded-xl bg-[#1C1C20] text-[#7C7C85] flex items-center justify-center opacity-45"
               >
                 <SkipForward className="w-4 h-4" strokeWidth={1.5} />
               </button>
@@ -406,7 +406,7 @@ export function HostPlayer({
               <button
                 type="button"
                 onClick={onOpenAddModal}
-                className="h-10 inline-flex items-center gap-2 px-4 rounded-lg bg-[#E5A94C] hover:bg-[#ECB96A] active:scale-[0.98] text-[#161513] font-medium text-xs transition-[background-color,transform] duration-150 whitespace-nowrap shrink-0"
+                className="h-10 inline-flex items-center gap-2 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] active:scale-[0.98] text-[#0B0B0D] font-medium text-xs transition-[background-color,transform] duration-150 whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4" strokeWidth={1.5} />
                 Найти или добавить трек
@@ -414,9 +414,9 @@ export function HostPlayer({
               <button
                 type="button"
                 onClick={onOpenQrModal}
-                className="h-10 inline-flex items-center gap-2 px-4 rounded-lg bg-[#262421] hover:bg-[#312E2A] border border-[#EFE9DE]/[0.10] shadow-[inset_0_1px_0_rgba(239,233,222,0.10)] text-[#EFE9DE] font-medium text-xs transition-colors duration-150 whitespace-nowrap shrink-0"
+                className="h-10 inline-flex items-center gap-2 px-4 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.10] shadow-[inset_0_1px_0_rgba(245,245,247,0.10)] text-[#F5F5F7] font-medium text-xs transition-colors duration-150 whitespace-nowrap shrink-0"
               >
-                <QrCode className="w-4 h-4 text-[#AAA398]" strokeWidth={1.5} />
+                <QrCode className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
                 QR на экран
               </button>
             </div>
@@ -430,27 +430,27 @@ export function HostPlayer({
               <TrackCover
                 src={track.thumbnailUrl}
                 alt={track.title}
-                className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl border border-[#EFE9DE]/[0.08]"
+                className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl border border-[#F5F5F7]/[0.08]"
               />
               {isPlaying ? (
                 <div
                   aria-hidden="true"
-                  className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-[#12110F]/90 flex items-end gap-1 h-7"
+                  className="absolute bottom-2 right-2 px-2 py-1 rounded-full bg-[#060607]/90 flex items-end gap-1 h-7"
                 >
                   <span
-                    className="eq-bar w-[3px] h-3.5 rounded-full bg-[#E5A94C]"
+                    className="eq-bar w-[3px] h-3.5 rounded-full bg-[#F5F5F7]"
                     style={{ animationDelay: '0ms' }}
                   />
                   <span
-                    className="eq-bar w-[3px] h-4 rounded-full bg-[#E5A94C]"
+                    className="eq-bar w-[3px] h-4 rounded-full bg-[#F5F5F7]"
                     style={{ animationDelay: '180ms' }}
                   />
                   <span
-                    className="eq-bar w-[3px] h-3 rounded-full bg-[#E5A94C]"
+                    className="eq-bar w-[3px] h-3 rounded-full bg-[#F5F5F7]"
                     style={{ animationDelay: '340ms' }}
                   />
                   <span
-                    className="eq-bar w-[3px] h-4 rounded-full bg-[#E5A94C]"
+                    className="eq-bar w-[3px] h-4 rounded-full bg-[#F5F5F7]"
                     style={{ animationDelay: '120ms' }}
                   />
                 </div>
@@ -458,14 +458,14 @@ export function HostPlayer({
             </div>
 
             <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#AAA398]">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#A6A6AE]">
                 {remoteScreenActive ? (
-                  <span className="inline-flex items-center gap-1.5 text-[#E5A94C] font-medium">
+                  <span className="inline-flex items-center gap-1.5 text-[#F5F5F7] font-medium">
                     <Monitor className="w-4 h-4" strokeWidth={1.5} />
                     Играет на Экране
                   </span>
                 ) : (
-                  <span className="text-[#E5A94C] font-medium">
+                  <span className="text-[#F5F5F7] font-medium">
                     {isPlaying ? 'Играет полностью' : isBuffering ? 'Загрузка трека' : 'На паузе'}
                   </span>
                 )}
@@ -474,7 +474,7 @@ export function HostPlayer({
                 {isCrossfading ? (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-1 text-[#E5A94C] font-medium">
+                    <span className="inline-flex items-center gap-1 text-[#F5F5F7] font-medium">
                       <Zap className="w-4 h-4" strokeWidth={1.5} />
                       Плавное сведение
                     </span>
@@ -492,14 +492,14 @@ export function HostPlayer({
                 ) : null}
               </div>
 
-              <h2 className="text-xl sm:text-2xl font-medium text-[#EFE9DE] leading-snug line-clamp-2">
+              <h2 className="text-xl sm:text-2xl font-medium text-[#F5F5F7] leading-snug line-clamp-2">
                 {track.title}
               </h2>
 
-              <p className="text-sm text-[#AAA398] truncate">{track.artist}</p>
+              <p className="text-sm text-[#A6A6AE] truncate">{track.artist}</p>
 
               {track.note ? (
-                <p className="text-xs text-[#E5A94C] pt-1 line-clamp-2">
+                <p className="text-xs text-[#F5F5F7] pt-1 line-clamp-2">
                   Комментарий: «{track.note}»
                 </p>
               ) : null}
@@ -510,14 +510,14 @@ export function HostPlayer({
               <button
                 type="button"
                 onClick={() => setKaraokeOpen((v) => !v)}
-                className={`h-9 inline-flex items-center gap-2 px-3 rounded-lg border text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                className={`h-9 inline-flex items-center gap-2 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
                   karaokeOpen
-                    ? 'bg-[#262421] border-[#E5A94C]/50 text-[#EFE9DE]'
-                    : 'bg-[#12110F] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
+                    ? 'bg-[#1C1C20] border-[#F5F5F7]/50 text-[#F5F5F7]'
+                    : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
                 }`}
               >
                 <Mic
-                  className={`w-4 h-4 ${karaokeOpen ? 'text-[#E5A94C]' : 'text-[#918B80]'}`}
+                  className={`w-4 h-4 ${karaokeOpen ? 'text-[#F5F5F7]' : 'text-[#7C7C85]'}`}
                   strokeWidth={1.5}
                 />
                 {karaokeOpen ? 'Караоке вкл' : 'Караоке'}
@@ -527,26 +527,26 @@ export function HostPlayer({
                 <button
                   type="button"
                   onClick={() => setShowVideo((v) => !v)}
-                  className="h-9 inline-flex items-center gap-2 px-3 rounded-lg bg-[#12110F] hover:bg-[#262421] border border-[#EFE9DE]/[0.08] text-xs font-medium text-[#AAA398] hover:text-[#EFE9DE] transition-colors duration-150 whitespace-nowrap shrink-0"
+                  className="h-9 inline-flex items-center gap-2 px-3 rounded-xl bg-[#060607] hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors duration-150 whitespace-nowrap shrink-0"
                 >
                   {showVideo ? (
-                    <EyeOff className="w-4 h-4 text-[#918B80]" strokeWidth={1.5} />
+                    <EyeOff className="w-4 h-4 text-[#7C7C85]" strokeWidth={1.5} />
                   ) : (
-                    <Eye className="w-4 h-4 text-[#918B80]" strokeWidth={1.5} />
+                    <Eye className="w-4 h-4 text-[#7C7C85]" strokeWidth={1.5} />
                   )}
                   {showVideo ? 'Скрыть клип' : 'Клип'}
                 </button>
               ) : null}
 
               {hasWidgetSwitch ? (
-                <div className="inline-flex items-center p-1 rounded-lg bg-[#12110F] border border-[#EFE9DE]/[0.08]">
+                <div className="inline-flex items-center p-1 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.08]">
                   <button
                     type="button"
                     onClick={() => localPlayer.setPreferWidget(false)}
-                    className={`h-7 px-3 rounded-md text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
+                    className={`h-7 px-3 rounded-full text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
                       !localPlayer.preferWidget
-                        ? 'bg-[#262421] text-[#EFE9DE]'
-                        : 'text-[#918B80] hover:text-[#EFE9DE]'
+                        ? 'bg-[#1C1C20] text-[#F5F5F7]'
+                        : 'text-[#7C7C85] hover:text-[#F5F5F7]'
                     }`}
                   >
                     Плеер
@@ -554,10 +554,10 @@ export function HostPlayer({
                   <button
                     type="button"
                     onClick={() => localPlayer.setPreferWidget(true)}
-                    className={`h-7 px-3 rounded-md text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
+                    className={`h-7 px-3 rounded-full text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
                       localPlayer.preferWidget
-                        ? 'bg-[#262421] text-[#EFE9DE]'
-                        : 'text-[#918B80] hover:text-[#EFE9DE]'
+                        ? 'bg-[#1C1C20] text-[#F5F5F7]'
+                        : 'text-[#7C7C85] hover:text-[#F5F5F7]'
                     }`}
                   >
                     Виджет
@@ -569,14 +569,14 @@ export function HostPlayer({
 
           {/* Autoplay notice */}
           {!remoteScreenActive && localPlayer.autoplayBlocked && hasNativeControls ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#262421] border border-[#E5A94C]/35 text-sm">
-              <span className="text-[#EFE9DE]">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-[#1C1C20] border border-[#F5F5F7]/35 text-sm">
+              <span className="text-[#F5F5F7]">
                 Нажмите «Включить звук» один раз — дальше треки из очереди будут запускаться сами без паузы
               </span>
               <button
                 type="button"
                 onClick={handleTogglePlay}
-                className="h-9 px-4 rounded-lg bg-[#E5A94C] hover:bg-[#ECB96A] text-[#161513] font-medium text-xs transition-colors duration-150 whitespace-nowrap shrink-0"
+                className="h-9 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] text-[#0B0B0D] font-medium text-xs transition-colors duration-150 whitespace-nowrap shrink-0"
               >
                 Включить звук
               </button>
@@ -584,7 +584,7 @@ export function HostPlayer({
           ) : null}
 
           {remoteScreenActive && remoteTelemetry?.autoplayBlocked ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#262421] border border-[#E5A94C]/35 text-xs text-[#EFE9DE]">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-[#1C1C20] border border-[#F5F5F7]/35 text-xs text-[#F5F5F7]">
               <span>
                 Браузер на втором Экране ждёт одного клика по кнопке «Включить звук на экране»
               </span>
@@ -592,7 +592,7 @@ export function HostPlayer({
           ) : null}
 
           {!remoteScreenActive && localPlayer.searchingBackup ? (
-            <div className="flex items-center gap-2 text-xs text-[#E5A94C]">
+            <div className="flex items-center gap-2 text-xs text-[#F5F5F7]">
               <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
               Подбираем доступную полную версию трека
             </div>
@@ -602,7 +602,7 @@ export function HostPlayer({
           localPlayer.engineMode === 'embed' &&
           track.embedUrl &&
           isSafeHttpUrl(track.embedUrl) ? (
-            <div className="rounded-xl overflow-hidden border border-[#EFE9DE]/[0.08] bg-[#12110F]">
+            <div className="rounded-2xl overflow-hidden border border-[#F5F5F7]/[0.08] bg-[#060607]">
               <iframe
                 key={`${track.id}-${track.embedUrl}`}
                 title={track.title}
@@ -617,14 +617,14 @@ export function HostPlayer({
           ) : null}
 
           {!remoteScreenActive && localPlayer.engineMode === 'unresolved' ? (
-            <div className="p-4 rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.08] space-y-3">
-              <p className="text-xs text-[#AAA398]">
+            <div className="p-4 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] space-y-3">
+              <p className="text-xs text-[#A6A6AE]">
                 Сервис {track.providerLabel} скрывает название по этой ссылке. Введите песню — и она сразу включится целиком
               </p>
               <form onSubmit={handleInlineSearch} className="flex gap-2">
                 <div className="relative flex-1">
                   <Search
-                    className="w-4 h-4 text-[#918B80] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="w-4 h-4 text-[#7C7C85] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                     strokeWidth={1.5}
                   />
                   <input
@@ -632,33 +632,33 @@ export function HostPlayer({
                     value={inlineQuery}
                     onChange={(e) => setInlineQuery(e.target.value)}
                     placeholder="Исполнитель и название"
-                    className="w-full h-9 pl-9 pr-3 rounded-lg bg-[#1C1A18] border border-[#EFE9DE]/[0.10] focus:border-[#E5A94C]/70 text-xs text-[#EFE9DE] placeholder:text-[#918B80]"
+                    className="w-full h-9 pl-9 pr-3 rounded-xl bg-[#131316] border border-[#F5F5F7]/[0.10] focus:border-[#F5F5F7]/70 text-xs text-[#F5F5F7] placeholder:text-[#7C7C85]"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={inlineSearching || inlineQuery.trim().length < 2}
-                  className="h-9 px-4 rounded-lg bg-[#E5A94C] hover:bg-[#ECB96A] disabled:opacity-40 text-[#161513] font-medium text-xs whitespace-nowrap transition-colors duration-150"
+                  className="h-9 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] disabled:opacity-40 text-[#0B0B0D] font-medium text-xs whitespace-nowrap transition-colors duration-150"
                 >
                   {inlineSearching ? 'Поиск' : 'Найти полную'}
                 </button>
               </form>
               {inlineResults.length > 0 ? (
-                <ul className="divide-y divide-[#EFE9DE]/[0.06] rounded-lg border border-[#EFE9DE]/[0.08] overflow-hidden">
+                <ul className="divide-y divide-[#F5F5F7]/[0.06] rounded-xl border border-[#F5F5F7]/[0.08] overflow-hidden">
                   {inlineResults.map((res) => (
                     <li
                       key={res.url}
-                      className="px-3 py-2 flex items-center justify-between gap-3 bg-[#1C1A18] hover:bg-[#262421] transition-colors"
+                      className="px-3 py-2 flex items-center justify-between gap-3 bg-[#131316] hover:bg-[#1C1C20] transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <TrackCover
                           src={res.thumbnailUrl}
                           alt={res.title}
-                          className="w-8 h-8 rounded-md"
+                          className="w-8 h-8 rounded-full"
                         />
                         <div className="min-w-0">
-                          <p className="text-xs font-medium text-[#EFE9DE] truncate">{res.title}</p>
-                          <p className="text-xs text-[#918B80] truncate">
+                          <p className="text-xs font-medium text-[#F5F5F7] truncate">{res.title}</p>
+                          <p className="text-xs text-[#7C7C85] truncate">
                             {res.artist} · {res.providerLabel}
                             {res.durationText ? ` · ${res.durationText}` : ''}
                           </p>
@@ -674,7 +674,7 @@ export function HostPlayer({
                           );
                           setInlineResults([]);
                         }}
-                        className="h-8 px-3 rounded-md bg-[#E5A94C] hover:bg-[#ECB96A] text-[#161513] font-medium text-xs whitespace-nowrap shrink-0 transition-colors"
+                        className="h-8 px-3 rounded-full bg-[#F5F5F7] hover:bg-[#FFFFFF] text-[#0B0B0D] font-medium text-xs whitespace-nowrap shrink-0 transition-colors"
                       >
                         Включить
                       </button>
@@ -689,9 +689,9 @@ export function HostPlayer({
           {hasNativeControls ? (
             <div className="space-y-2">
               <div className="relative h-5 flex items-center">
-                <div className="w-full h-1 rounded-full bg-[#EFE9DE]/[0.12] overflow-hidden pointer-events-none">
+                <div className="w-full h-1 rounded-full bg-[#F5F5F7]/[0.12] overflow-hidden pointer-events-none">
                   <div
-                    className="h-full w-full bg-[#E5A94C] rounded-full origin-left transition-transform duration-150"
+                    className="h-full w-full bg-[#F5F5F7] rounded-full origin-left transition-transform duration-150"
                     style={{ transform: `scaleX(${progressRatio})` }}
                   />
                 </div>
@@ -706,7 +706,7 @@ export function HostPlayer({
                   className="console-range console-range-overlay absolute inset-0 w-full"
                 />
               </div>
-              <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#918B80]">
+              <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#7C7C85]">
                 <span>{formatTime(safeCurrentTime)}</span>
                 <span>
                   {safeDuration > 0 ? formatTime(safeDuration) : track.durationText || '—:—'}
@@ -716,14 +716,14 @@ export function HostPlayer({
           ) : null}
 
           {/* Active Transport & Volume Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-[#EFE9DE]/[0.08]">
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-[#F5F5F7]/[0.08]">
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={handlePrevOrRestart}
                 aria-label="Предыдущий трек или сначала"
                 title="Сначала / предыдущий трек"
-                className="w-10 h-10 rounded-lg bg-[#262421] hover:bg-[#312E2A] active:scale-[0.97] border border-[#EFE9DE]/[0.08] shadow-[inset_0_1px_0_rgba(239,233,222,0.10)] text-[#EFE9DE] flex items-center justify-center transition-[background-color,transform] duration-150 shrink-0"
+                className="w-10 h-10 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] active:scale-[0.97] border border-[#F5F5F7]/[0.08] shadow-[inset_0_1px_0_rgba(245,245,247,0.10)] text-[#F5F5F7] flex items-center justify-center transition-[background-color,transform] duration-150 shrink-0"
               >
                 <SkipBack className="w-4 h-4" strokeWidth={1.5} />
               </button>
@@ -733,7 +733,7 @@ export function HostPlayer({
                   type="button"
                   onClick={handleTogglePlay}
                   aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-                  className="w-12 h-12 rounded-full bg-[#E5A94C] hover:bg-[#ECB96A] active:scale-[0.97] text-[#161513] flex items-center justify-center transition-[background-color,transform] duration-150 shrink-0"
+                  className="w-12 h-12 rounded-full bg-[#F5F5F7] hover:bg-[#FFFFFF] active:scale-[0.97] text-[#0B0B0D] flex items-center justify-center transition-[background-color,transform] duration-150 shrink-0"
                 >
                   {isBuffering && !isPlaying ? (
                     <Loader2 className="w-5 h-5 animate-spin" strokeWidth={1.5} />
@@ -748,9 +748,9 @@ export function HostPlayer({
               <button
                 type="button"
                 onClick={onSkipNext}
-                className="h-10 inline-flex items-center gap-2 px-4 rounded-lg bg-[#262421] hover:bg-[#312E2A] active:scale-[0.98] border border-[#EFE9DE]/[0.08] shadow-[inset_0_1px_0_rgba(239,233,222,0.10)] text-xs font-medium text-[#EFE9DE] transition-[background-color,transform] duration-150 whitespace-nowrap shrink-0 tabular-nums"
+                className="h-10 inline-flex items-center gap-2 px-4 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] active:scale-[0.98] border border-[#F5F5F7]/[0.08] shadow-[inset_0_1px_0_rgba(245,245,247,0.10)] text-xs font-medium text-[#F5F5F7] transition-[background-color,transform] duration-150 whitespace-nowrap shrink-0 tabular-nums"
               >
-                <SkipForward className="w-4 h-4 text-[#AAA398]" strokeWidth={1.5} />
+                <SkipForward className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
                 {queueLength > 0 ? `Следующий (${queueLength})` : 'Завершить'}
               </button>
 
@@ -760,10 +760,10 @@ export function HostPlayer({
                   onClick={handleToggleRepeat}
                   aria-label={repeatOne ? 'Выключить повтор трека' : 'Повторять текущий трек'}
                   title={repeatOne ? 'Повтор включён' : 'Повторять трек'}
-                  className={`w-10 h-10 rounded-lg border flex items-center justify-center transition-colors duration-150 shrink-0 ${
+                  className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors duration-150 shrink-0 ${
                     repeatOne
-                      ? 'bg-[#262421] border-[#E5A94C]/55 text-[#E5A94C]'
-                      : 'bg-[#12110F] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#918B80] hover:text-[#EFE9DE]'
+                      ? 'bg-[#1C1C20] border-[#F5F5F7]/55 text-[#F5F5F7]'
+                      : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
                   }`}
                 >
                   <Repeat1 className="w-4 h-4" strokeWidth={1.5} />
@@ -777,7 +777,7 @@ export function HostPlayer({
                   type="button"
                   onClick={handleToggleMute}
                   aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-                  className="w-9 h-9 rounded-lg text-[#918B80] hover:text-[#EFE9DE] hover:bg-[#262421] flex items-center justify-center transition-colors duration-150 shrink-0"
+                  className="w-9 h-9 rounded-xl text-[#7C7C85] hover:text-[#F5F5F7] hover:bg-[#1C1C20] flex items-center justify-center transition-colors duration-150 shrink-0"
                 >
                   {muted || effectiveVolume === 0 ? (
                     <VolumeX className="w-4 h-4" strokeWidth={1.5} />
@@ -786,9 +786,9 @@ export function HostPlayer({
                   )}
                 </button>
                 <div className="relative flex-1 h-5 flex items-center">
-                  <div className="w-full h-1 rounded-full bg-[#EFE9DE]/[0.12] overflow-hidden pointer-events-none">
+                  <div className="w-full h-1 rounded-full bg-[#F5F5F7]/[0.12] overflow-hidden pointer-events-none">
                     <div
-                      className="h-full w-full bg-[#E5A94C] rounded-full origin-left"
+                      className="h-full w-full bg-[#F5F5F7] rounded-full origin-left"
                       style={{ transform: `scaleX(${volumeRatio})` }}
                     />
                   </div>
@@ -802,7 +802,7 @@ export function HostPlayer({
                     className="console-range console-range-overlay absolute inset-0 w-full"
                   />
                 </div>
-                <span className="text-xs font-mono tabular-nums text-[#918B80] w-8 text-right">
+                <span className="text-xs font-mono tabular-nums text-[#7C7C85] w-8 text-right">
                   {effectiveVolume}
                 </span>
               </div>
