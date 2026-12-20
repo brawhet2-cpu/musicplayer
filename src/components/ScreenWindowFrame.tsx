@@ -351,8 +351,8 @@ export function ScreenWindowFrameOverlay({
           </div>
           {label ? (
             <span
-              className={`font-mono uppercase tracking-[0.14em] truncate ${
-                compact ? 'text-[8px]' : 'text-[10px]'
+              className={`font-mono font-medium truncate ${
+                compact ? 'text-[10px]' : 'text-xs'
               }`}
               style={{ color: theme.accentText }}
             >
@@ -410,7 +410,7 @@ export function ScreenWindowFrameOverlay({
   }
 
   // dashed-blueprint
-  const markCls = compact ? 'text-[9px]' : 'text-xs';
+  const markCls = compact ? 'text-[10px]' : 'text-xs';
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[3]">
       <span

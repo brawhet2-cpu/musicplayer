@@ -434,9 +434,9 @@ export default function App() {
 
   if (bootingJoin) {
     return (
-      <div className="min-h-screen bg-[#090E14] text-slate-100 flex flex-col items-center justify-center gap-3 p-6">
-        <Loader2 className="w-7 h-7 text-teal-400 animate-spin" />
-        <p className="text-sm text-slate-400">Восстанавливаем сессию комнаты эфира...</p>
+      <div className="min-h-screen bg-[#161513] text-[#EFE9DE] flex flex-col items-center justify-center gap-3 p-6">
+        <Loader2 className="w-6 h-6 text-[#E5A94C] animate-spin" strokeWidth={1.5} />
+        <p className="text-sm text-[#AAA398]">Восстанавливаем сессию комнаты</p>
       </div>
     );
   }

@@ -69,27 +69,31 @@ export function RejectTrackModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="reject-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#12110F]/82 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
-      <div className="w-full max-w-lg rounded-2xl bg-[#111822] border border-white/[0.1] shadow-2xl overflow-hidden">
+      <div className="w-full max-w-lg rounded-2xl bg-[#1C1A18] border border-[#EFE9DE]/[0.12] overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 flex items-center justify-center shrink-0">
-              {isEdit ? <MessageSquare className="w-4 h-4" /> : <Ban className="w-4 h-4" />}
+        <div className="px-6 py-4 border-b border-[#EFE9DE]/[0.08] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#E5484D]/15 border border-[#E5484D]/35 text-[#F2B8B5] flex items-center justify-center shrink-0">
+              {isEdit ? (
+                <MessageSquare className="w-4 h-4" strokeWidth={1.5} />
+              ) : (
+                <Ban className="w-4 h-4" strokeWidth={1.5} />
+              )}
             </div>
             <div className="min-w-0">
-              <h2 id="reject-modal-title" className="text-base font-bold text-slate-50 truncate">
+              <h2 id="reject-modal-title" className="text-base font-semibold text-[#EFE9DE] truncate">
                 {isEdit
                   ? 'Комментарий к отклонению'
                   : isQueuedBlock
                     ? 'Заблокировать трек из очереди'
                     : 'Отклонить заявку'}
               </h2>
-              <p className="text-xs text-slate-400 truncate">
+              <p className="text-xs text-[#AAA398] truncate">
                 Сообщение увидит гость, который отправил эту песню
               </p>
             </div>
@@ -99,24 +103,24 @@ export function RejectTrackModal({
             disabled={busy}
             onClick={onClose}
             aria-label="Закрыть"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-white/[0.07] transition-colors shrink-0"
+            className="w-9 h-9 rounded-lg text-[#AAA398] hover:text-[#EFE9DE] hover:bg-[#262421] flex items-center justify-center transition-colors shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
 
         {/* Body */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {/* Track Summary */}
-          <div className="flex items-center gap-3.5 p-3 rounded-xl bg-[#090E14] border border-white/[0.07]">
+          <div className="flex items-center gap-3 p-3 rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.08]">
             <TrackCover
               src={track.thumbnailUrl}
               alt={track.title}
               className="w-12 h-12 rounded-lg shrink-0"
             />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-slate-100 truncate">{track.title}</p>
-              <p className="text-xs text-slate-400 truncate mt-0.5">
+              <p className="text-sm font-medium text-[#EFE9DE] truncate">{track.title}</p>
+              <p className="text-xs text-[#AAA398] truncate mt-0.5">
                 {track.artist} · {track.providerLabel}
               </p>
             </div>
@@ -124,10 +128,10 @@ export function RejectTrackModal({
 
           {/* Quick Reason Presets */}
           <div className="space-y-2">
-            <span className="block text-xs font-medium text-slate-300">
+            <span className="block text-xs font-medium text-[#AAA398]">
               Быстрые причины:
             </span>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {QUICK_REJECTION_REASONS.map((preset) => {
                 const active = trimmedReason === preset;
                 return (
@@ -136,10 +140,10 @@ export function RejectTrackModal({
                     type="button"
                     disabled={busy}
                     onClick={() => setReason(active ? '' : preset)}
-                    className={`px-2.5 py-1.5 rounded-lg border text-xs transition-colors text-left ${
+                    className={`px-3 py-1.5 rounded-lg border text-xs transition-colors text-left ${
                       active
-                        ? 'bg-rose-500/20 border-rose-400/50 text-rose-200 font-medium'
-                        : 'bg-[#090E14] hover:bg-[#172130] border-white/[0.08] text-slate-300 hover:text-slate-100'
+                        ? 'bg-[#E5484D]/18 border-[#E5484D]/45 text-[#F2B8B5] font-medium'
+                        : 'bg-[#12110F] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
                     }`}
                   >
                     {preset}
@@ -150,12 +154,12 @@ export function RejectTrackModal({
           </div>
 
           {/* Custom Comment Textarea */}
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor="reject-reason-textarea" className="text-xs font-medium text-slate-300">
+              <label htmlFor="reject-reason-textarea" className="text-xs font-medium text-[#AAA398]">
                 Комментарий для гостя (необязательно)
               </label>
-              <span className="text-[11px] font-mono tabular-nums text-slate-500">
+              <span className="text-xs font-mono tabular-nums text-[#918B80]">
                 {reason.length} / {MAX_REASON_LEN}
               </span>
             </div>
@@ -173,18 +177,18 @@ export function RejectTrackModal({
                   onConfirm(reason.trim());
                 }
               }}
-              placeholder="Например: Этот трек уже играл 15 минут назад, закажите другой..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#090E14] border border-white/[0.1] focus:border-rose-400/60 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500 resize-none leading-relaxed"
+              placeholder="Например: этот трек уже играл 15 минут назад, выберите другой"
+              className="w-full px-4 py-3 rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.1] focus:border-[#E5484D]/60 focus:outline-none text-sm text-[#EFE9DE] placeholder:text-[#918B80] resize-none leading-relaxed"
             />
           </div>
 
           {/* Actions */}
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
             <button
               type="button"
               disabled={busy}
               onClick={onClose}
-              className="px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-xs font-medium text-slate-300 transition-colors"
+              className="h-10 px-4 rounded-xl bg-[#262421] hover:bg-[#312E2A] text-xs font-medium text-[#AAA398] hover:text-[#EFE9DE] transition-colors"
             >
               Отмена
             </button>
@@ -194,7 +198,7 @@ export function RejectTrackModal({
                 type="button"
                 disabled={busy}
                 onClick={() => onConfirm('')}
-                className="px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-slate-300 transition-colors"
+                className="h-10 px-4 rounded-xl bg-[#262421] hover:bg-[#312E2A] border border-[#EFE9DE]/[0.08] text-xs font-medium text-[#EFE9DE] transition-colors"
               >
                 Без комментария
               </button>
@@ -203,14 +207,14 @@ export function RejectTrackModal({
             <button
               type="submit"
               disabled={busy}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 disabled:opacity-50 text-white font-semibold text-xs transition-colors"
+              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-[#E5484D] hover:bg-[#EE5B60] disabled:opacity-50 text-[#FAF7F2] font-semibold text-xs transition-colors"
             >
               {busy ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
               ) : isEdit ? (
-                <Send className="w-3.5 h-3.5" />
+                <Send className="w-4 h-4" strokeWidth={1.5} />
               ) : (
-                <Ban className="w-3.5 h-3.5" />
+                <Ban className="w-4 h-4" strokeWidth={1.5} />
               )}
               {isEdit
                 ? 'Сохранить комментарий'

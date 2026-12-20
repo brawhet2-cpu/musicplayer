@@ -362,7 +362,7 @@ export function ScreenView({
                     <div className="min-w-0 flex-1">
                       {isUpNext ? (
                         <p
-                          className="text-[10px] font-semibold uppercase tracking-wider mb-0.5"
+                          className="text-xs font-medium mb-0.5"
                           style={{ color: theme.accentText }}
                         >
                           Следующий трек
@@ -394,7 +394,7 @@ export function ScreenView({
                       className="text-xs font-mono tabular-nums font-semibold shrink-0"
                       style={{ color: idx === 0 ? theme.accent : '#64748B' }}
                     >
-                      {String(idx + 1).padStart(2, '0')}
+                      {idx + 1}
                     </span>
                     <div className="min-w-0">
                       <p
@@ -532,7 +532,7 @@ export function ScreenView({
                       className="text-[11px] font-mono tabular-nums font-semibold shrink-0"
                       style={{ color: isUpNext ? theme.accentText : '#64748B' }}
                     >
-                      {String(idx + 1).padStart(2, '0')}
+                      {idx + 1}
                     </span>
                   </li>
                 );
@@ -542,8 +542,8 @@ export function ScreenView({
             <ul className="flex-1 overflow-y-auto divide-y divide-white/[0.06] pt-1">
               {room.queue.slice(0, maxItems).map((item, idx) => (
                 <li key={item.id} className="py-2 flex items-center gap-2.5">
-                  <span className="text-[11px] font-mono tabular-nums text-slate-500 w-4 shrink-0">
-                    {String(idx + 1).padStart(2, '0')}
+                  <span className="text-xs font-mono tabular-nums text-slate-400 w-5 shrink-0">
+                    {idx + 1}
                   </span>
                   <TrackCover
                     src={item.thumbnailUrl}
@@ -595,7 +595,7 @@ export function ScreenView({
               <QrCodeCanvas value={guestJoinUrl} size={qrSize} />
             </div>
             <p
-              className={`font-mono font-extrabold tracking-[0.26em] tabular-nums ${
+              className={`font-mono font-semibold tracking-[0.26em] tabular-nums ${
                 density === 'compact' ? 'text-sm' : 'text-xl sm:text-2xl'
               }`}
               style={{ color: theme.accentText }}
@@ -640,7 +640,7 @@ export function ScreenView({
                 Заказать трек
               </p>
               <p
-                className={`font-mono font-extrabold tracking-[0.24em] text-slate-50 tabular-nums ${
+                className={`font-mono font-semibold tracking-[0.24em] text-slate-50 tabular-nums ${
                   density === 'compact' ? 'text-sm' : 'text-xl sm:text-2xl'
                 }`}
               >
@@ -711,7 +711,7 @@ export function ScreenView({
                 В эфир по QR
               </p>
               <p
-                className={`font-mono font-extrabold tracking-[0.24em] text-slate-50 tabular-nums ${
+                className={`font-mono font-semibold tracking-[0.24em] text-slate-50 tabular-nums ${
                   density === 'compact' ? 'text-sm' : 'text-xl sm:text-2xl'
                 }`}
               >
@@ -773,7 +773,7 @@ export function ScreenView({
                   VIP PASS · ЭФИР
                 </p>
                 <p
-                  className={`font-mono font-black tracking-[0.24em] text-slate-50 tabular-nums ${
+                  className={`font-mono font-semibold tracking-[0.24em] text-slate-50 tabular-nums ${
                     density === 'compact' ? 'text-sm' : 'text-xl sm:text-2xl'
                   }`}
                 >
@@ -833,7 +833,7 @@ export function ScreenView({
                 ACCESS // QR
               </p>
               <p
-                className={`font-mono font-black tracking-[0.26em] text-slate-50 tabular-nums ${
+                className={`font-mono font-semibold tracking-[0.26em] text-slate-50 tabular-nums ${
                   density === 'compact' ? 'text-sm' : 'text-xl sm:text-2xl'
                 }`}
               >
@@ -899,7 +899,7 @@ export function ScreenView({
 
             <div className={`space-y-1.5 ${isHorizontal ? 'min-w-0' : ''}`}>
               <p
-                className={`font-[var(--font-display)] font-extrabold uppercase tracking-[0.14em] ${
+                className={`font-[var(--font-display)] font-semibold uppercase tracking-[0.14em] ${
                   density === 'compact' ? 'text-[10px]' : 'text-xs sm:text-sm'
                 }`}
                 style={{ color: theme.accent }}
@@ -918,7 +918,7 @@ export function ScreenView({
                   borderColor: theme.ringBorder,
                 }}
               >
-                <span className="font-mono font-extrabold tracking-[0.24em] text-slate-50 tabular-nums text-sm sm:text-xl">
+                <span className="font-mono font-semibold tracking-[0.24em] text-slate-50 tabular-nums text-sm sm:text-xl">
                   {room.code}
                 </span>
               </div>
@@ -941,7 +941,7 @@ export function ScreenView({
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-[220px]">
                 Наведите камеру телефона на QR-код или введите код комнаты:
               </p>
-              <p className="font-mono text-2xl font-extrabold tracking-[0.22em] text-slate-50 tabular-nums">
+              <p className="font-mono text-2xl font-semibold tracking-[0.22em] text-slate-50 tabular-nums">
                 {room.code}
               </p>
             </div>
@@ -968,7 +968,7 @@ export function ScreenView({
               {density === 'compact' ? 'Код комнаты' : 'Отсканируйте QR или введите код:'}
             </p>
             <p
-              className={`font-mono font-extrabold tracking-[0.22em] text-slate-50 tabular-nums ${
+              className={`font-mono font-semibold tracking-[0.22em] text-slate-50 tabular-nums ${
                 density === 'compact' ? 'text-sm' : 'text-2xl sm:text-3xl pt-0.5'
               }`}
             >
@@ -1139,34 +1139,34 @@ export function ScreenView({
       ) : null}
 
       {/* Minimal Top Screen Header */}
-      <header className="relative z-10 h-14 px-5 sm:px-7 border-b border-white/[0.06] flex items-center justify-between gap-4 shrink-0">
+      <header className="relative z-10 h-16 px-5 sm:px-7 border-b border-white/[0.08] flex items-center justify-between gap-4 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="text-lg font-extrabold tracking-tight font-[var(--font-display)] text-slate-100 whitespace-nowrap shrink-0">
+          <span className="text-lg font-semibold tracking-tight font-[var(--font-display)] text-[#EFE9DE] whitespace-nowrap shrink-0">
             Эфир
           </span>
-          <span aria-hidden="true" className="text-slate-600">
+          <span aria-hidden="true" className="text-[#918B80]">
             /
           </span>
-          <span className="text-sm font-medium text-slate-300 truncate">{room.name}</span>
-          <span aria-hidden="true" className="hidden sm:inline text-slate-600">
+          <span className="text-sm font-medium text-[#EFE9DE]/85 truncate">{room.name}</span>
+          <span aria-hidden="true" className="hidden sm:inline text-[#918B80]">
             ·
           </span>
           <span
             className="hidden sm:inline text-xs whitespace-nowrap font-medium"
             style={{ color: globalTheme.accentText }}
           >
-            {connected ? 'Экран в эфире' : 'Переподключение...'}
+            {connected ? 'Экран в эфире' : 'Переподключение'}
           </span>
           {player.isCrossfading ? (
             <>
-              <span aria-hidden="true" className="hidden md:inline text-slate-600">
+              <span aria-hidden="true" className="hidden md:inline text-[#918B80]">
                 ·
               </span>
               <span
-                className="hidden md:inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap"
+                className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap"
                 style={{ color: globalTheme.accent }}
               >
-                <Waves className="w-3.5 h-3.5" />
+                <Waves className="w-4 h-4" strokeWidth={1.5} />
                 Плавное сведение
               </span>
             </>
@@ -1183,34 +1183,34 @@ export function ScreenView({
                   ? beatPulse.liveMicError
                   : 'Слушать реальный бас колонок через микрофон для 100% попадания в бит'
               }
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
                 beatPulse.liveMicStatus === 'active'
-                  ? 'border-teal-400/60 bg-teal-400/20 text-teal-200'
+                  ? 'border-[#E5A94C]/55 bg-[#E5A94C]/18 text-[#F4D19B]'
                   : beatPulse.liveMicStatus === 'error'
-                    ? 'border-amber-400/40 bg-amber-400/10 text-amber-200'
-                    : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.08] text-slate-200'
+                    ? 'border-[#E5484D]/45 bg-[#E5484D]/12 text-[#F2B8B5]'
+                    : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.09] text-[#EFE9DE]/90'
               }`}
             >
               {beatPulse.liveMicStatus === 'active' ? (
-                <Mic className="w-3.5 h-3.5 beat-pump-strong" />
+                <Mic className="w-4 h-4 beat-pump-strong" strokeWidth={1.5} />
               ) : (
-                <Activity className="w-3.5 h-3.5" style={{ color: globalTheme.accent }} />
+                <Activity className="w-4 h-4" strokeWidth={1.5} style={{ color: globalTheme.accent }} />
               )}
               <span className="hidden md:inline">
                 {beatPulse.liveMicStatus === 'active'
                   ? 'Живой бит'
                   : beatPulse.liveMicStatus === 'connecting'
-                    ? 'Подключение...'
+                    ? 'Подключение'
                     : `Бит · ${effectiveBpm}`}
               </span>
             </button>
           ) : null}
 
-          <div className="hidden sm:flex items-center gap-1.5 text-xs font-mono tabular-nums text-slate-400 mr-1">
+          <div className="hidden sm:flex items-center gap-1.5 text-xs font-mono tabular-nums text-[#AAA398] mr-1">
             {player.muted || effectiveVolume === 0 ? (
-              <VolumeX className="w-3.5 h-3.5 text-slate-500" />
+              <VolumeX className="w-4 h-4 text-[#918B80]" strokeWidth={1.5} />
             ) : (
-              <Volume2 className="w-3.5 h-3.5" style={{ color: globalTheme.accent }} />
+              <Volume2 className="w-4 h-4" strokeWidth={1.5} style={{ color: globalTheme.accent }} />
             )}
             <span>{effectiveVolume}%</span>
           </div>
@@ -1218,12 +1218,12 @@ export function ScreenView({
           <button
             type="button"
             onClick={toggleBrowserFullscreen}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.09] text-xs font-medium text-[#EFE9DE]/90 transition-colors whitespace-nowrap"
           >
             {isBrowserFullscreen ? (
-              <Minimize className="w-3.5 h-3.5" />
+              <Minimize className="w-4 h-4" strokeWidth={1.5} />
             ) : (
-              <Maximize className="w-3.5 h-3.5" />
+              <Maximize className="w-4 h-4" strokeWidth={1.5} />
             )}
             {isBrowserFullscreen ? 'Обычный вид' : 'На весь экран'}
           </button>
@@ -1232,9 +1232,9 @@ export function ScreenView({
             type="button"
             onClick={onLeaveScreen}
             aria-label="Выйти из режима экрана"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-100 hover:bg-white/[0.06] transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-medium text-[#AAA398] hover:text-[#EFE9DE] hover:bg-white/[0.06] transition-colors whitespace-nowrap"
           >
-            <LogOut className="w-3.5 h-3.5" />
+            <LogOut className="w-4 h-4" strokeWidth={1.5} />
             Выйти
           </button>
         </div>
@@ -1249,13 +1249,13 @@ export function ScreenView({
             borderColor: globalTheme.tileBorder,
           }}
         >
-          <span className="text-slate-100 text-xs sm:text-sm">
+          <span className="text-[#EFE9DE] text-xs sm:text-sm">
             Нажмите один раз «Включить звук на экране» — дальше все треки и плавные переходы пойдут автоматически.
           </span>
           <button
             type="button"
             onClick={player.play}
-            className="px-4 py-2 rounded-lg font-semibold text-xs text-[#061314] transition-opacity hover:opacity-90 whitespace-nowrap shrink-0"
+            className="h-9 px-4 rounded-lg font-semibold text-xs text-[#161513] transition-opacity hover:opacity-90 whitespace-nowrap shrink-0"
             style={{ backgroundColor: globalTheme.accent }}
           >
             Включить звук на экране
@@ -1370,7 +1370,7 @@ function PlayerTileContent({
       : isPlaying
         ? 'Сейчас в эфире'
         : isBuffering
-          ? 'Загрузка...'
+          ? 'Загрузка'
           : 'На паузе';
 
   const progressBar = track ? (
@@ -1381,9 +1381,9 @@ function PlayerTileContent({
         } rounded-full bg-white/[0.1] overflow-hidden`}
       >
         <div
-          className="h-full rounded-full transition-[width] duration-150"
+          className="h-full w-full rounded-full origin-left will-change-transform transition-transform duration-150"
           style={{
-            width: `${progressPct}%`,
+            transform: `scaleX(${Math.max(0, Math.min(1, progressPct / 100))})`,
             background: `linear-gradient(90deg, ${theme.accent}, ${theme.accentSecondary})`,
           }}
         />
@@ -1505,7 +1505,7 @@ function PlayerTileContent({
               ) : null}
             </div>
             <h2
-              className={`font-[var(--font-display)] font-black tracking-tight text-slate-50 leading-tight line-clamp-2 ${
+              className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-tight line-clamp-2 ${
                 isShowcase
                   ? 'text-3xl sm:text-5xl'
                   : isLarge
@@ -1632,7 +1632,7 @@ function PlayerTileContent({
               ) : null}
             </div>
             <h2
-              className={`font-[var(--font-display)] font-extrabold tracking-tight text-slate-50 leading-snug line-clamp-2 ${
+              className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-snug line-clamp-2 ${
                 isShowcase
                   ? 'text-3xl sm:text-5xl'
                   : isLarge
@@ -1759,7 +1759,7 @@ function PlayerTileContent({
               <span className="truncate">{track?.providerLabel ?? 'STANDBY'}</span>
             </div>
             <h2
-              className={`font-[var(--font-display)] font-black tracking-tight text-slate-50 leading-tight line-clamp-2 ${
+              className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-tight line-clamp-2 ${
                 isShowcase
                   ? 'text-3xl sm:text-5xl'
                   : isLarge
@@ -1852,7 +1852,7 @@ function PlayerTileContent({
           <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5 text-left">
             <div className="space-y-1.5">
               <h2
-                className={`font-[var(--font-display)] font-black tracking-tight text-slate-50 leading-[1.06] line-clamp-3 ${
+                className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-[1.06] line-clamp-3 ${
                   isShowcase
                     ? 'text-3xl sm:text-5xl'
                     : isLarge
@@ -1942,7 +1942,7 @@ function PlayerTileContent({
               ) : null}
             </div>
             <h2
-              className={`font-[var(--font-display)] font-extrabold tracking-tight text-slate-50 leading-snug line-clamp-2 ${
+              className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-snug line-clamp-2 ${
                 isShowcase
                   ? 'text-3xl sm:text-5xl'
                   : isLarge
@@ -2041,7 +2041,7 @@ function PlayerTileContent({
 
           <div className="min-w-0 flex-1 space-y-2 w-full">
             <h2
-              className={`font-[var(--font-display)] font-black tracking-tight text-slate-50 leading-tight line-clamp-2 ${
+              className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-tight line-clamp-2 ${
                 isShowcase
                   ? 'text-3xl sm:text-5xl'
                   : isLarge
@@ -2105,7 +2105,7 @@ function PlayerTileContent({
 
         <div className="my-auto space-y-2.5 min-w-0">
           <h1
-            className={`font-[var(--font-display)] font-black tracking-tight text-slate-50 leading-[1.08] line-clamp-2 ${
+            className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-[1.08] line-clamp-2 ${
               isShowcase
                 ? 'text-4xl sm:text-6xl'
                 : isLarge
@@ -2179,7 +2179,7 @@ function PlayerTileContent({
               </span>
             </div>
             <h2
-              className={`font-[var(--font-display)] font-extrabold tracking-tight text-slate-50 leading-snug line-clamp-2 ${
+              className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-snug line-clamp-2 ${
                 isShowcase
                   ? 'text-3xl sm:text-4xl'
                   : isLarge
@@ -2254,7 +2254,7 @@ function PlayerTileContent({
                 </span>
               </div>
               <h2
-                className={`font-[var(--font-display)] font-extrabold text-slate-50 leading-snug line-clamp-2 ${
+                className={`font-[var(--font-display)] font-semibold text-slate-50 leading-snug line-clamp-2 ${
                   density === 'medium' ? 'text-xl sm:text-2xl' : 'text-sm sm:text-base'
                 }`}
               >
@@ -2315,7 +2315,7 @@ function PlayerTileContent({
           </div>
 
           <h1
-            className={`font-[var(--font-display)] font-extrabold tracking-tight text-slate-50 leading-tight line-clamp-2 ${
+            className={`font-[var(--font-display)] font-semibold tracking-tight text-slate-50 leading-tight line-clamp-2 ${
               isShowcase ? 'text-3xl sm:text-5xl' : 'text-2xl sm:text-4xl'
             }`}
           >
@@ -2392,7 +2392,7 @@ function PlayerTileContent({
                 </>
               ) : null}
             </div>
-            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-50 leading-snug line-clamp-2">
+            <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-50 leading-snug line-clamp-2">
               {track ? track.title : 'Эфир свободен'}
             </h2>
             <p className="text-sm text-slate-400 truncate">
@@ -2433,7 +2433,7 @@ function PlayerTileContent({
         <h1
           className={`${
             isShowcase ? 'text-3xl sm:text-5xl' : 'text-2xl sm:text-4xl'
-          } font-extrabold tracking-tight text-slate-50 leading-tight line-clamp-2`}
+          } font-semibold tracking-tight text-slate-50 leading-tight line-clamp-2`}
         >
           {track ? track.title : 'Ждём первый трек'}
         </h1>

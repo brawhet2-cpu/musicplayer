@@ -15,6 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useAdaptiveTrackPalette } from '../hooks/useAdaptiveTrackPalette';
 import {
   formatTime,
   formatTimeoutShort,
@@ -22,7 +23,6 @@ import {
   searchTracks,
   submitTrack,
 } from '../lib/api';
-import { useAdaptiveTrackPalette } from '../hooks/useAdaptiveTrackPalette';
 import { loadGuestUiState, saveGuestUiState } from '../lib/storage';
 import { DEFAULT_SCREEN_LAYOUT, resolveThemeTokens } from '../shared/screenThemes';
 import {
@@ -75,21 +75,6 @@ const SEARCH_SOURCES: Array<{ id: SearchSourceFilter; label: string }> = [
   { id: 'apple', label: 'Apple Music' },
   { id: 'audius', label: 'Audius' },
 ];
-
-function getProviderLabelClass(providerLabel: string): string {
-  switch (providerLabel) {
-    case 'YouTube Music':
-      return 'text-teal-300/90';
-    case 'Deezer':
-      return 'text-violet-300/90';
-    case 'Apple Music':
-      return 'text-rose-300/90';
-    case 'Audius':
-      return 'text-sky-300/90';
-    default:
-      return 'text-slate-300';
-  }
-}
 
 export function GuestView({
   room,
@@ -256,7 +241,7 @@ export function GuestView({
     e.preventDefault();
     const trimmedUrl = url.trim();
     if (!trimmedUrl) {
-      setError('Вставьте ссылку на трек из музыкального сервиса.');
+      setError('Вставьте ссылку на трек из музыкального сервиса');
       return;
     }
 
@@ -278,11 +263,11 @@ export function GuestView({
       lastResolvedRef.current = '';
       setSuccessNotice(
         result.requiresModeration
-          ? `Трек «${result.track.title}» отправлен модератору на проверку.`
-          : `Трек «${result.track.title}» добавлен в очередь плеера.`
+          ? `Трек «${result.track.title}» отправлен модератору на проверку`
+          : `Трек «${result.track.title}» добавлен в очередь плеера`
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось отправить трек.');
+      setError(err instanceof Error ? err.message : 'Не удалось отправить трек');
     } finally {
       setSubmitting(false);
     }
@@ -307,11 +292,11 @@ export function GuestView({
       onGuestSessionChange(result.guestSession);
       setSuccessNotice(
         result.requiresModeration
-          ? `Трек «${result.track.title}» отправлен модератору на проверку.`
-          : `Трек «${result.track.title}» добавлен в очередь плеера.`
+          ? `Трек «${result.track.title}» отправлен модератору на проверку`
+          : `Трек «${result.track.title}» добавлен в очередь плеера`
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось отправить трек.');
+      setError(err instanceof Error ? err.message : 'Не удалось отправить трек');
     } finally {
       setSubmittingTrackUrl(null);
     }
@@ -323,50 +308,50 @@ export function GuestView({
       ({ track }) => track.status === 'rejected' && Boolean(track.rejectReason)
     );
     return (
-      <div className="min-h-screen bg-[#090E14] text-slate-100 flex flex-col items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-2xl bg-[#111822] border border-white/[0.08] p-7 text-center space-y-5">
-          <div className="w-12 h-12 rounded-2xl bg-teal-500/15 border border-teal-400/30 text-teal-300 flex items-center justify-center mx-auto">
-            <QrCode className="w-6 h-6" />
+      <div className="min-h-screen bg-[#161513] text-[#EFE9DE] flex flex-col items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-2xl bg-[#1C1A18] border border-[#EFE9DE]/[0.08] p-6 sm:p-8 text-center space-y-6">
+          <div className="w-12 h-12 rounded-xl bg-[#262421] border border-[#EFE9DE]/[0.10] text-[#E5A94C] flex items-center justify-center mx-auto">
+            <QrCode className="w-5 h-5" strokeWidth={1.5} />
           </div>
           <div className="space-y-2">
-            <h1 className="text-xl font-bold text-slate-50">Сессия завершена</h1>
-            <p className="text-sm text-slate-300 leading-relaxed">{sessionExpiredReason}</p>
-            <p className="text-xs text-slate-400">
-              Ваши уже отправленные треки остались у модератора и прозвучат в порядке очереди.
+            <h1 className="text-xl font-medium text-[#EFE9DE]">Сессия завершена</h1>
+            <p className="text-sm text-[#AAA398] leading-relaxed">{sessionExpiredReason}</p>
+            <p className="text-xs text-[#918B80]">
+              Уже отправленные треки остались у модератора и прозвучат в порядке очереди
             </p>
           </div>
           {myRejectedWithReason.length > 0 ? (
-            <div className="text-left space-y-2 rounded-xl bg-rose-500/10 border border-rose-500/25 p-3.5">
-              <p className="text-xs font-semibold text-rose-300 flex items-center gap-1.5">
-                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                Комментарии модератора по отклонённым трекам:
+            <div className="text-left space-y-2 rounded-xl bg-[#E5484D]/10 border border-[#E5484D]/30 p-4">
+              <p className="text-xs font-medium text-[#F2B8B5] flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+                Комментарии модератора по отклонённым трекам
               </p>
-              <ul className="space-y-1.5">
+              <ul className="space-y-2">
                 {myRejectedWithReason.slice(0, 3).map(({ track }) => (
-                  <li key={track.id} className="text-xs text-slate-200 leading-relaxed break-words">
-                    <span className="font-medium text-slate-50">{track.title}:</span>{' '}
-                    <span className="text-rose-200">{track.rejectReason}</span>
+                  <li key={track.id} className="text-xs text-[#EFE9DE] leading-relaxed break-words">
+                    <span className="font-medium">{track.title}:</span>{' '}
+                    <span className="text-[#F2B8B5]">{track.rejectReason}</span>
                   </li>
                 ))}
               </ul>
             </div>
           ) : null}
-          <div className="flex flex-col gap-2.5 pt-1">
+          <div className="flex flex-col gap-3">
             <button
               type="button"
               onClick={onReconnectGuest}
-              className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-400 hover:bg-teal-300 text-[#061314] font-semibold text-sm transition-colors"
+              className="w-full h-12 inline-flex items-center justify-center gap-2 px-4 rounded-lg bg-[#E5A94C] hover:bg-[#ECB96A] active:scale-[0.98] text-[#161513] font-medium text-sm transition-[background-color,transform] duration-150"
             >
-              <RefreshCw className="w-4 h-4" />
+              <RefreshCw className="w-4 h-4" strokeWidth={1.5} />
               Подключиться ещё на {timeoutLabel}
             </button>
             {canReturnToHost ? (
               <button
                 type="button"
                 onClick={onReturnToHost}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-slate-100 text-sm font-medium transition-colors"
+                className="w-full h-11 inline-flex items-center justify-center gap-2 px-4 rounded-lg bg-[#262421] hover:bg-[#312E2A] border border-[#EFE9DE]/[0.10] text-[#EFE9DE] text-sm font-medium transition-colors duration-150"
               >
-                <ArrowLeft className="w-4 h-4" />
+                <ArrowLeft className="w-4 h-4 text-[#AAA398]" strokeWidth={1.5} />
                 Вернуться к пульту модератора
               </button>
             ) : null}
@@ -389,7 +374,7 @@ export function GuestView({
     guestSiteEffects.type !== 'none' && guestSiteEffects.applyToSite !== false;
 
   return (
-    <div className="min-h-screen bg-[#090E14] text-slate-100 flex flex-col relative">
+    <div className="min-h-screen bg-[#161513] text-[#EFE9DE] flex flex-col relative">
       {showGuestBackdrop ? (
         <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
           <ScreenEffectsCanvas
@@ -403,17 +388,17 @@ export function GuestView({
         </div>
       ) : null}
 
-      {/* Compact Sticky Top Bar */}
-      <header className="sticky top-0 z-30 h-14 bg-[#090E14]/90 backdrop-blur-md border-b border-white/[0.08]">
+      {/* Unified 64px Sticky Top Bar */}
+      <header className="sticky top-0 z-30 h-16 bg-[#161513]/92 backdrop-blur-md border-b border-[#EFE9DE]/[0.08]">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="text-lg font-extrabold tracking-tight font-[var(--font-display)] text-slate-50 whitespace-nowrap shrink-0">
+            <span className="text-lg font-semibold leading-none text-[#EFE9DE] whitespace-nowrap shrink-0">
               Эфир
             </span>
-            <span aria-hidden="true" className="text-slate-600">
+            <span aria-hidden="true" className="text-[#918B80]">
               /
             </span>
-            <span className="text-sm text-slate-300 truncate">{room.name}</span>
+            <span className="text-sm text-[#AAA398] truncate">{room.name}</span>
           </div>
 
           <div className="shrink-0">
@@ -421,16 +406,16 @@ export function GuestView({
               <button
                 type="button"
                 onClick={onReturnToHost}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/30 text-teal-200 text-xs font-semibold transition-colors whitespace-nowrap"
+                className="h-9 inline-flex items-center gap-2 px-4 rounded-lg bg-[#262421] hover:bg-[#312E2A] border border-[#E5A94C]/40 text-[#EFE9DE] text-xs font-medium transition-colors duration-150 whitespace-nowrap"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ArrowLeft className="w-4 h-4 text-[#E5A94C]" strokeWidth={1.5} />
                 К пульту модератора
               </button>
             ) : (
               <button
                 type="button"
                 onClick={onLeaveRoom}
-                className="px-3 py-2 min-h-[40px] rounded-xl text-xs font-medium text-slate-400 hover:text-slate-100 transition-colors whitespace-nowrap"
+                className="h-9 px-3 rounded-lg text-xs font-medium text-[#AAA398] hover:text-[#EFE9DE] hover:bg-[#262421] transition-colors duration-150 whitespace-nowrap"
               >
                 Выйти
               </button>
@@ -439,24 +424,24 @@ export function GuestView({
         </div>
       </header>
 
-      <main className="relative z-10 flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-8">
+      <main className="relative z-10 flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {/* Clean Unboxed Status Metadata + Dynamic Session Timer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pb-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#AAA398] pb-6">
           <div className="flex flex-wrap items-center gap-2">
             <span>Комната</span>
-            <span className="font-mono tabular-nums text-slate-200">{room.code}</span>
+            <span className="font-mono tabular-nums text-[#EFE9DE]">{room.code}</span>
             <span aria-hidden="true">·</span>
             <span>
               {room.settings.moderationEnabled ? 'Заявки проверяет модератор' : 'Автодобавление'}
             </span>
             <span aria-hidden="true">·</span>
-            <span className={connected ? 'text-emerald-400/90' : 'text-amber-400'}>
-              {connected ? 'Онлайн' : 'Подключение...'}
+            <span className={connected ? 'text-[#4CC38A]' : 'text-[#E5A94C]'}>
+              {connected ? 'Онлайн' : 'Подключение'}
             </span>
           </div>
           <span
             className={`font-mono tabular-nums ${
-              secondsLeft <= 30 ? 'text-teal-300 font-medium' : 'text-slate-400'
+              secondsLeft <= 30 ? 'text-[#E5A94C] font-medium' : 'text-[#918B80]'
             }`}
           >
             Сессия: {formatTime(secondsLeft)}
@@ -465,38 +450,41 @@ export function GuestView({
 
         {/* Live Moderator Rejection Notifications for This Guest */}
         {rejectionAlerts.length > 0 ? (
-          <div className="space-y-2.5 pb-5">
+          <div className="space-y-3 pb-6">
             {rejectionAlerts.map((alert) => (
               <div
                 key={alert.trackId}
                 role="status"
-                className="rounded-2xl bg-rose-500/10 border border-rose-500/35 px-4 py-3.5 flex items-start justify-between gap-3"
+                className="rounded-2xl bg-[#1C1A18] border border-[#E5484D]/40 px-4 py-4 flex items-start justify-between gap-3"
               >
                 <div className="flex items-start gap-3 min-w-0 flex-1">
-                  <div className="w-8 h-8 rounded-xl bg-rose-500/20 border border-rose-400/30 text-rose-300 flex items-center justify-center shrink-0 mt-0.5">
-                    <XCircle className="w-4 h-4" />
+                  <div className="w-8 h-8 rounded-lg bg-[#E5484D]/15 text-[#E5484D] flex items-center justify-center shrink-0 mt-0.5">
+                    <XCircle className="w-4 h-4" strokeWidth={1.5} />
                   </div>
                   <div className="min-w-0 flex-1 space-y-1">
-                    <p className="text-xs font-semibold text-rose-200">
+                    <p className="text-xs font-medium text-[#F2B8B5]">
                       Модератор отклонил ваш трек
                     </p>
-                    <p className="text-sm font-semibold text-slate-50 truncate">
+                    <p className="text-sm font-medium text-[#EFE9DE] truncate">
                       {alert.trackTitle}
                       {alert.trackArtist ? (
-                        <span className="font-normal text-slate-300"> — {alert.trackArtist}</span>
+                        <span className="font-normal text-[#AAA398]"> — {alert.trackArtist}</span>
                       ) : null}
                     </p>
                     {alert.rejectReason ? (
-                      <div className="mt-1.5 rounded-xl bg-[#090E14]/70 border border-rose-400/25 px-3 py-2 text-xs text-rose-100 leading-relaxed break-words flex items-start gap-2">
-                        <MessageSquare className="w-3.5 h-3.5 text-rose-300 shrink-0 mt-0.5" />
+                      <div className="mt-2 rounded-lg bg-[#12110F] border border-[#E5484D]/25 px-3 py-2 text-xs text-[#EFE9DE] leading-relaxed break-words flex items-start gap-2">
+                        <MessageSquare
+                          className="w-4 h-4 text-[#E5484D] shrink-0 mt-0.5"
+                          strokeWidth={1.5}
+                        />
                         <span>
-                          <span className="text-rose-300 font-medium">Комментарий модератора: </span>
+                          <span className="text-[#F2B8B5] font-medium">Комментарий модератора: </span>
                           {alert.rejectReason}
                         </span>
                       </div>
                     ) : (
-                      <p className="text-xs text-rose-200/75">
-                        Причина не указана — вы можете предложить другую песню.
+                      <p className="text-xs text-[#AAA398]">
+                        Причина не указана — можно предложить другую песню
                       </p>
                     )}
                   </div>
@@ -505,9 +493,9 @@ export function GuestView({
                   type="button"
                   onClick={() => onDismissRejectionAlert(alert.trackId)}
                   aria-label="Скрыть уведомление"
-                  className="p-1.5 rounded-lg text-rose-200/70 hover:text-rose-100 hover:bg-rose-500/15 transition-colors shrink-0"
+                  className="w-8 h-8 rounded-lg text-[#918B80] hover:text-[#EFE9DE] hover:bg-[#262421] flex items-center justify-center transition-colors shrink-0"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-4 h-4" strokeWidth={1.5} />
                 </button>
               </div>
             ))}
@@ -516,36 +504,36 @@ export function GuestView({
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Primary Column: Now Playing + Song Search / Link Paste */}
-          <div className="lg:col-span-7 space-y-5">
-            <section className="rounded-2xl bg-[#111822] border border-white/[0.08] p-4 sm:p-5">
+          <div className="lg:col-span-7 space-y-6">
+            <section className="rounded-2xl bg-[#1C1A18] border border-[#EFE9DE]/[0.08] p-4 sm:p-5">
               {room.nowPlaying ? (
                 <div className="flex items-center gap-4">
                   <TrackCover
                     src={room.nowPlaying.thumbnailUrl}
                     alt={room.nowPlaying.title}
-                    className="w-16 h-16 rounded-xl border border-white/10"
+                    className="w-16 h-16 rounded-xl border border-[#EFE9DE]/[0.08]"
                   />
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2 text-xs text-slate-400">
-                      <span className="text-teal-400 font-medium">Сейчас играет</span>
+                    <div className="flex items-center gap-2 text-xs text-[#AAA398]">
+                      <span className="text-[#E5A94C] font-medium">Сейчас играет</span>
                       <span aria-hidden="true">·</span>
                       <span>{room.nowPlaying.providerLabel}</span>
                     </div>
-                    <p className="text-base font-bold text-slate-50 truncate">
+                    <p className="text-base font-medium text-[#EFE9DE] truncate">
                       {room.nowPlaying.title}
                     </p>
-                    <p className="text-xs text-slate-400 truncate">{room.nowPlaying.artist}</p>
+                    <p className="text-xs text-[#AAA398] truncate">{room.nowPlaying.artist}</p>
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center gap-3.5 text-sm text-slate-400">
-                  <div className="w-12 h-12 rounded-xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center shrink-0 text-teal-400/80">
-                    <Disc3 className="w-5 h-5" />
+                <div className="flex items-center gap-4 text-sm text-[#AAA398]">
+                  <div className="w-12 h-12 rounded-xl bg-[#262421] border border-[#EFE9DE]/[0.08] flex items-center justify-center shrink-0 text-[#918B80]">
+                    <Disc3 className="w-5 h-5" strokeWidth={1.5} />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-slate-100">Эфир свободен</p>
-                    <p className="text-xs text-slate-400">
-                      Найдите песню по названию или отправьте ссылку — трек заиграет полностью.
+                    <p className="text-sm font-medium text-[#EFE9DE]">Эфир свободен</p>
+                    <p className="text-xs text-[#918B80]">
+                      Найдите песню по названию или отправьте ссылку — трек заиграет полностью
                     </p>
                   </div>
                 </div>
@@ -553,31 +541,29 @@ export function GuestView({
             </section>
 
             {/* Track Request Card */}
-            <section className="rounded-2xl bg-[#111822] border border-white/[0.08] p-5 sm:p-6 space-y-5">
+            <section className="rounded-2xl bg-[#1C1A18] border border-[#EFE9DE]/[0.08] p-5 sm:p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h1 className="text-xl font-bold tracking-tight text-slate-50">
-                    Заказать песню
-                  </h1>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Найдите трек по названию или вставьте ссылку с любого сервиса.
+                  <h1 className="text-xl font-medium text-[#EFE9DE]">Заказать песню</h1>
+                  <p className="text-xs text-[#918B80] mt-1">
+                    Найдите трек по названию или вставьте ссылку с музыкального сервиса
                   </p>
                 </div>
 
-                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#090E14] border border-white/[0.06]">
+                <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#12110F] border border-[#EFE9DE]/[0.08]">
                   <button
                     type="button"
                     onClick={() => {
                       setInputMode('search');
                       setError(null);
                     }}
-                    className={`px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`h-8 px-3 rounded-md text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
                       inputMode === 'search'
-                        ? 'bg-[#172130] text-slate-50'
-                        : 'text-slate-400 hover:text-slate-100'
+                        ? 'bg-[#262421] text-[#EFE9DE]'
+                        : 'text-[#918B80] hover:text-[#EFE9DE]'
                     }`}
                   >
-                    Поиск песни
+                    Поиск
                   </button>
                   <button
                     type="button"
@@ -585,10 +571,10 @@ export function GuestView({
                       setInputMode('link');
                       setError(null);
                     }}
-                    className={`px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`h-8 px-3 rounded-md text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
                       inputMode === 'link'
-                        ? 'bg-[#172130] text-slate-50'
-                        : 'text-slate-400 hover:text-slate-100'
+                        ? 'bg-[#262421] text-[#EFE9DE]'
+                        : 'text-[#918B80] hover:text-[#EFE9DE]'
                     }`}
                   >
                     По ссылке
@@ -599,10 +585,10 @@ export function GuestView({
                       setInputMode('playlist');
                       setError(null);
                     }}
-                    className={`px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`h-8 px-3 rounded-md text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
                       inputMode === 'playlist'
-                        ? 'bg-[#172130] text-slate-50'
-                        : 'text-slate-400 hover:text-slate-100'
+                        ? 'bg-[#262421] text-[#EFE9DE]'
+                        : 'text-[#918B80] hover:text-[#EFE9DE]'
                     }`}
                   >
                     Плейлист
@@ -612,31 +598,31 @@ export function GuestView({
 
               {sessionMaxTracks > 0 ? (
                 <div
-                  className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                  className={`rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs ${
                     quotaExhausted
-                      ? 'bg-amber-500/10 border-amber-400/35 text-amber-200'
-                      : 'bg-[#090E14] border-white/[0.08] text-slate-300'
+                      ? 'bg-[#E5484D]/10 border-[#E5484D]/35 text-[#F2B8B5]'
+                      : 'bg-[#12110F] border-[#EFE9DE]/[0.08] text-[#AAA398]'
                   }`}
                 >
                   <span>
                     {quotaExhausted
-                      ? `Лимит треков за эту сессию исчерпан (${sessionTracksSubmitted} из ${sessionMaxTracks}).`
+                      ? `Лимит треков за сессию исчерпан (${sessionTracksSubmitted} из ${sessionMaxTracks})`
                       : `Лимит за сессию: осталось ${sessionRemainingTracks} из ${sessionMaxTracks} треков`}
                   </span>
-                  <span className="font-mono tabular-nums text-[11px] opacity-80">
+                  <span className="font-mono tabular-nums text-[#EFE9DE]">
                     {sessionTracksSubmitted} / {sessionMaxTracks}
                   </span>
                 </div>
               ) : null}
 
               {error ? (
-                <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-xl px-3.5 py-2.5">
+                <p className="text-xs text-[#F2B8B5] bg-[#E5484D]/10 border border-[#E5484D]/30 rounded-xl px-4 py-3">
                   {error}
                 </p>
               ) : null}
 
               {successNotice ? (
-                <p className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 rounded-xl px-3.5 py-2.5">
+                <p className="text-xs text-[#A7E6C6] bg-[#4CC38A]/10 border border-[#4CC38A]/30 rounded-xl px-4 py-3">
                   {successNotice}
                 </p>
               ) : null}
@@ -644,7 +630,10 @@ export function GuestView({
               {inputMode === 'search' ? (
                 <div className="space-y-4">
                   <div className="relative">
-                    <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search
+                      className="w-4 h-4 text-[#918B80] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      strokeWidth={1.5}
+                    />
                     <input
                       type="text"
                       value={searchQuery}
@@ -652,16 +641,19 @@ export function GuestView({
                         setSearchQuery(e.target.value);
                         setSuccessNotice(null);
                       }}
-                      placeholder="Название песни или исполнитель (YouTube, Deezer, Apple, Audius)..."
-                      className="w-full min-h-[48px] pl-10 pr-10 py-3 rounded-xl bg-[#090E14] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500"
+                      placeholder="Название песни или исполнитель"
+                      className="w-full h-12 pl-10 pr-10 rounded-lg bg-[#12110F] border border-[#EFE9DE]/[0.10] focus:border-[#E5A94C]/70 text-sm text-[#EFE9DE] placeholder:text-[#918B80]"
                     />
                     {searching ? (
-                      <Loader2 className="w-4 h-4 text-teal-400 animate-spin absolute right-3.5 top-1/2 -translate-y-1/2" />
+                      <Loader2
+                        className="w-4 h-4 text-[#E5A94C] animate-spin absolute right-3 top-1/2 -translate-y-1/2"
+                        strokeWidth={1.5}
+                      />
                     ) : null}
                   </div>
 
                   {/* Platform Filter Bar */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
                     {SEARCH_SOURCES.map((src) => {
                       const active = searchSource === src.id;
                       return (
@@ -669,10 +661,10 @@ export function GuestView({
                           key={src.id}
                           type="button"
                           onClick={() => setSearchSource(src.id)}
-                          className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                          className={`h-8 px-3 rounded-lg border text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
                             active
-                              ? 'bg-teal-500/15 border-teal-400/45 text-teal-200'
-                              : 'bg-[#090E14] hover:bg-[#172130] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                              ? 'bg-[#262421] border-[#E5A94C]/50 text-[#EFE9DE]'
+                              : 'bg-[#12110F] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#918B80] hover:text-[#EFE9DE]'
                           }`}
                         >
                           {src.label}
@@ -683,14 +675,14 @@ export function GuestView({
 
                   {searchQuery.trim().length < 2 ? (
                     <div className="space-y-2">
-                      <span className="block text-xs text-slate-400">Быстрый поиск:</span>
+                      <span className="block text-xs text-[#918B80]">Быстрый поиск</span>
                       <div className="flex flex-wrap gap-2">
                         {POPULAR_SEARCHES.map((q) => (
                           <button
                             key={q}
                             type="button"
                             onClick={() => setSearchQuery(q)}
-                            className="px-3 py-2 min-h-[40px] rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.07] text-xs text-slate-200 transition-colors"
+                            className="h-10 px-3 rounded-lg bg-[#262421] hover:bg-[#312E2A] border border-[#EFE9DE]/[0.08] text-xs text-[#EFE9DE] transition-colors duration-150"
                           >
                             {q}
                           </button>
@@ -698,15 +690,15 @@ export function GuestView({
                       </div>
                     </div>
                   ) : searchResults.length === 0 && !searching ? (
-                    <p className="text-xs text-slate-400 text-center py-5">
-                      Ничего не найдено. Выберите другую площадку или отправьте ссылку во вкладке «По ссылке».
+                    <p className="text-xs text-[#918B80] text-center py-6">
+                      Ничего не найдено — выберите другую площадку или вкладку «По ссылке»
                     </p>
                   ) : (
-                    <ul className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] overflow-hidden bg-[#090E14]">
+                    <ul className="divide-y divide-[#EFE9DE]/[0.06] rounded-xl border border-[#EFE9DE]/[0.08] overflow-hidden bg-[#12110F]">
                       {searchResults.map((track) => (
                         <li
                           key={track.url}
-                          className="px-3.5 py-3 flex items-center justify-between gap-3"
+                          className="px-4 py-3 flex items-center justify-between gap-3"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <TrackCover
@@ -715,15 +707,11 @@ export function GuestView({
                               className="w-11 h-11 rounded-lg"
                             />
                             <div className="min-w-0">
-                              <p className="text-sm font-medium text-slate-100 truncate">
+                              <p className="text-sm font-medium text-[#EFE9DE] truncate">
                                 {track.title}
                               </p>
-                              <p className="text-xs text-slate-400 truncate">
-                                {track.artist}
-                                <span aria-hidden="true"> · </span>
-                                <span className={getProviderLabelClass(track.providerLabel)}>
-                                  {track.providerLabel}
-                                </span>
+                              <p className="text-xs text-[#918B80] truncate">
+                                {track.artist} · {track.providerLabel}
                                 {track.durationText ? (
                                   <span className="font-mono tabular-nums">
                                     {' '}
@@ -737,12 +725,12 @@ export function GuestView({
                             type="button"
                             disabled={submittingTrackUrl === track.url || quotaExhausted}
                             onClick={() => handleSubmitSearchedTrack(track)}
-                            className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 disabled:opacity-45 text-[#061314] font-semibold text-xs transition-colors whitespace-nowrap shrink-0"
+                            className="h-11 inline-flex items-center gap-2 px-4 rounded-lg bg-[#E5A94C] hover:bg-[#ECB96A] active:scale-[0.98] disabled:opacity-45 text-[#161513] font-medium text-xs transition-[background-color,transform] duration-150 whitespace-nowrap shrink-0"
                           >
                             {submittingTrackUrl === track.url ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
                             ) : (
-                              <Send className="w-3.5 h-3.5" />
+                              <Send className="w-4 h-4" strokeWidth={1.5} />
                             )}
                             Отправить
                           </button>
@@ -753,12 +741,18 @@ export function GuestView({
                 </div>
               ) : inputMode === 'link' ? (
                 <form onSubmit={handleSubmitLink} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label htmlFor="guest-url-input" className="block text-xs font-medium text-slate-300">
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="guest-url-input"
+                      className="block text-xs font-medium text-[#AAA398]"
+                    >
                       Яндекс Музыка, VK Музыка, Звук, МТС Музыка, ОК, RuTube, YouTube, SoundCloud, Spotify
                     </label>
                     <div className="relative">
-                      <Link2 className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Link2
+                        className="w-4 h-4 text-[#918B80] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                        strokeWidth={1.5}
+                      />
                       <input
                         id="guest-url-input"
                         type="text"
@@ -769,19 +763,22 @@ export function GuestView({
                           setUrl(e.target.value);
                           setSuccessNotice(null);
                         }}
-                        placeholder="Вставьте ссылку или текст «Поделиться»..."
-                        className="w-full min-h-[48px] pl-10 pr-10 py-3 rounded-xl bg-[#090E14] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500"
+                        placeholder="Ссылка на трек или текст «Поделиться»"
+                        className="w-full h-12 pl-10 pr-10 rounded-lg bg-[#12110F] border border-[#EFE9DE]/[0.10] focus:border-[#E5A94C]/70 text-sm text-[#EFE9DE] placeholder:text-[#918B80]"
                       />
                       {resolving ? (
-                        <Loader2 className="w-4 h-4 text-teal-400 animate-spin absolute right-3.5 top-1/2 -translate-y-1/2" />
+                        <Loader2
+                          className="w-4 h-4 text-[#E5A94C] animate-spin absolute right-3 top-1/2 -translate-y-1/2"
+                          strokeWidth={1.5}
+                        />
                       ) : null}
                     </div>
                   </div>
 
                   {isLikelyPlaylistLinkClient(url) ? (
-                    <div className="rounded-xl bg-teal-500/10 border border-teal-400/35 p-3.5 flex flex-wrap items-center justify-between gap-3">
-                      <p className="text-xs text-teal-200">
-                        Это ссылка на плейлист — можно выбрать и добавить сразу несколько песен.
+                    <div className="rounded-xl bg-[#262421] border border-[#E5A94C]/35 p-4 flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-xs text-[#EFE9DE]">
+                        Это ссылка на плейлист — можно выбрать сразу несколько песен
                       </p>
                       <button
                         type="button"
@@ -790,26 +787,26 @@ export function GuestView({
                           setInputMode('playlist');
                           setError(null);
                         }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-[#061314] font-semibold text-xs transition-colors whitespace-nowrap"
+                        className="h-9 inline-flex items-center gap-2 px-3 rounded-lg bg-[#E5A94C] hover:bg-[#ECB96A] text-[#161513] font-medium text-xs transition-colors whitespace-nowrap"
                       >
-                        <ListMusic className="w-3.5 h-3.5" />
+                        <ListMusic className="w-4 h-4" strokeWidth={1.5} />
                         Открыть плейлист
                       </button>
                     </div>
                   ) : null}
 
                   {preview ? (
-                    <div className="flex items-center gap-3.5 p-3 rounded-xl bg-[#090E14] border border-white/[0.08]">
+                    <div className="flex items-center gap-3 p-3 rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.08]">
                       <TrackCover
                         src={preview.thumbnailUrl}
                         alt={preview.title}
                         className="w-12 h-12 rounded-lg"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-slate-100 truncate">
+                        <p className="text-sm font-medium text-[#EFE9DE] truncate">
                           {customTitle || preview.title}
                         </p>
-                        <p className="text-xs text-slate-400 truncate">
+                        <p className="text-xs text-[#918B80] truncate">
                           {preview.providerLabel} · {preview.artist}
                           {preview.durationText ? ` · ${preview.durationText}` : ''}
                         </p>
@@ -817,9 +814,12 @@ export function GuestView({
                     </div>
                   ) : null}
 
-                  <div className="space-y-1.5">
-                    <label htmlFor="guest-title-input" className="block text-xs font-medium text-slate-300">
-                      Название песни (если сервис скрыл его по ссылке — поможет включить полную версию)
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="guest-title-input"
+                      className="block text-xs font-medium text-[#AAA398]"
+                    >
+                      Название песни (если сервис скрыл его по ссылке)
                     </label>
                     <input
                       id="guest-title-input"
@@ -828,19 +828,19 @@ export function GuestView({
                       value={customTitle}
                       onChange={(e) => setCustomTitle(e.target.value)}
                       placeholder="Необязательно"
-                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#090E14] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500"
+                      className="w-full h-11 px-4 rounded-lg bg-[#12110F] border border-[#EFE9DE]/[0.10] focus:border-[#E5A94C]/70 text-sm text-[#EFE9DE] placeholder:text-[#918B80]"
                     />
                   </div>
 
                   <button
                     type="submit"
                     disabled={submitting || !url.trim() || quotaExhausted}
-                    className="w-full min-h-[50px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-teal-400 hover:bg-teal-300 disabled:opacity-45 text-[#061314] font-semibold text-sm transition-colors"
+                    className="w-full h-12 inline-flex items-center justify-center gap-2 px-5 rounded-lg bg-[#E5A94C] hover:bg-[#ECB96A] active:scale-[0.98] disabled:opacity-45 text-[#161513] font-medium text-sm transition-[background-color,transform] duration-150"
                   >
                     {submitting ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
                     ) : (
-                      <Send className="w-4 h-4" />
+                      <Send className="w-4 h-4" strokeWidth={1.5} />
                     )}
                     {quotaExhausted
                       ? 'Лимит треков за сессию исчерпан'
@@ -872,33 +872,36 @@ export function GuestView({
           </div>
 
           {/* Secondary Column: Guest's Own Submissions + Upcoming Queue */}
-          <div className="lg:col-span-5 space-y-5">
+          <div className="lg:col-span-5 space-y-6">
             {mySubmissions.length > 0 ? (
-              <section className="rounded-2xl bg-[#111822] border border-white/[0.08] overflow-hidden">
-                <div className="px-5 py-4 border-b border-white/[0.07] flex items-center justify-between">
-                  <h2 className="text-sm font-bold text-slate-50">Ваши заявки</h2>
-                  <span className="text-xs font-mono tabular-nums text-slate-400">
+              <section className="rounded-2xl bg-[#1C1A18] border border-[#EFE9DE]/[0.08] overflow-hidden">
+                <div className="px-5 py-4 border-b border-[#EFE9DE]/[0.08] flex items-center justify-between">
+                  <h2 className="text-sm font-medium text-[#EFE9DE]">Ваши заявки</h2>
+                  <span className="text-xs font-mono tabular-nums text-[#918B80]">
                     {mySubmissions.length}
                   </span>
                 </div>
-                <ul className="divide-y divide-white/[0.06]">
+                <ul className="divide-y divide-[#EFE9DE]/[0.06]">
                   {mySubmissions.map(({ track, queuePos }) => (
-                    <li key={track.id} className="px-5 py-3.5 flex items-start gap-3.5">
+                    <li key={track.id} className="px-5 py-4 flex items-start gap-3">
                       <TrackCover
                         src={track.thumbnailUrl}
                         alt={track.title}
                         className="w-10 h-10 rounded-lg shrink-0 mt-0.5"
                       />
                       <div className="min-w-0 flex-1 space-y-1">
-                        <p className="text-sm font-medium text-slate-100 truncate">{track.title}</p>
-                        <div className="flex items-center gap-1.5 text-xs">
+                        <p className="text-sm font-medium text-[#EFE9DE] truncate">{track.title}</p>
+                        <div className="flex items-center gap-2 text-xs">
                           <SubmissionStatusLabel status={track.status} queuePos={queuePos} />
                         </div>
                         {track.status === 'rejected' && track.rejectReason ? (
-                          <div className="mt-1.5 rounded-lg bg-rose-500/10 border border-rose-500/25 px-2.5 py-2 text-xs text-rose-100 leading-relaxed break-words flex items-start gap-1.5">
-                            <MessageSquare className="w-3.5 h-3.5 text-rose-300 shrink-0 mt-0.5" />
+                          <div className="mt-2 rounded-lg bg-[#12110F] border border-[#E5484D]/30 px-3 py-2 text-xs text-[#EFE9DE] leading-relaxed break-words flex items-start gap-2">
+                            <MessageSquare
+                              className="w-4 h-4 text-[#E5484D] shrink-0 mt-0.5"
+                              strokeWidth={1.5}
+                            />
                             <span>
-                              <span className="text-rose-300 font-medium">Причина: </span>
+                              <span className="text-[#F2B8B5] font-medium">Причина: </span>
                               {track.rejectReason}
                             </span>
                           </div>
@@ -910,26 +913,26 @@ export function GuestView({
               </section>
             ) : null}
 
-            <section className="rounded-2xl bg-[#111822] border border-white/[0.08] overflow-hidden">
-              <div className="px-5 py-4 border-b border-white/[0.07] flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-50">Очередь эфира</h2>
-                <span className="text-xs font-mono tabular-nums text-slate-400">
+            <section className="rounded-2xl bg-[#1C1A18] border border-[#EFE9DE]/[0.08] overflow-hidden">
+              <div className="px-5 py-4 border-b border-[#EFE9DE]/[0.08] flex items-center justify-between">
+                <h2 className="text-sm font-medium text-[#EFE9DE]">Очередь эфира</h2>
+                <span className="text-xs font-mono tabular-nums text-[#918B80]">
                   {room.queue.length}
                 </span>
               </div>
 
               {room.queue.length === 0 ? (
                 <div className="px-5 py-8 text-center">
-                  <p className="text-xs text-slate-400">
-                    Очередь пока пуста — ваша песня может стать следующей.
+                  <p className="text-xs text-[#918B80]">
+                    Очередь пока пуста — ваша песня может стать следующей
                   </p>
                 </div>
               ) : (
-                <ul className="divide-y divide-white/[0.06]">
+                <ul className="divide-y divide-[#EFE9DE]/[0.06]">
                   {room.queue.map((item, idx) => (
-                    <li key={item.id} className="px-5 py-3.5 flex items-center gap-3.5">
-                      <span className="text-xs font-mono tabular-nums text-slate-500 w-5 shrink-0">
-                        {String(idx + 1).padStart(2, '0')}
+                    <li key={item.id} className="px-5 py-3 flex items-center gap-3">
+                      <span className="text-xs font-mono tabular-nums text-[#918B80] w-5 shrink-0">
+                        {idx + 1}
                       </span>
                       <TrackCover
                         src={item.thumbnailUrl}
@@ -937,8 +940,8 @@ export function GuestView({
                         className="w-10 h-10 rounded-lg"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-slate-100 truncate">{item.title}</p>
-                        <p className="text-xs text-slate-400 truncate">
+                        <p className="text-sm font-medium text-[#EFE9DE] truncate">{item.title}</p>
+                        <p className="text-xs text-[#918B80] truncate">
                           {item.artist} · {item.providerLabel}
                         </p>
                       </div>
@@ -963,35 +966,35 @@ function SubmissionStatusLabel({
 }) {
   if (status === 'pending') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-amber-300">
-        <Clock className="w-3.5 h-3.5" />
+      <span className="inline-flex items-center gap-1.5 text-[#E5A94C]">
+        <Clock className="w-4 h-4" strokeWidth={1.5} />
         На модерации
       </span>
     );
   }
   if (status === 'queued') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-emerald-400">
-        <CheckCircle2 className="w-3.5 h-3.5" />
-        Одобрено · позиция #{queuePos ?? '—'}
+      <span className="inline-flex items-center gap-1.5 text-[#4CC38A]">
+        <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} />
+        Одобрено · позиция {queuePos ?? '—'}
       </span>
     );
   }
   if (status === 'playing') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-teal-300 font-medium">
-        <Disc3 className="w-3.5 h-3.5" />
+      <span className="inline-flex items-center gap-1.5 text-[#E5A94C] font-medium">
+        <Disc3 className="w-4 h-4" strokeWidth={1.5} />
         Сейчас играет
       </span>
     );
   }
   if (status === 'rejected') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-rose-400">
-        <XCircle className="w-3.5 h-3.5" />
+      <span className="inline-flex items-center gap-1.5 text-[#E5484D]">
+        <XCircle className="w-4 h-4" strokeWidth={1.5} />
         Отклонено модератором
       </span>
     );
   }
-  return <span className="text-slate-400">Уже прозвучало</span>;
+  return <span className="text-[#918B80]">Уже прозвучало</span>;
 }

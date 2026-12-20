@@ -236,17 +236,17 @@ export function PlaylistBulkImporter({
   return (
     <div className="space-y-4">
       {/* Sub-mode switcher: Public Playlist URL vs Multi-line List */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={() => {
             setSubMode('url');
             setError(null);
           }}
-          className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+          className={`h-8 px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
             subMode === 'url'
-              ? 'bg-teal-500/15 border-teal-400/45 text-teal-200'
-              : 'bg-[#090E14] hover:bg-[#172130] border-white/[0.08] text-slate-400 hover:text-slate-200'
+              ? 'bg-[#E5A94C]/15 border-[#E5A94C]/45 text-[#F4D19B]'
+              : 'bg-[#12110F] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
           }`}
         >
           Плейлист по ссылке
@@ -257,10 +257,10 @@ export function PlaylistBulkImporter({
             setSubMode('list');
             setError(null);
           }}
-          className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+          className={`h-8 px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
             subMode === 'list'
-              ? 'bg-teal-500/15 border-teal-400/45 text-teal-200'
-              : 'bg-[#090E14] hover:bg-[#172130] border-white/[0.08] text-slate-400 hover:text-slate-200'
+              ? 'bg-[#E5A94C]/15 border-[#E5A94C]/45 text-[#F4D19B]'
+              : 'bg-[#12110F] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
           }`}
         >
           Списком песен / ссылок
@@ -268,17 +268,20 @@ export function PlaylistBulkImporter({
       </div>
 
       {subMode === 'url' ? (
-        <div className="space-y-3.5">
-          <div className="space-y-1.5">
+        <div className="space-y-4">
+          <div className="space-y-2">
             <label
               htmlFor="playlist-url-input"
-              className="block text-xs font-medium text-slate-300"
+              className="block text-xs font-medium text-[#AAA398]"
             >
               Публичный плейлист или альбом (YouTube, Spotify, Deezer, SoundCloud, Яндекс Музыка, Apple Music, Audius)
             </label>
             <div className="flex gap-2">
               <div className="relative flex-1">
-                <Link2 className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Link2
+                  className="w-4 h-4 text-[#918B80] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  strokeWidth={1.5}
+                />
                 <input
                   id="playlist-url-input"
                   type="text"
@@ -291,20 +294,20 @@ export function PlaylistBulkImporter({
                       loadPlaylist(playlistUrl);
                     }
                   }}
-                  placeholder="https://open.spotify.com/playlist/... или YouTube / Deezer"
-                  className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 rounded-xl bg-[#090E14] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500"
+                  placeholder="Ссылка на плейлист Spotify, YouTube или Deezer"
+                  className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.1] focus:border-[#E5A94C]/70 focus:outline-none text-sm text-[#EFE9DE] placeholder:text-[#918B80]"
                 />
               </div>
               <button
                 type="button"
                 disabled={loadingPlaylist || !playlistUrl.trim()}
                 onClick={() => loadPlaylist(playlistUrl)}
-                className="px-4 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] disabled:opacity-40 border border-white/[0.1] text-xs font-semibold text-slate-100 transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+                className="h-11 px-4 rounded-xl bg-[#262421] hover:bg-[#312E2A] disabled:opacity-40 border border-[#EFE9DE]/[0.1] text-xs font-semibold text-[#EFE9DE] transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-2"
               >
                 {loadingPlaylist ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
                 ) : (
-                  <ListMusic className="w-4 h-4 text-teal-300" />
+                  <ListMusic className="w-4 h-4 text-[#E5A94C]" strokeWidth={1.5} />
                 )}
                 Загрузить
               </button>
@@ -312,16 +315,16 @@ export function PlaylistBulkImporter({
           </div>
 
           {loadingPlaylist ? (
-            <div className="rounded-xl bg-[#090E14] border border-white/[0.08] px-4 py-6 flex items-center justify-center gap-2.5 text-xs text-slate-300">
-              <Loader2 className="w-4 h-4 animate-spin text-teal-400" />
-              Читаем список треков плейлиста…
+            <div className="rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.08] px-4 py-6 flex items-center justify-center gap-3 text-xs text-[#AAA398]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#E5A94C]" strokeWidth={1.5} />
+              Читаем список треков плейлиста
             </div>
           ) : null}
 
           {playlist && tracks.length > 0 && !loadingPlaylist ? (
-            <div className="rounded-xl bg-[#090E14] border border-white/[0.08] overflow-hidden">
+            <div className="rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.08] overflow-hidden">
               {/* Playlist Header */}
-              <div className="p-3.5 border-b border-white/[0.07] flex items-center justify-between gap-3">
+              <div className="p-4 border-b border-[#EFE9DE]/[0.08] flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <TrackCover
                     src={playlist.coverUrl}
@@ -329,10 +332,10 @@ export function PlaylistBulkImporter({
                     className="w-11 h-11 rounded-lg shrink-0"
                   />
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-100 truncate">
+                    <p className="text-sm font-semibold text-[#EFE9DE] truncate">
                       {playlist.title}
                     </p>
-                    <p className="text-xs text-slate-400 truncate">
+                    <p className="text-xs text-[#AAA398] truncate">
                       {playlist.providerLabel} · найдено {tracks.length}
                       {tracks.length > safeLimit ? ` · лимит за раз: ${safeLimit}` : ''}
                     </p>
@@ -341,38 +344,38 @@ export function PlaylistBulkImporter({
               </div>
 
               {/* Quick Selection Controls */}
-              <div className="px-3.5 py-2 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-2 bg-white/[0.015]">
-                <div className="flex items-center gap-2">
+              <div className="px-4 py-2.5 border-b border-[#EFE9DE]/[0.06] flex flex-wrap items-center justify-between gap-2 bg-[#161513]">
+                <div className="flex items-center gap-3">
                   <button
                     type="button"
                     onClick={handleSelectAll}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-300 hover:text-teal-200 transition-colors"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#E5A94C] hover:text-[#ECB96A] transition-colors"
                   >
-                    <CheckSquare className="w-3.5 h-3.5" />
+                    <CheckSquare className="w-4 h-4" strokeWidth={1.5} />
                     Выбрать все ({Math.min(tracks.length, safeLimit)})
                   </button>
-                  <span className="text-slate-600">·</span>
+                  <span className="text-[#918B80]">·</span>
                   <button
                     type="button"
                     onClick={handleClearSelection}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 hover:text-slate-200 transition-colors"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#AAA398] hover:text-[#EFE9DE] transition-colors"
                   >
-                    <Square className="w-3.5 h-3.5" />
+                    <Square className="w-4 h-4" strokeWidth={1.5} />
                     Снять
                   </button>
                 </div>
                 <button
                   type="button"
                   onClick={handleShuffleTracks}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-300 hover:text-teal-300 transition-colors"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#AAA398] hover:text-[#E5A94C] transition-colors"
                 >
-                  <Shuffle className="w-3.5 h-3.5" />
+                  <Shuffle className="w-4 h-4" strokeWidth={1.5} />
                   Перемешать
                 </button>
               </div>
 
               {/* Scrollable Track Checklist */}
-              <ul className="max-h-60 overflow-y-auto divide-y divide-white/[0.05]">
+              <ul className="max-h-60 overflow-y-auto divide-y divide-[#EFE9DE]/[0.06]">
                 {tracks.map((item) => {
                   const checked = selectedIds.has(item.id);
                   return (
@@ -380,18 +383,18 @@ export function PlaylistBulkImporter({
                       <button
                         type="button"
                         onClick={() => toggleTrack(item.id)}
-                        className={`w-full px-3.5 py-2 flex items-center gap-3 text-left transition-colors ${
-                          checked ? 'bg-teal-500/[0.07]' : 'hover:bg-white/[0.025]'
+                        className={`w-full px-4 py-2.5 flex items-center gap-3 text-left transition-colors ${
+                          checked ? 'bg-[#E5A94C]/[0.08]' : 'hover:bg-[#1C1A18]'
                         }`}
                       >
                         <span
                           className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
                             checked
-                              ? 'bg-teal-400 border-teal-400 text-[#061314]'
-                              : 'border-white/25 bg-transparent'
+                              ? 'bg-[#E5A94C] border-[#E5A94C] text-[#161513]'
+                              : 'border-[#EFE9DE]/25 bg-transparent'
                           }`}
                         >
-                          {checked ? <Check className="w-3 h-3 stroke-[3]" /> : null}
+                          {checked ? <Check className="w-3 h-3" strokeWidth={2.5} /> : null}
                         </span>
                         <TrackCover
                           src={item.thumbnailUrl}
@@ -399,13 +402,16 @@ export function PlaylistBulkImporter({
                           className="w-8 h-8 rounded-md shrink-0"
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-medium text-slate-100 truncate">
+                          <p className="text-xs font-medium text-[#EFE9DE] truncate">
                             {item.title}
                           </p>
-                          <p className="text-[11px] text-slate-400 truncate">
+                          <p className="text-xs text-[#AAA398] truncate">
                             {item.artist}
                             {item.durationText ? (
-                              <span className="font-mono tabular-nums"> · {item.durationText}</span>
+                              <span className="font-mono tabular-nums text-[#918B80]">
+                                {' '}
+                                · {item.durationText}
+                              </span>
                             ) : null}
                           </p>
                         </div>
@@ -416,23 +422,23 @@ export function PlaylistBulkImporter({
               </ul>
 
               {/* Sticky Submit Footer */}
-              <div className="p-3 border-t border-white/[0.07] bg-[#0C121A] flex items-center justify-between gap-3">
-                <span className="text-xs text-slate-400">
-                  Выбрано: <strong className="text-slate-100 font-mono">{selectedIds.size}</strong>
+              <div className="p-3 border-t border-[#EFE9DE]/[0.08] bg-[#161513] flex items-center justify-between gap-3">
+                <span className="text-xs text-[#AAA398]">
+                  Выбрано: <strong className="text-[#EFE9DE] font-mono font-medium">{selectedIds.size}</strong>
                 </span>
                 <button
                   type="button"
                   disabled={submitting || selectedIds.size === 0 || quotaExhausted}
                   onClick={handleSubmitPlaylist}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 disabled:opacity-45 text-[#061314] font-semibold text-xs transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-[#E5A94C] hover:bg-[#ECB96A] disabled:opacity-45 text-[#161513] font-semibold text-xs transition-colors whitespace-nowrap"
                 >
                   {submitting ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
                   ) : (
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="w-4 h-4" strokeWidth={1.5} />
                   )}
                   {submitting
-                    ? 'Подбираем полные треки…'
+                    ? 'Подбираем полные треки'
                     : quotaExhausted
                       ? 'Лимит исчерпан'
                       : `${actionVerb} (${selectedIds.size})`}
@@ -440,19 +446,19 @@ export function PlaylistBulkImporter({
               </div>
             </div>
           ) : !loadingPlaylist ? (
-            <p className="text-xs text-slate-400 leading-relaxed">
+            <p className="text-xs text-[#AAA398] leading-relaxed">
               Плейлист должен быть открытым (публичным). После загрузки можно отметить нужные песни, перемешать порядок и добавить их в очередь одной кнопкой.
             </p>
           ) : null}
         </div>
       ) : (
         <form onSubmit={handleSubmitLines} className="space-y-3">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor="bulk-lines-input" className="text-xs font-medium text-slate-300">
+              <label htmlFor="bulk-lines-input" className="text-xs font-medium text-[#AAA398]">
                 По одной песне в строке — названия или ссылки
               </label>
-              <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+              <span className="text-xs text-[#918B80] font-mono tabular-nums">
                 {parsedLines.length} / {safeLimit}
               </span>
             </div>
@@ -462,22 +468,22 @@ export function PlaylistBulkImporter({
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
               placeholder={`Кино - Группа крови\nDaft Punk - Instant Crush\nЗемфира - Искала\nhttps://www.youtube.com/watch?v=K0HSD_i2DvA`}
-              className="w-full p-3.5 rounded-xl bg-[#090E14] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500 resize-y leading-relaxed"
+              className="w-full p-4 rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.1] focus:border-[#E5A94C]/70 focus:outline-none text-sm text-[#EFE9DE] placeholder:text-[#918B80] resize-y leading-relaxed"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting || parsedLines.length === 0 || quotaExhausted}
-            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-400 hover:bg-teal-300 disabled:opacity-45 text-[#061314] font-semibold text-sm transition-colors"
+            className="w-full h-11 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-[#E5A94C] hover:bg-[#ECB96A] disabled:opacity-45 text-[#161513] font-semibold text-sm transition-colors"
           >
             {submitting ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
             ) : (
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4" strokeWidth={1.5} />
             )}
             {submitting
-              ? 'Подбираем и добавляем треки…'
+              ? 'Подбираем и добавляем треки'
               : quotaExhausted
                 ? 'Лимит треков за сессию исчерпан'
                 : `${actionVerb} списком (${parsedLines.length})`}
@@ -486,7 +492,7 @@ export function PlaylistBulkImporter({
       )}
 
       {error ? (
-        <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-xl px-3.5 py-2.5">
+        <p className="text-xs text-[#F2B8B5] bg-[#E5484D]/12 border border-[#E5484D]/30 rounded-xl px-4 py-3">
           {error}
         </p>
       ) : null}

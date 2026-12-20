@@ -93,7 +93,11 @@ export function HostPlayer({
   }, [track?.id, track?.title]);
 
   useEffect(() => {
-    if (remoteTelemetry && remoteVolumeDraft !== null && remoteTelemetry.volume === remoteVolumeDraft) {
+    if (
+      remoteTelemetry &&
+      remoteVolumeDraft !== null &&
+      remoteTelemetry.volume === remoteVolumeDraft
+    ) {
       setRemoteVolumeDraft(null);
     }
   }, [remoteTelemetry, remoteVolumeDraft]);
@@ -232,8 +236,9 @@ export function HostPlayer({
     safeDuration > 0
       ? Math.min(Math.max(0, Number.isFinite(currentTime) ? currentTime : 0), safeDuration)
       : Math.max(0, Number.isFinite(currentTime) ? currentTime : 0);
-  const progressPct = safeDuration > 0 ? Math.min(100, (safeCurrentTime / safeDuration) * 100) : 0;
+  const progressRatio = safeDuration > 0 ? Math.min(1, safeCurrentTime / safeDuration) : 0;
   const effectiveVolume = muted ? 0 : volume;
+  const volumeRatio = Math.max(0, Math.min(1, effectiveVolume / 100));
 
   const hasWidgetSwitch = Boolean(
     !remoteScreenActive &&
@@ -249,16 +254,22 @@ export function HostPlayer({
   const renderLocalEngineMounts = () => {
     if (remoteScreenActive) return null;
     const isDeckAVisible =
-      Boolean(track) && showVideo && localPlayer.engineMode === 'youtube' && localPlayer.activeDeck === 'A';
+      Boolean(track) &&
+      showVideo &&
+      localPlayer.engineMode === 'youtube' &&
+      localPlayer.activeDeck === 'A';
     const isDeckBVisible =
-      Boolean(track) && showVideo && localPlayer.engineMode === 'youtube' && localPlayer.activeDeck === 'B';
+      Boolean(track) &&
+      showVideo &&
+      localPlayer.engineMode === 'youtube' &&
+      localPlayer.activeDeck === 'B';
 
     return (
       <>
         <div
           className={
             isDeckAVisible
-              ? 'mx-5 sm:mx-6 md:mx-7 mt-5 aspect-video rounded-xl overflow-hidden bg-black border border-white/10'
+              ? 'mx-6 mt-6 aspect-video rounded-xl overflow-hidden bg-black border border-[#EFE9DE]/[0.10]'
               : 'fixed -left-[9999px] top-0 w-[320px] h-[180px] pointer-events-none'
           }
         >
@@ -267,7 +278,7 @@ export function HostPlayer({
         <div
           className={
             isDeckBVisible
-              ? 'mx-5 sm:mx-6 md:mx-7 mt-5 aspect-video rounded-xl overflow-hidden bg-black border border-white/10'
+              ? 'mx-6 mt-6 aspect-video rounded-xl overflow-hidden bg-black border border-[#EFE9DE]/[0.10]'
               : 'fixed -left-[9999px] top-0 w-[320px] h-[180px] pointer-events-none'
           }
         >
@@ -315,7 +326,9 @@ export function HostPlayer({
           />
         ) : null}
 
-        {localPlayer.engineMode === 'soundcloud' && track?.embedUrl && isSafeHttpUrl(track.embedUrl) ? (
+        {localPlayer.engineMode === 'soundcloud' &&
+        track?.embedUrl &&
+        isSafeHttpUrl(track.embedUrl) ? (
           <iframe
             ref={localPlayer.scIframeRef}
             title={track.title}
@@ -331,471 +344,489 @@ export function HostPlayer({
   };
 
   return (
-    <section className="rounded-2xl bg-[#111822] border border-white/[0.08] overflow-hidden relative">
+    <section className="rounded-2xl bg-[#1C1A18] border border-[#EFE9DE]/[0.08] overflow-hidden relative">
       {renderLocalEngineMounts()}
       {!track ? (
-        <div className="p-5 sm:p-6 md:p-7 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-            <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden border border-white/10 shrink-0 bg-[#090E14]">
+        <div className="p-6 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-6">
+            <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden border border-[#EFE9DE]/[0.08] shrink-0 bg-[#12110F]">
               <img
                 src={FALLBACK_DECK_ART}
                 alt="Плеер модератора"
-                className="w-full h-full object-cover opacity-85"
+                width={112}
+                height={112}
+                className="w-full h-full object-cover opacity-90"
               />
             </div>
 
             <div className="min-w-0 flex-1 space-y-2">
-              <p className="text-xs font-medium text-teal-400">
+              <p className="text-xs text-[#E5A94C]">
                 {remoteScreenActive
                   ? 'Экран подключён · звук пойдёт на второй экран'
                   : 'Плеер готов · предзагрузка следующего трека включена'}
               </p>
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-50">
+              <h2 className="text-xl sm:text-2xl font-medium text-[#EFE9DE] leading-snug">
                 Включите первый трек или покажите QR гостям
               </h2>
-              <p className="text-sm text-slate-400 leading-relaxed max-w-lg">
-                Следующая песня из очереди загружается заранее в фоне — переключение происходит мгновенно без паузы.
+              <p className="text-sm text-[#AAA398] leading-relaxed max-w-lg">
+                Следующая песня из очереди загружается заранее в фоне, поэтому переключение происходит без паузы
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-white/[0.07]">
-            <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#EFE9DE]/[0.08]">
+            <div className="flex items-center gap-3">
               <button
                 type="button"
                 disabled
                 aria-label="Предыдущий трек"
-                className="w-10 h-10 rounded-xl bg-white/[0.04] text-slate-600 flex items-center justify-center opacity-50"
+                className="w-10 h-10 rounded-lg bg-[#262421] text-[#918B80] flex items-center justify-center opacity-45"
               >
-                <SkipBack className="w-4 h-4" />
+                <SkipBack className="w-4 h-4" strokeWidth={1.5} />
               </button>
               <button
                 type="button"
                 onClick={onOpenAddModal}
                 aria-label="Выбрать и включить трек"
-                className="w-12 h-12 rounded-full bg-teal-400 hover:bg-teal-300 text-[#061314] flex items-center justify-center transition-colors shrink-0"
+                className="w-12 h-12 rounded-full bg-[#E5A94C] hover:bg-[#ECB96A] active:scale-[0.97] text-[#161513] flex items-center justify-center transition-[background-color,transform] duration-150 shrink-0"
               >
-                <Play className="w-5 h-5 fill-current ml-0.5" />
+                <Play className="w-5 h-5 fill-current ml-0.5" strokeWidth={1.5} />
               </button>
               <button
                 type="button"
                 disabled
                 aria-label="Следующий трек"
-                className="w-10 h-10 rounded-xl bg-white/[0.04] text-slate-600 flex items-center justify-center opacity-50"
+                className="w-10 h-10 rounded-lg bg-[#262421] text-[#918B80] flex items-center justify-center opacity-45"
               >
-                <SkipForward className="w-4 h-4" />
+                <SkipForward className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={onOpenAddModal}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-teal-400 hover:bg-teal-300 text-[#061314] font-semibold text-xs transition-colors whitespace-nowrap shrink-0"
+                className="h-10 inline-flex items-center gap-2 px-4 rounded-lg bg-[#E5A94C] hover:bg-[#ECB96A] active:scale-[0.98] text-[#161513] font-medium text-xs transition-[background-color,transform] duration-150 whitespace-nowrap shrink-0"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-4 h-4" strokeWidth={1.5} />
                 Найти или добавить трек
               </button>
               <button
                 type="button"
                 onClick={onOpenQrModal}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] text-slate-100 font-medium text-xs transition-colors whitespace-nowrap shrink-0"
+                className="h-10 inline-flex items-center gap-2 px-4 rounded-lg bg-[#262421] hover:bg-[#312E2A] border border-[#EFE9DE]/[0.10] shadow-[inset_0_1px_0_rgba(239,233,222,0.10)] text-[#EFE9DE] font-medium text-xs transition-colors duration-150 whitespace-nowrap shrink-0"
               >
-                <QrCode className="w-4 h-4" />
+                <QrCode className="w-4 h-4 text-[#AAA398]" strokeWidth={1.5} />
                 QR на экран
               </button>
             </div>
           </div>
         </div>
       ) : (
-        <div className="p-5 sm:p-6 md:p-7 space-y-5">
-        {/* Track Identity Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-          <div className="relative shrink-0">
-            <TrackCover
-              src={track.thumbnailUrl}
-              alt={track.title}
-              className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl border border-white/10 shadow-lg shadow-black/40"
-            />
-            {isPlaying ? (
-              <div
-                aria-hidden="true"
-                className="absolute bottom-2 right-2 px-2 py-1.5 rounded-lg bg-[#090E14]/85 backdrop-blur-sm flex items-end gap-[3px] h-7"
-              >
-                <span className="eq-bar w-[3px] h-3.5 rounded-full bg-teal-400" style={{ animationDelay: '0ms' }} />
-                <span className="eq-bar w-[3px] h-4 rounded-full bg-teal-400" style={{ animationDelay: '180ms' }} />
-                <span className="eq-bar w-[3px] h-3 rounded-full bg-teal-400" style={{ animationDelay: '340ms' }} />
-                <span className="eq-bar w-[3px] h-4 rounded-full bg-teal-400" style={{ animationDelay: '120ms' }} />
-              </div>
-            ) : null}
-          </div>
-
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-              {remoteScreenActive ? (
-                <span className="inline-flex items-center gap-1.5 text-sky-300 font-medium">
-                  <Monitor className="w-3.5 h-3.5" />
-                  Играет на Экране
-                </span>
-              ) : (
-                <span className="text-teal-400 font-medium">
-                  {isPlaying ? 'Играет полностью' : isBuffering ? 'Загрузка трека...' : 'На паузе'}
-                </span>
-              )}
-              <span aria-hidden="true">·</span>
-              <span>{track.providerLabel}</span>
-              {isCrossfading ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1 text-teal-300 font-medium">
-                    <Zap className="w-3 h-3" />
-                    Плавное сведение...
-                  </span>
-                </>
-              ) : isNextPreloaded ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1 text-emerald-400/95">
-                    <Zap className="w-3 h-3" />
-                    {crossfade.enabled
-                      ? `Готов · сведение ${crossfade.durationSec}с`
-                      : 'Готов без паузы'}
-                  </span>
-                </>
+        <div className="p-6 space-y-5">
+          {/* Track Identity Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
+            <div className="relative shrink-0">
+              <TrackCover
+                src={track.thumbnailUrl}
+                alt={track.title}
+                className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl border border-[#EFE9DE]/[0.08]"
+              />
+              {isPlaying ? (
+                <div
+                  aria-hidden="true"
+                  className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-[#12110F]/90 flex items-end gap-1 h-7"
+                >
+                  <span
+                    className="eq-bar w-[3px] h-3.5 rounded-full bg-[#E5A94C]"
+                    style={{ animationDelay: '0ms' }}
+                  />
+                  <span
+                    className="eq-bar w-[3px] h-4 rounded-full bg-[#E5A94C]"
+                    style={{ animationDelay: '180ms' }}
+                  />
+                  <span
+                    className="eq-bar w-[3px] h-3 rounded-full bg-[#E5A94C]"
+                    style={{ animationDelay: '340ms' }}
+                  />
+                  <span
+                    className="eq-bar w-[3px] h-4 rounded-full bg-[#E5A94C]"
+                    style={{ animationDelay: '120ms' }}
+                  />
+                </div>
               ) : null}
             </div>
 
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-50 leading-snug line-clamp-2">
-              {track.title}
-            </h2>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#AAA398]">
+                {remoteScreenActive ? (
+                  <span className="inline-flex items-center gap-1.5 text-[#E5A94C] font-medium">
+                    <Monitor className="w-4 h-4" strokeWidth={1.5} />
+                    Играет на Экране
+                  </span>
+                ) : (
+                  <span className="text-[#E5A94C] font-medium">
+                    {isPlaying ? 'Играет полностью' : isBuffering ? 'Загрузка трека' : 'На паузе'}
+                  </span>
+                )}
+                <span aria-hidden="true">·</span>
+                <span>{track.providerLabel}</span>
+                {isCrossfading ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1 text-[#E5A94C] font-medium">
+                      <Zap className="w-4 h-4" strokeWidth={1.5} />
+                      Плавное сведение
+                    </span>
+                  </>
+                ) : isNextPreloaded ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1 text-[#4CC38A]">
+                      <Zap className="w-4 h-4" strokeWidth={1.5} />
+                      {crossfade.enabled
+                        ? `Готов · сведение ${crossfade.durationSec} с`
+                        : 'Готов без паузы'}
+                    </span>
+                  </>
+                ) : null}
+              </div>
 
-            <p className="text-sm text-slate-300 truncate">{track.artist}</p>
+              <h2 className="text-xl sm:text-2xl font-medium text-[#EFE9DE] leading-snug line-clamp-2">
+                {track.title}
+              </h2>
 
-            {track.note ? (
-              <p className="text-xs text-teal-200/80 pt-0.5 line-clamp-2">
-                Комментарий: «{track.note}»
-              </p>
-            ) : null}
-          </div>
+              <p className="text-sm text-[#AAA398] truncate">{track.artist}</p>
 
-          {/* Contextual View Toggles */}
-          <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setKaraokeOpen((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                karaokeOpen
-                  ? 'bg-teal-500/15 border-teal-400/40 text-teal-300'
-                  : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.08] text-slate-200'
-              }`}
-            >
-              <Mic className="w-3.5 h-3.5" />
-              {karaokeOpen ? 'Караоке вкл.' : 'Караоке'}
-            </button>
+              {track.note ? (
+                <p className="text-xs text-[#E5A94C] pt-1 line-clamp-2">
+                  Комментарий: «{track.note}»
+                </p>
+              ) : null}
+            </div>
 
-            {!remoteScreenActive && localPlayer.engineMode === 'youtube' ? (
+            {/* Contextual View Toggles */}
+            <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setShowVideo((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
+                onClick={() => setKaraokeOpen((v) => !v)}
+                className={`h-9 inline-flex items-center gap-2 px-3 rounded-lg border text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                  karaokeOpen
+                    ? 'bg-[#262421] border-[#E5A94C]/50 text-[#EFE9DE]'
+                    : 'bg-[#12110F] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
+                }`}
               >
-                {showVideo ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                {showVideo ? 'Скрыть клип' : 'Клип'}
-              </button>
-            ) : null}
-
-            {hasWidgetSwitch ? (
-              <div className="inline-flex items-center p-0.5 rounded-lg bg-[#090E14] border border-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={() => localPlayer.setPreferWidget(false)}
-                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                    !localPlayer.preferWidget
-                      ? 'bg-[#172130] text-slate-100'
-                      : 'text-slate-400 hover:text-slate-100'
-                  }`}
-                >
-                  Плеер
-                </button>
-                <button
-                  type="button"
-                  onClick={() => localPlayer.setPreferWidget(true)}
-                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                    localPlayer.preferWidget
-                      ? 'bg-[#172130] text-slate-100'
-                      : 'text-slate-400 hover:text-slate-100'
-                  }`}
-                >
-                  Виджет
-                </button>
-              </div>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Autoplay notice */}
-        {!remoteScreenActive && localPlayer.autoplayBlocked && hasNativeControls ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-teal-500/10 border border-teal-400/30 text-sm">
-            <span className="text-teal-100">
-              Нажмите «Включить звук» один раз — дальше все треки из очереди будут запускаться сами без паузы.
-            </span>
-            <button
-              type="button"
-              onClick={handleTogglePlay}
-              className="px-3.5 py-1.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-[#061314] font-semibold text-xs transition-colors whitespace-nowrap shrink-0"
-            >
-              Включить звук
-            </button>
-          </div>
-        ) : null}
-
-        {remoteScreenActive && remoteTelemetry?.autoplayBlocked ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-sky-500/10 border border-sky-400/30 text-xs text-sky-100">
-            <span>
-              Браузер на втором Экране ждёт одного клика по кнопке «Включить звук на экране».
-            </span>
-          </div>
-        ) : null}
-
-        {!remoteScreenActive && localPlayer.searchingBackup ? (
-          <div className="flex items-center gap-2 text-xs text-teal-300">
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            Подбираем доступную полную версию трека...
-          </div>
-        ) : null}
-
-        {!remoteScreenActive &&
-        localPlayer.engineMode === 'embed' &&
-        track.embedUrl &&
-        isSafeHttpUrl(track.embedUrl) ? (
-          <div className="rounded-xl overflow-hidden border border-white/[0.08] bg-[#090E14]">
-            <iframe
-              key={`${track.id}-${track.embedUrl}`}
-              title={track.title}
-              src={track.embedUrl}
-              width="100%"
-              height={track.provider === 'vimeo' || track.provider === 'rutube' ? '260' : '152'}
-              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-              loading="lazy"
-              className="block w-full border-0"
-            />
-          </div>
-        ) : null}
-
-        {!remoteScreenActive && localPlayer.engineMode === 'unresolved' ? (
-          <div className="p-4 rounded-xl bg-[#090E14] border border-white/[0.08] space-y-3">
-            <p className="text-xs text-slate-300">
-              Сервис {track.providerLabel} скрывает название по этой ссылке. Введите песню — и она сразу включится целиком:
-            </p>
-            <form onSubmit={handleInlineSearch} className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={inlineQuery}
-                  onChange={(e) => setInlineQuery(e.target.value)}
-                  placeholder="Исполнитель и название песни..."
-                  className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#111822] border border-white/[0.1] focus:border-teal-400/70 focus:outline-none text-xs text-slate-100"
+                <Mic
+                  className={`w-4 h-4 ${karaokeOpen ? 'text-[#E5A94C]' : 'text-[#918B80]'}`}
+                  strokeWidth={1.5}
                 />
-              </div>
-              <button
-                type="submit"
-                disabled={inlineSearching || inlineQuery.trim().length < 2}
-                className="px-3.5 py-2 rounded-lg bg-teal-400 hover:bg-teal-300 disabled:opacity-40 text-[#061314] font-semibold text-xs whitespace-nowrap"
-              >
-                {inlineSearching ? 'Поиск...' : 'Найти полную'}
+                {karaokeOpen ? 'Караоке вкл' : 'Караоке'}
               </button>
-            </form>
-            {inlineResults.length > 0 ? (
-              <ul className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.07] overflow-hidden">
-                {inlineResults.map((res) => (
-                  <li
-                    key={res.url}
-                    className="px-3 py-2 flex items-center justify-between gap-3 bg-[#111822] hover:bg-[#172130]"
+
+              {!remoteScreenActive && localPlayer.engineMode === 'youtube' ? (
+                <button
+                  type="button"
+                  onClick={() => setShowVideo((v) => !v)}
+                  className="h-9 inline-flex items-center gap-2 px-3 rounded-lg bg-[#12110F] hover:bg-[#262421] border border-[#EFE9DE]/[0.08] text-xs font-medium text-[#AAA398] hover:text-[#EFE9DE] transition-colors duration-150 whitespace-nowrap shrink-0"
+                >
+                  {showVideo ? (
+                    <EyeOff className="w-4 h-4 text-[#918B80]" strokeWidth={1.5} />
+                  ) : (
+                    <Eye className="w-4 h-4 text-[#918B80]" strokeWidth={1.5} />
+                  )}
+                  {showVideo ? 'Скрыть клип' : 'Клип'}
+                </button>
+              ) : null}
+
+              {hasWidgetSwitch ? (
+                <div className="inline-flex items-center p-1 rounded-lg bg-[#12110F] border border-[#EFE9DE]/[0.08]">
+                  <button
+                    type="button"
+                    onClick={() => localPlayer.setPreferWidget(false)}
+                    className={`h-7 px-3 rounded-md text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
+                      !localPlayer.preferWidget
+                        ? 'bg-[#262421] text-[#EFE9DE]'
+                        : 'text-[#918B80] hover:text-[#EFE9DE]'
+                    }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <TrackCover src={res.thumbnailUrl} alt={res.title} className="w-8 h-8 rounded" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium text-slate-100 truncate">{res.title}</p>
-                        <p className="text-[11px] text-slate-400 truncate">
-                          {res.artist}
-                          <span aria-hidden="true"> · </span>
-                          <span
-                            className={
-                              res.providerLabel === 'YouTube Music'
-                                ? 'text-teal-300/90'
-                                : 'text-slate-300'
-                            }
-                          >
-                            {res.providerLabel}
-                          </span>
-                          {res.durationText ? ` · ${res.durationText}` : ''}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        localPlayer.selectManualTrackStream(
-                          res.videoId,
-                          res.fallbackVideoIds,
-                          res.audioUrl
-                        );
-                        setInlineResults([]);
-                      }}
-                      className="px-2.5 py-1.5 rounded-md bg-teal-400 hover:bg-teal-300 text-[#061314] font-semibold text-[11px] whitespace-nowrap shrink-0"
-                    >
-                      Включить
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        ) : null}
-
-        {/* Progress Timeline */}
-        {hasNativeControls ? (
-          <div className="space-y-1.5">
-            <div className="relative h-5 flex items-center">
-              <div className="w-full h-1.5 rounded-full bg-white/[0.12] overflow-hidden pointer-events-none">
-                <div
-                  className="h-full bg-teal-400 rounded-full transition-[width] duration-200"
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={safeDuration > 0 ? safeDuration : 100}
-                step={0.5}
-                value={safeDuration > 0 ? safeCurrentTime : 0}
-                onChange={(e) => handleSeek(Number(e.target.value))}
-                aria-label="Перемотка трека"
-                className="console-range console-range-overlay absolute inset-0 w-full"
-              />
+                    Плеер
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => localPlayer.setPreferWidget(true)}
+                    className={`h-7 px-3 rounded-md text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
+                      localPlayer.preferWidget
+                        ? 'bg-[#262421] text-[#EFE9DE]'
+                        : 'text-[#918B80] hover:text-[#EFE9DE]'
+                    }`}
+                  >
+                    Виджет
+                  </button>
+                </div>
+              ) : null}
             </div>
-            <div className="flex items-center justify-between text-xs font-mono tabular-nums text-slate-400">
-              <span>{formatTime(safeCurrentTime)}</span>
-              <span>
-                {safeDuration > 0 ? formatTime(safeDuration) : track.durationText || '—:—'}
+          </div>
+
+          {/* Autoplay notice */}
+          {!remoteScreenActive && localPlayer.autoplayBlocked && hasNativeControls ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#262421] border border-[#E5A94C]/35 text-sm">
+              <span className="text-[#EFE9DE]">
+                Нажмите «Включить звук» один раз — дальше треки из очереди будут запускаться сами без паузы
               </span>
-            </div>
-          </div>
-        ) : null}
-
-        {/* Active Transport & Volume Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-white/[0.07]">
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={handlePrevOrRestart}
-              aria-label="Предыдущий трек или сначала"
-              title="Сначала / предыдущий трек"
-              className="w-10 h-10 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.08] text-slate-200 flex items-center justify-center transition-colors shrink-0"
-            >
-              <SkipBack className="w-4 h-4" />
-            </button>
-
-            {hasNativeControls ? (
               <button
                 type="button"
                 onClick={handleTogglePlay}
-                aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-                className="w-12 h-12 rounded-full bg-teal-400 hover:bg-teal-300 text-[#061314] flex items-center justify-center transition-colors shrink-0 shadow-lg shadow-teal-500/15"
+                className="h-9 px-4 rounded-lg bg-[#E5A94C] hover:bg-[#ECB96A] text-[#161513] font-medium text-xs transition-colors duration-150 whitespace-nowrap shrink-0"
               >
-                {isBuffering && !isPlaying ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : isPlaying ? (
-                  <Pause className="w-5 h-5 fill-current" />
-                ) : (
-                  <Play className="w-5 h-5 fill-current ml-0.5" />
-                )}
+                Включить звук
               </button>
-            ) : null}
+            </div>
+          ) : null}
 
-            <button
-              type="button"
-              onClick={onSkipNext}
-              className="inline-flex items-center gap-2 px-4 h-10 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] text-xs font-medium text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              <SkipForward className="w-4 h-4" />
-              {queueLength > 0 ? `Следующий (${queueLength})` : 'Завершить'}
-            </button>
+          {remoteScreenActive && remoteTelemetry?.autoplayBlocked ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#262421] border border-[#E5A94C]/35 text-xs text-[#EFE9DE]">
+              <span>
+                Браузер на втором Экране ждёт одного клика по кнопке «Включить звук на экране»
+              </span>
+            </div>
+          ) : null}
 
-            {hasNativeControls ? (
-              <button
-                type="button"
-                onClick={handleToggleRepeat}
-                aria-label={repeatOne ? 'Выключить повтор трека' : 'Повторять текущий трек'}
-                title={repeatOne ? 'Повтор включён' : 'Повторять трек'}
-                className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
-                  repeatOne
-                    ? 'bg-teal-500/15 border-teal-400/40 text-teal-300'
-                    : 'bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.07] text-slate-400 hover:text-slate-100'
-                }`}
-              >
-                <Repeat1 className="w-4 h-4" />
-              </button>
-            ) : null}
-          </div>
+          {!remoteScreenActive && localPlayer.searchingBackup ? (
+            <div className="flex items-center gap-2 text-xs text-[#E5A94C]">
+              <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
+              Подбираем доступную полную версию трека
+            </div>
+          ) : null}
 
+          {!remoteScreenActive &&
+          localPlayer.engineMode === 'embed' &&
+          track.embedUrl &&
+          isSafeHttpUrl(track.embedUrl) ? (
+            <div className="rounded-xl overflow-hidden border border-[#EFE9DE]/[0.08] bg-[#12110F]">
+              <iframe
+                key={`${track.id}-${track.embedUrl}`}
+                title={track.title}
+                src={track.embedUrl}
+                width="100%"
+                height={track.provider === 'vimeo' || track.provider === 'rutube' ? '260' : '152'}
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                loading="lazy"
+                className="block w-full border-0"
+              />
+            </div>
+          ) : null}
+
+          {!remoteScreenActive && localPlayer.engineMode === 'unresolved' ? (
+            <div className="p-4 rounded-xl bg-[#12110F] border border-[#EFE9DE]/[0.08] space-y-3">
+              <p className="text-xs text-[#AAA398]">
+                Сервис {track.providerLabel} скрывает название по этой ссылке. Введите песню — и она сразу включится целиком
+              </p>
+              <form onSubmit={handleInlineSearch} className="flex gap-2">
+                <div className="relative flex-1">
+                  <Search
+                    className="w-4 h-4 text-[#918B80] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    strokeWidth={1.5}
+                  />
+                  <input
+                    type="text"
+                    value={inlineQuery}
+                    onChange={(e) => setInlineQuery(e.target.value)}
+                    placeholder="Исполнитель и название"
+                    className="w-full h-9 pl-9 pr-3 rounded-lg bg-[#1C1A18] border border-[#EFE9DE]/[0.10] focus:border-[#E5A94C]/70 text-xs text-[#EFE9DE] placeholder:text-[#918B80]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={inlineSearching || inlineQuery.trim().length < 2}
+                  className="h-9 px-4 rounded-lg bg-[#E5A94C] hover:bg-[#ECB96A] disabled:opacity-40 text-[#161513] font-medium text-xs whitespace-nowrap transition-colors duration-150"
+                >
+                  {inlineSearching ? 'Поиск' : 'Найти полную'}
+                </button>
+              </form>
+              {inlineResults.length > 0 ? (
+                <ul className="divide-y divide-[#EFE9DE]/[0.06] rounded-lg border border-[#EFE9DE]/[0.08] overflow-hidden">
+                  {inlineResults.map((res) => (
+                    <li
+                      key={res.url}
+                      className="px-3 py-2 flex items-center justify-between gap-3 bg-[#1C1A18] hover:bg-[#262421] transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <TrackCover
+                          src={res.thumbnailUrl}
+                          alt={res.title}
+                          className="w-8 h-8 rounded-md"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-[#EFE9DE] truncate">{res.title}</p>
+                          <p className="text-xs text-[#918B80] truncate">
+                            {res.artist} · {res.providerLabel}
+                            {res.durationText ? ` · ${res.durationText}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          localPlayer.selectManualTrackStream(
+                            res.videoId,
+                            res.fallbackVideoIds,
+                            res.audioUrl
+                          );
+                          setInlineResults([]);
+                        }}
+                        className="h-8 px-3 rounded-md bg-[#E5A94C] hover:bg-[#ECB96A] text-[#161513] font-medium text-xs whitespace-nowrap shrink-0 transition-colors"
+                      >
+                        Включить
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Progress Timeline (compositor-only transform: scaleX) */}
           {hasNativeControls ? (
-            <div className="flex items-center gap-2.5 w-48">
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-                className="p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-white/[0.06] transition-colors"
-              >
-                {muted || effectiveVolume === 0 ? (
-                  <VolumeX className="w-4 h-4" />
-                ) : (
-                  <Volume2 className="w-4 h-4" />
-                )}
-              </button>
-              <div className="relative flex-1 h-5 flex items-center">
-                <div className="w-full h-1.5 rounded-full bg-white/[0.12] overflow-hidden pointer-events-none">
+            <div className="space-y-2">
+              <div className="relative h-5 flex items-center">
+                <div className="w-full h-1 rounded-full bg-[#EFE9DE]/[0.12] overflow-hidden pointer-events-none">
                   <div
-                    className="h-full bg-teal-400 rounded-full"
-                    style={{ width: `${effectiveVolume}%` }}
+                    className="h-full w-full bg-[#E5A94C] rounded-full origin-left transition-transform duration-150"
+                    style={{ transform: `scaleX(${progressRatio})` }}
                   />
                 </div>
                 <input
                   type="range"
                   min={0}
-                  max={100}
-                  value={effectiveVolume}
-                  onChange={(e) => handleVolumeChange(Number(e.target.value))}
-                  aria-label="Громкость колонок"
+                  max={safeDuration > 0 ? safeDuration : 100}
+                  step={0.5}
+                  value={safeDuration > 0 ? safeCurrentTime : 0}
+                  onChange={(e) => handleSeek(Number(e.target.value))}
+                  aria-label="Перемотка трека"
                   className="console-range console-range-overlay absolute inset-0 w-full"
                 />
               </div>
-              <span className="text-xs font-mono tabular-nums text-slate-400 w-8 text-right">
-                {effectiveVolume}
-              </span>
+              <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#918B80]">
+                <span>{formatTime(safeCurrentTime)}</span>
+                <span>
+                  {safeDuration > 0 ? formatTime(safeDuration) : track.durationText || '—:—'}
+                </span>
+              </div>
             </div>
           ) : null}
-        </div>
 
-        {/* Synced Karaoke Lyrics Insert */}
-        {karaokeOpen ? (
-          <KaraokeInsert
-            track={track}
-            currentTime={safeCurrentTime}
-            duration={safeDuration}
-            isPlaying={isPlaying}
-            canSeek={hasNativeControls}
-            queueLength={queueLength}
-            customLyrics={customLyrics}
-            syncedOffsetSec={lyricsOffsetSec}
-            onOffsetChange={onLyricsOffsetChange}
-            onSeek={handleSeek}
-            onTogglePlay={handleTogglePlay}
-            onSkipNext={onSkipNext}
-            onSkipPrev={handlePrevOrRestart}
-          />
-        ) : null}
+          {/* Active Transport & Volume Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-[#EFE9DE]/[0.08]">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handlePrevOrRestart}
+                aria-label="Предыдущий трек или сначала"
+                title="Сначала / предыдущий трек"
+                className="w-10 h-10 rounded-lg bg-[#262421] hover:bg-[#312E2A] active:scale-[0.97] border border-[#EFE9DE]/[0.08] shadow-[inset_0_1px_0_rgba(239,233,222,0.10)] text-[#EFE9DE] flex items-center justify-center transition-[background-color,transform] duration-150 shrink-0"
+              >
+                <SkipBack className="w-4 h-4" strokeWidth={1.5} />
+              </button>
+
+              {hasNativeControls ? (
+                <button
+                  type="button"
+                  onClick={handleTogglePlay}
+                  aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
+                  className="w-12 h-12 rounded-full bg-[#E5A94C] hover:bg-[#ECB96A] active:scale-[0.97] text-[#161513] flex items-center justify-center transition-[background-color,transform] duration-150 shrink-0"
+                >
+                  {isBuffering && !isPlaying ? (
+                    <Loader2 className="w-5 h-5 animate-spin" strokeWidth={1.5} />
+                  ) : isPlaying ? (
+                    <Pause className="w-5 h-5 fill-current" strokeWidth={1.5} />
+                  ) : (
+                    <Play className="w-5 h-5 fill-current ml-0.5" strokeWidth={1.5} />
+                  )}
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={onSkipNext}
+                className="h-10 inline-flex items-center gap-2 px-4 rounded-lg bg-[#262421] hover:bg-[#312E2A] active:scale-[0.98] border border-[#EFE9DE]/[0.08] shadow-[inset_0_1px_0_rgba(239,233,222,0.10)] text-xs font-medium text-[#EFE9DE] transition-[background-color,transform] duration-150 whitespace-nowrap shrink-0 tabular-nums"
+              >
+                <SkipForward className="w-4 h-4 text-[#AAA398]" strokeWidth={1.5} />
+                {queueLength > 0 ? `Следующий (${queueLength})` : 'Завершить'}
+              </button>
+
+              {hasNativeControls ? (
+                <button
+                  type="button"
+                  onClick={handleToggleRepeat}
+                  aria-label={repeatOne ? 'Выключить повтор трека' : 'Повторять текущий трек'}
+                  title={repeatOne ? 'Повтор включён' : 'Повторять трек'}
+                  className={`w-10 h-10 rounded-lg border flex items-center justify-center transition-colors duration-150 shrink-0 ${
+                    repeatOne
+                      ? 'bg-[#262421] border-[#E5A94C]/55 text-[#E5A94C]'
+                      : 'bg-[#12110F] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#918B80] hover:text-[#EFE9DE]'
+                  }`}
+                >
+                  <Repeat1 className="w-4 h-4" strokeWidth={1.5} />
+                </button>
+              ) : null}
+            </div>
+
+            {hasNativeControls ? (
+              <div className="flex items-center gap-3 w-48">
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  aria-label={muted ? 'Включить звук' : 'Выключить звук'}
+                  className="w-9 h-9 rounded-lg text-[#918B80] hover:text-[#EFE9DE] hover:bg-[#262421] flex items-center justify-center transition-colors duration-150 shrink-0"
+                >
+                  {muted || effectiveVolume === 0 ? (
+                    <VolumeX className="w-4 h-4" strokeWidth={1.5} />
+                  ) : (
+                    <Volume2 className="w-4 h-4" strokeWidth={1.5} />
+                  )}
+                </button>
+                <div className="relative flex-1 h-5 flex items-center">
+                  <div className="w-full h-1 rounded-full bg-[#EFE9DE]/[0.12] overflow-hidden pointer-events-none">
+                    <div
+                      className="h-full w-full bg-[#E5A94C] rounded-full origin-left"
+                      style={{ transform: `scaleX(${volumeRatio})` }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={effectiveVolume}
+                    onChange={(e) => handleVolumeChange(Number(e.target.value))}
+                    aria-label="Громкость колонок"
+                    className="console-range console-range-overlay absolute inset-0 w-full"
+                  />
+                </div>
+                <span className="text-xs font-mono tabular-nums text-[#918B80] w-8 text-right">
+                  {effectiveVolume}
+                </span>
+              </div>
+            ) : null}
+          </div>
+
+          {/* Synced Karaoke Lyrics Insert */}
+          {karaokeOpen ? (
+            <KaraokeInsert
+              track={track}
+              currentTime={safeCurrentTime}
+              duration={safeDuration}
+              isPlaying={isPlaying}
+              canSeek={hasNativeControls}
+              queueLength={queueLength}
+              customLyrics={customLyrics}
+              syncedOffsetSec={lyricsOffsetSec}
+              onOffsetChange={onLyricsOffsetChange}
+              onSeek={handleSeek}
+              onTogglePlay={handleTogglePlay}
+              onSkipNext={onSkipNext}
+              onSkipPrev={handlePrevOrRestart}
+            />
+          ) : null}
         </div>
       )}
     </section>

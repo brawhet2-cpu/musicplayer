@@ -313,7 +313,7 @@ function createParticle(
 export function ScreenEffectsCanvas({
   config,
   isPlaying,
-  accentColor = '#2DD4BF',
+  accentColor = '#E5A94C',
   beatBpm = 0,
   compact = false,
   className = '',
@@ -389,9 +389,35 @@ export function ScreenEffectsCanvas({
     let lastDrawTs = performance.now();
     let elapsedSec = 0;
     let playFactor = 1;
+    let isInViewport = true;
     let activeType: ScreenEffectType = configRef.current.type;
     let activeIntensity = configRef.current.intensity;
     let activeColorKey = `${accentRef.current}|${configRef.current.colorOverride ?? ''}`;
+
+    // Pre-rendered radial glow sprites keyed by color to avoid per-frame createRadialGradient allocations
+    const glowSpriteCache = new Map<string, HTMLCanvasElement>();
+    const getGlowSprite = (color: string): HTMLCanvasElement => {
+      const cached = glowSpriteCache.get(color);
+      if (cached) return cached;
+      const sprite = document.createElement('canvas');
+      const dim = 128;
+      sprite.width = dim;
+      sprite.height = dim;
+      const sctx = sprite.getContext('2d');
+      if (sctx) {
+        const half = dim / 2;
+        const grad = sctx.createRadialGradient(half, half, 0, half, half, half);
+        grad.addColorStop(0, color);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        sctx.fillStyle = grad;
+        sctx.fillRect(0, 0, dim, dim);
+      }
+      if (glowSpriteCache.size > 24) {
+        glowSpriteCache.clear();
+      }
+      glowSpriteCache.set(color, sprite);
+      return sprite;
+    };
 
     // Smooth ~40fps ceiling keeps ambient particles fluid while slashing CPU/GPU usage
     const MIN_FRAME_MS = compact ? 32 : 24;
@@ -474,14 +500,9 @@ export function ScreenEffectsCanvas({
           if (p.y < -margin) p.y = height + margin;
 
           const radius = p.size * (0.94 + 0.12 * Math.sin(p.phase) * beatPulse);
-          const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
-          grad.addColorStop(0, p.color);
-          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          const sprite = getGlowSprite(p.color);
           ctx.globalAlpha = p.alpha * masterOpacity * beatPulse;
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.drawImage(sprite, p.x - radius, p.y - radius, radius * 2, radius * 2);
         } else if (cfg.type === 'geometric') {
           p.x += (p.vx + windForce * 0.25 + Math.sin(p.phase) * 10) * dt * speedMult;
           p.y += p.vy * dt * speedMult;
@@ -705,12 +726,20 @@ export function ScreenEffectsCanvas({
     if (reducedMotion) {
       drawFrame(0.016);
       return () => {
+        glowSpriteCache.clear();
         resizeObserver.disconnect();
       };
     }
 
+    const stopLoop = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    };
+
     const tick = (now: number) => {
-      if (document.hidden) {
+      if (document.hidden || !isInViewport) {
         rafId = null;
         return;
       }
@@ -724,29 +753,46 @@ export function ScreenEffectsCanvas({
     };
 
     const startLoop = () => {
-      if (rafId !== null || document.hidden) return;
+      if (rafId !== null || document.hidden || !isInViewport) return;
       lastDrawTs = performance.now();
       rafId = requestAnimationFrame(tick);
     };
 
     const handleVisibility = () => {
       if (document.hidden) {
-        if (rafId !== null) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
+        stopLoop();
       } else {
         startLoop();
       }
     };
 
+    const intersectionObserver =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              if (!entry) return;
+              isInViewport = entry.isIntersecting;
+              if (isInViewport) {
+                startLoop();
+              } else {
+                stopLoop();
+              }
+            },
+            { threshold: 0 }
+          )
+        : null;
+    intersectionObserver?.observe(canvas);
+
     document.addEventListener('visibilitychange', handleVisibility);
     startLoop();
 
     return () => {
-      if (rafId !== null) cancelAnimationFrame(rafId);
+      stopLoop();
       document.removeEventListener('visibilitychange', handleVisibility);
+      intersectionObserver?.disconnect();
       resizeObserver.disconnect();
+      glowSpriteCache.clear();
     };
   }, [config.type, compact]);
 

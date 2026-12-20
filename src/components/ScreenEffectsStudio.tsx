@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import {
   CircleDot,
   CloudRain,
+  Flame,
   Flower2,
   Hexagon,
+  Layers,
   Leaf,
   RotateCcw,
   Snowflake,
-  Sparkles,
   Stars,
   Sun,
   SunMedium,
@@ -121,7 +122,7 @@ export const SCREEN_EFFECT_OPTIONS: Array<{
     description: 'Тёплые огоньки вверх',
     accent: '#FDE047',
     group: 'ambient',
-    icon: Sparkles,
+    icon: Flame,
   },
   {
     id: 'rain',
@@ -226,21 +227,21 @@ export function ScreenEffectsStudio({
         onClick={() => commitImmediate({ type: opt.id })}
         className={`p-3 rounded-xl border text-left transition-colors flex items-start gap-3 ${
           active
-            ? 'bg-teal-500/15 border-teal-400/50 text-slate-50'
-            : 'bg-[#090E14] hover:bg-[#172130] border-white/[0.08] text-slate-300'
+            ? 'bg-[#E5A94C]/15 border-[#E5A94C]/45 text-[#EFE9DE]'
+            : 'bg-[#12110F] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398]'
         }`}
       >
         <div
-          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border border-white/[0.08]"
+          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border border-[#EFE9DE]/[0.08]"
           style={{
-            backgroundColor: active ? 'rgba(45, 212, 191, 0.14)' : 'rgba(255,255,255,0.04)',
+            backgroundColor: active ? 'rgba(229, 169, 76, 0.16)' : 'rgba(239, 233, 222, 0.04)',
           }}
         >
-          <Icon className="w-4 h-4" style={{ color: opt.accent }} />
+          <Icon className="w-4 h-4" strokeWidth={1.5} style={{ color: opt.accent }} />
         </div>
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-slate-100 truncate">{opt.label}</p>
-          <p className="text-[11px] text-slate-400 truncate mt-0.5">{opt.description}</p>
+          <p className="text-xs font-semibold text-[#EFE9DE] truncate">{opt.label}</p>
+          <p className="text-xs text-[#AAA398] truncate mt-0.5">{opt.description}</p>
         </div>
       </button>
     );
@@ -251,12 +252,12 @@ export function ScreenEffectsStudio({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-teal-400" />
-            <h3 className="text-sm font-bold text-slate-100">
+            <Layers className="w-4 h-4 text-[#E5A94C]" strokeWidth={1.5} />
+            <h3 className="text-sm font-semibold text-[#EFE9DE]">
               Общие эффекты сайта и Экрана
             </h3>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed max-w-xl">
+          <p className="text-xs text-[#AAA398] leading-relaxed max-w-xl">
             Выберите спокойный фоновый эффект в стиле сайта (боке, частицы, волны, геометрия) или атмосферную погоду. Один оптимизированный Canvas-слой с ограничением частоты кадров не нагружает браузер.
           </p>
         </div>
@@ -265,9 +266,9 @@ export function ScreenEffectsStudio({
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-slate-300 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#262421] hover:bg-[#312E2A] border border-[#EFE9DE]/[0.08] text-xs font-medium text-[#AAA398] hover:text-[#EFE9DE] transition-colors whitespace-nowrap shrink-0"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-4 h-4" strokeWidth={1.5} />
             Сбросить параметры
           </button>
         ) : null}
@@ -275,16 +276,16 @@ export function ScreenEffectsStudio({
 
       {/* Group 1: Subtle Site-Style Effects */}
       <div className="space-y-2">
-        <p className="text-xs font-semibold text-slate-300">Спокойные эффекты в стиле сайта</p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+        <p className="text-xs font-medium text-[#AAA398]">Спокойные эффекты в стиле сайта</p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           {siteOptions.map(renderOptionCard)}
         </div>
       </div>
 
       {/* Group 2: Seasonal / Atmospheric Effects */}
       <div className="space-y-2">
-        <p className="text-xs font-semibold text-slate-300">Атмосферные и сезонные эффекты</p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+        <p className="text-xs font-medium text-[#AAA398]">Атмосферные и сезонные эффекты</p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           {ambientOptions.map(renderOptionCard)}
         </div>
       </div>
@@ -293,7 +294,7 @@ export function ScreenEffectsStudio({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
         {/* Lightweight Live Mini Canvas Preview */}
         <div
-          className="xl:col-span-5 relative rounded-2xl border border-white/[0.1] overflow-hidden min-h-[220px] flex flex-col justify-between p-4"
+          className="xl:col-span-5 relative rounded-2xl border border-[#EFE9DE]/[0.1] overflow-hidden min-h-[220px] flex flex-col justify-between p-4"
           style={{ backgroundColor: theme.canvasBg }}
         >
           <div
@@ -315,19 +316,19 @@ export function ScreenEffectsStudio({
             </div>
           ) : null}
 
-          <div className="relative z-20 flex items-center justify-between text-[11px] text-slate-300">
+          <div className="relative z-20 flex items-center justify-between text-xs text-[#EFE9DE]">
             <span className="font-medium">Живой предпросмотр</span>
             <span style={{ color: theme.accentText }}>{activeMeta.label}</span>
           </div>
 
           <div className="relative z-[5] grid grid-cols-12 gap-2 my-3 h-28 opacity-85">
             <div
-              className="col-span-7 rounded-xl border p-2.5 flex flex-col justify-end"
+              className="col-span-7 rounded-xl border p-3 flex flex-col justify-end"
               style={{ backgroundColor: theme.tileBg, borderColor: theme.tileBorder }}
             >
-              <div className="w-10 h-10 rounded-full border border-white/15 bg-black/40 mb-auto" />
-              <div className="h-2 w-24 rounded bg-white/20 mb-1.5" />
-              <div className="h-1.5 w-16 rounded bg-white/10" />
+              <div className="w-10 h-10 rounded-full border border-[#EFE9DE]/15 bg-black/40 mb-auto" />
+              <div className="h-2 w-24 rounded bg-[#EFE9DE]/20 mb-1.5" />
+              <div className="h-1.5 w-16 rounded bg-[#EFE9DE]/10" />
             </div>
             <div className="col-span-5 grid grid-rows-2 gap-2">
               <div
@@ -341,7 +342,7 @@ export function ScreenEffectsStudio({
             </div>
           </div>
 
-          <div className="relative z-20 text-[11px] text-slate-400">
+          <div className="relative z-20 text-xs text-[#AAA398]">
             {draft.type === 'none'
               ? 'Выберите любой эффект выше, чтобы включить его на Экране и сайте.'
               : 'Изменения сразу применяются на Экране и на страницах сайта.'}
@@ -349,11 +350,11 @@ export function ScreenEffectsStudio({
         </div>
 
         {/* Fine-Tuning Parameters */}
-        <div className="xl:col-span-7 rounded-2xl bg-[#090E14] border border-white/[0.08] p-4 sm:p-5 space-y-4">
+        <div className="xl:col-span-7 rounded-2xl bg-[#12110F] border border-[#EFE9DE]/[0.08] p-4 sm:p-5 space-y-4">
           {/* Color Override for Site/Screen Effects */}
           <div className="space-y-2">
-            <span className="block text-xs font-medium text-slate-200">Цвет эффекта</span>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <span className="block text-xs font-medium text-[#EFE9DE]">Цвет эффекта</span>
+            <div className="flex flex-wrap items-center gap-2">
               {EFFECT_COLOR_PRESETS.map((preset) => {
                 const active = (draft.colorOverride ?? null) === preset.value;
                 if (preset.value === null) {
@@ -363,10 +364,10 @@ export function ScreenEffectsStudio({
                       type="button"
                       disabled={draft.type === 'none'}
                       onClick={() => commitImmediate({ colorOverride: null })}
-                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap disabled:opacity-40 ${
+                      className={`h-8 px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-40 ${
                         active
-                          ? 'bg-white/[0.14] border-white/40 text-slate-50'
-                          : 'bg-[#111822] border-white/[0.08] text-slate-400 hover:text-slate-200'
+                          ? 'bg-[#262421] border-[#EFE9DE]/40 text-[#EFE9DE]'
+                          : 'bg-[#1C1A18] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
                       }`}
                     >
                       {preset.label}
@@ -381,8 +382,10 @@ export function ScreenEffectsStudio({
                     title={preset.label}
                     aria-label={`Цвет эффекта: ${preset.label}`}
                     onClick={() => commitImmediate({ colorOverride: preset.value })}
-                    className={`w-6 h-6 rounded-full border transition-transform disabled:opacity-40 ${
-                      active ? 'scale-115 border-white ring-1 ring-white/50' : 'border-white/25 hover:scale-110'
+                    className={`w-6 h-6 rounded-full border transition-colors disabled:opacity-40 ${
+                      active
+                        ? 'border-[#EFE9DE] ring-2 ring-[#EFE9DE] ring-offset-2 ring-offset-[#12110F]'
+                        : 'border-[#EFE9DE]/25 hover:border-[#EFE9DE]/65'
                     }`}
                     style={{ background: preset.preview }}
                   />
@@ -391,12 +394,12 @@ export function ScreenEffectsStudio({
 
               <label
                 title="Любой свой цвет эффекта"
-                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs cursor-pointer transition-colors ${
                   draft.type === 'none' ? 'opacity-40 pointer-events-none' : ''
                 } ${
                   isValidHexColor(draft.colorOverride)
-                    ? 'border-white/50 bg-white/[0.12] text-slate-100'
-                    : 'border-white/[0.1] bg-[#111822] text-slate-300 hover:border-white/30'
+                    ? 'border-[#EFE9DE]/45 bg-[#262421] text-[#EFE9DE]'
+                    : 'border-[#EFE9DE]/[0.1] bg-[#1C1A18] text-[#AAA398] hover:border-[#EFE9DE]/30'
                 }`}
               >
                 <input
@@ -414,8 +417,8 @@ export function ScreenEffectsStudio({
           {/* Intensity */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-slate-200">Количество частиц</span>
-              <span className="text-slate-400">Оптимизированный лимит</span>
+              <span className="font-medium text-[#EFE9DE]">Количество частиц</span>
+              <span className="text-[#918B80]">Оптимизированный лимит</span>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {INTENSITY_OPTIONS.map((opt) => {
@@ -426,10 +429,10 @@ export function ScreenEffectsStudio({
                     type="button"
                     disabled={draft.type === 'none'}
                     onClick={() => commitImmediate({ intensity: opt.id })}
-                    className={`py-2 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-40 ${
+                    className={`h-9 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-40 ${
                       active
-                        ? 'bg-teal-400 text-[#061314] border-teal-400 font-semibold'
-                        : 'bg-[#111822] hover:bg-[#172130] border-white/[0.08] text-slate-300'
+                        ? 'bg-[#E5A94C] text-[#161513] border-[#E5A94C] font-semibold'
+                        : 'bg-[#1C1A18] hover:bg-[#262421] border-[#EFE9DE]/[0.08] text-[#AAA398] hover:text-[#EFE9DE]'
                     }`}
                   >
                     {opt.label}
@@ -442,10 +445,10 @@ export function ScreenEffectsStudio({
           {/* Speed */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor="effect-speed" className="text-slate-300 font-medium">
+              <label htmlFor="effect-speed" className="text-[#AAA398] font-medium">
                 Скорость движения
               </label>
-              <span className="font-mono tabular-nums text-teal-300">
+              <span className="font-mono tabular-nums text-[#E5A94C]">
                 {draft.speed.toFixed(1)}×
               </span>
             </div>
@@ -458,7 +461,7 @@ export function ScreenEffectsStudio({
               disabled={draft.type === 'none'}
               value={draft.speed}
               onChange={(e) => commitDebounced({ speed: Number(e.target.value) })}
-              className="w-full accent-teal-400 disabled:opacity-40 cursor-pointer"
+              className="w-full accent-[#E5A94C] disabled:opacity-40 cursor-pointer"
             />
           </div>
 
@@ -467,12 +470,12 @@ export function ScreenEffectsStudio({
             <div className="flex items-center justify-between text-xs">
               <label
                 htmlFor="effect-wind"
-                className="inline-flex items-center gap-1.5 text-slate-300 font-medium"
+                className="inline-flex items-center gap-1.5 text-[#AAA398] font-medium"
               >
-                <Wind className="w-3.5 h-3.5 text-slate-400" />
+                <Wind className="w-4 h-4 text-[#918B80]" strokeWidth={1.5} />
                 Ветер / наклон
               </label>
-              <span className="font-mono tabular-nums text-slate-300">
+              <span className="font-mono tabular-nums text-[#AAA398]">
                 {Math.abs(draft.wind) < 0.05
                   ? 'Штиль'
                   : draft.wind > 0
@@ -489,17 +492,17 @@ export function ScreenEffectsStudio({
               disabled={draft.type === 'none'}
               value={draft.wind}
               onChange={(e) => commitDebounced({ wind: Number(e.target.value) })}
-              className="w-full accent-teal-400 disabled:opacity-40 cursor-pointer"
+              className="w-full accent-[#E5A94C] disabled:opacity-40 cursor-pointer"
             />
           </div>
 
           {/* Opacity */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor="effect-opacity" className="text-slate-300 font-medium">
+              <label htmlFor="effect-opacity" className="text-[#AAA398] font-medium">
                 Яркость / прозрачность
               </label>
-              <span className="font-mono tabular-nums text-slate-300">
+              <span className="font-mono tabular-nums text-[#AAA398]">
                 {Math.round(draft.opacity * 100)}%
               </span>
             </div>
@@ -512,17 +515,17 @@ export function ScreenEffectsStudio({
               disabled={draft.type === 'none'}
               value={draft.opacity}
               onChange={(e) => commitDebounced({ opacity: Number(e.target.value) })}
-              className="w-full accent-teal-400 disabled:opacity-40 cursor-pointer"
+              className="w-full accent-[#E5A94C] disabled:opacity-40 cursor-pointer"
             />
           </div>
 
           {/* React to Playback Toggle */}
-          <label className="flex items-center justify-between gap-3 pt-2 border-t border-white/[0.07] cursor-pointer">
+          <label className="flex items-center justify-between gap-3 pt-3 border-t border-[#EFE9DE]/[0.08] cursor-pointer">
             <div>
-              <span className="block text-xs font-medium text-slate-200">
+              <span className="block text-xs font-medium text-[#EFE9DE]">
                 Замедлять на паузе
               </span>
-              <span className="block text-[11px] text-slate-400">
+              <span className="block text-xs text-[#AAA398]">
                 Когда музыка на паузе, эффект плавно замедляется
               </span>
             </div>
@@ -531,17 +534,17 @@ export function ScreenEffectsStudio({
               disabled={draft.type === 'none'}
               checked={draft.reactToPlayback}
               onChange={(e) => commitImmediate({ reactToPlayback: e.target.checked })}
-              className="accent-teal-400 w-4 h-4 rounded shrink-0"
+              className="accent-[#E5A94C] w-4 h-4 rounded shrink-0"
             />
           </label>
 
           {/* Apply atmospheric effect to overall site pages (Host + Guest) */}
-          <label className="flex items-center justify-between gap-3 pt-2 border-t border-white/[0.07] cursor-pointer">
+          <label className="flex items-center justify-between gap-3 pt-3 border-t border-[#EFE9DE]/[0.08] cursor-pointer">
             <div>
-              <span className="block text-xs font-medium text-slate-200">
+              <span className="block text-xs font-medium text-[#EFE9DE]">
                 Показывать также в пульте и у гостей
               </span>
-              <span className="block text-[11px] text-slate-400">
+              <span className="block text-xs text-[#AAA398]">
                 Мягкий фон будет виден не только на Экране, но и на страницах сайта
               </span>
             </div>
@@ -550,7 +553,7 @@ export function ScreenEffectsStudio({
               disabled={draft.type === 'none'}
               checked={draft.applyToSite !== false}
               onChange={(e) => commitImmediate({ applyToSite: e.target.checked })}
-              className="accent-teal-400 w-4 h-4 rounded shrink-0"
+              className="accent-[#E5A94C] w-4 h-4 rounded shrink-0"
             />
           </label>
         </div>

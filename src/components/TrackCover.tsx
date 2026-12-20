@@ -20,10 +20,10 @@ export function TrackCover({ src, alt, className = 'w-12 h-12 rounded-lg' }: Tra
   if (stage === 'icon') {
     return (
       <div
-        className={`${className} bg-[#1E2028] border border-white/10 flex items-center justify-center shrink-0 text-amber-500/70`}
+        className={`${className} bg-[#262421] border border-[#EFE9DE]/[0.08] flex items-center justify-center shrink-0 text-[#918B80]`}
         aria-label={alt}
       >
-        <Disc3 className="w-1/2 h-1/2" />
+        <Disc3 className="w-1/2 h-1/2" strokeWidth={1.5} />
       </div>
     );
   }
@@ -36,7 +36,7 @@ export function TrackCover({ src, alt, className = 'w-12 h-12 rounded-lg' }: Tra
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setStage((prev) => (prev === 'primary' ? 'fallback' : 'icon'))}
-      className={`${className} object-cover bg-[#181A20] shrink-0`}
+      className={`${className} object-cover bg-[#1C1A18] shrink-0`}
     />
   );
 }
