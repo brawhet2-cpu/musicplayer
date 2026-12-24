@@ -18,7 +18,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGaplessPlayer } from '../hooks/useGaplessPlayer';
 import { formatTime, isSafeHttpUrl, searchTracks } from '../lib/api';
 import type {
@@ -27,6 +27,7 @@ import type {
   PlaybackTelemetry,
   RemotePlaybackCommand,
   ResolvedTrackMeta,
+  SkipVoteState,
   TrackItem,
 } from '../shared/types';
 import { KaraokeInsert } from './KaraokeInsert';
@@ -42,6 +43,7 @@ interface HostPlayerProps {
   remoteTelemetry: PlaybackTelemetry | null;
   crossfade: CrossfadeSettings;
   onUpdateCrossfade?: (patch: Partial<CrossfadeSettings>) => void;
+  skipVote?: SkipVoteState;
   customLyrics: CustomLyricsPayload | null;
   lyricsOffsetSec: number;
   onLyricsOffsetChange: (offsetSec: number) => void;
@@ -62,6 +64,7 @@ export function HostPlayer({
   remoteTelemetry,
   crossfade,
   onUpdateCrossfade,
+  skipVote,
   customLyrics,
   lyricsOffsetSec,
   onLyricsOffsetChange,
@@ -90,6 +93,17 @@ export function HostPlayer({
     crossfade,
     onTrackEnded,
   });
+
+  // Trigger smooth crossfade-skip when guest vote threshold is reached
+  const lastSmoothSkipKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (remoteScreenActive) return;
+    if (!track || !skipVote?.triggeredAt || skipVote.trackId !== track.id) return;
+    const key = `${track.id}:${skipVote.triggeredAt}`;
+    if (lastSmoothSkipKeyRef.current === key) return;
+    lastSmoothSkipKeyRef.current = key;
+    localPlayer.triggerSmoothSkip();
+  }, [remoteScreenActive, track, skipVote?.triggeredAt, skipVote?.trackId, localPlayer]);
 
   useEffect(() => {
     setInlineResults([]);
@@ -539,6 +553,16 @@ export function HostPlayer({
                       {crossfade.enabled
                         ? `Готов · сведение ${crossfade.durationSec} с`
                         : 'Готов без паузы'}
+                    </span>
+                  </>
+                ) : null}
+                {skipVote && skipVote.required > 0 && skipVote.votes > 0 ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1 text-[#F4B8BC] font-mono tabular-nums">
+                      {skipVote.triggeredAt
+                        ? 'Пропуск (сведение)'
+                        : `Скип ${skipVote.votes}/${skipVote.required}`}
                     </span>
                   </>
                 ) : null}

@@ -136,6 +136,17 @@ export function ScreenView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incomingCommand?.seq]);
 
+  // Smoothly crossfade-skip when guest skip-vote threshold is reached
+  const lastSmoothSkipKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    const sv = room.skipVote;
+    if (!track || !sv?.triggeredAt || sv.trackId !== track.id) return;
+    const key = `${track.id}:${sv.triggeredAt}`;
+    if (lastSmoothSkipKeyRef.current === key) return;
+    lastSmoothSkipKeyRef.current = key;
+    player.triggerSmoothSkip();
+  }, [track, room.skipVote?.triggeredAt, room.skipVote?.trackId, player]);
+
   useEffect(() => {
     const onFsChange = () => {
       setIsBrowserFullscreen(Boolean(document.fullscreenElement));
@@ -1075,6 +1086,34 @@ export function ScreenView({
           allow="autoplay"
           className="fixed -left-[9999px] top-0 w-[320px] h-[166px] pointer-events-none border-0"
         />
+      ) : null}
+
+      {/* Optional Live Skip-Vote Indicator on Screen (toggled by moderator) */}
+      {room.screenDisplay.showSkipVotes !== false &&
+      track &&
+      room.skipVote &&
+      room.skipVote.required > 0 &&
+      (room.skipVote.votes > 0 || room.skipVote.triggeredAt) ? (
+        <div
+          className="fixed top-4 left-4 z-30 flex items-center gap-2.5 px-3.5 py-2 rounded-full border backdrop-blur-md shadow-lg"
+          style={{
+            backgroundColor: 'rgba(11, 11, 13, 0.78)',
+            borderColor: room.skipVote.triggeredAt ? globalTheme.accent : 'rgba(245, 245, 247, 0.16)',
+          }}
+        >
+          <span className="text-xs font-medium text-[#F5F5F7] whitespace-nowrap">
+            {room.skipVote.triggeredAt ? 'Плавный пропуск...' : 'Голоса за пропуск'}
+          </span>
+          <span
+            className="text-xs font-mono tabular-nums font-semibold px-2 py-0.5 rounded-full"
+            style={{
+              backgroundColor: 'rgba(245, 245, 247, 0.14)',
+              color: globalTheme.accentText,
+            }}
+          >
+            {room.skipVote.votes}/{room.skipVote.required}
+          </span>
+        </div>
       ) : null}
 
       {/* Whisper-quiet floating icon controls (zero text chrome on TV viewport) */}

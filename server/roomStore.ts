@@ -6,6 +6,7 @@ import {
   DEFAULT_CROSSFADE_SEC,
   DEFAULT_GUEST_TIMEOUT_SEC,
   DEFAULT_MAX_TRACKS_PER_GUEST_SESSION,
+  DEFAULT_SKIP_VOTES_REQUIRED,
   DEFAULT_SCREEN_EFFECTS,
   DEFAULT_SCREEN_WIDGET_STYLES,
   DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
@@ -14,6 +15,7 @@ import {
   LYRICS_WIDGET_STYLES,
   MAX_CROSSFADE_SEC,
   MAX_GUEST_TIMEOUT_SEC,
+  MAX_SKIP_VOTES_REQUIRED,
   MAX_TRACKS_PER_GUEST_SESSION_LIMIT,
   MIN_CROSSFADE_SEC,
   MIN_GUEST_TIMEOUT_SEC,
@@ -50,6 +52,7 @@ import {
   type ScreenWindowEffectColors,
   type ScreenWindowEffects,
   type ScreenWindowFrames,
+  type SkipVoteState,
   type TrackItem,
 } from '../src/shared/types.ts';
 import {
@@ -67,6 +70,12 @@ interface StoredGuestSession {
   tracksSubmitted: number;
 }
 
+interface StoredSkipVotes {
+  trackId: string | null;
+  voterIds: string[];
+  triggeredAt: number | null;
+}
+
 interface StoredRoom {
   code: string;
   screenCode: string;
@@ -79,6 +88,7 @@ interface StoredRoom {
   customLyrics: CustomLyricsPayload | null;
   lyricsOffsetSec: number;
   nowPlaying: TrackItem | null;
+  skipVotes?: StoredSkipVotes;
   queue: TrackItem[];
   pending: TrackItem[];
   history: TrackItem[];
@@ -102,6 +112,14 @@ function clampMaxTracksPerGuestSession(
 ): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
   return Math.max(0, Math.min(MAX_TRACKS_PER_GUEST_SESSION_LIMIT, Math.round(raw)));
+}
+
+function clampSkipVotesRequired(
+  raw: unknown,
+  fallback = DEFAULT_SKIP_VOTES_REQUIRED
+): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+  return Math.max(0, Math.min(MAX_SKIP_VOTES_REQUIRED, Math.round(raw)));
 }
 
 function sanitizeGuestSessions(raw: unknown): Record<string, StoredGuestSession> {
@@ -143,6 +161,7 @@ const DEFAULT_SCREEN_DISPLAY: ScreenDisplayConfig = {
   showLyrics: true,
   showQueue: true,
   showQr: true,
+  showSkipVotes: true,
 };
 
 function makeDefaultScreenLayout(): ScreenLayoutConfig {
@@ -345,12 +364,16 @@ function sanitizeScreenLayout(raw: unknown): ScreenLayoutConfig {
   return base;
 }
 
-function deriveDisplayFromLayout(layout: ScreenLayoutConfig): ScreenDisplayConfig {
+function deriveDisplayFromLayout(
+  layout: ScreenLayoutConfig,
+  prevShowSkipVotes = true
+): ScreenDisplayConfig {
   const vals = Object.values(layout.slots);
   return {
     showLyrics: vals.includes('lyrics'),
     showQueue: vals.includes('queue'),
     showQr: vals.includes('qr'),
+    showSkipVotes: prevShowSkipVotes,
   };
 }
 
@@ -447,6 +470,10 @@ export class RoomStore {
               ),
               guestTimeoutSec: clampGuestTimeout(
                 rawRoom.settings?.guestTimeoutSec ?? DEFAULT_GUEST_TIMEOUT_SEC
+              ),
+              skipVotesRequired: clampSkipVotesRequired(
+                rawRoom.settings?.skipVotesRequired,
+                DEFAULT_SKIP_VOTES_REQUIRED
               ),
               crossfade: {
                 enabled: rawRoom.settings?.crossfade?.enabled ?? DEFAULT_CROSSFADE_ENABLED,
@@ -621,6 +648,7 @@ export class RoomStore {
       customLyrics: room.customLyrics,
       lyricsOffsetSec: room.lyricsOffsetSec,
       nowPlaying: room.nowPlaying,
+      skipVote: this.computeSkipVoteState(room),
       queue: room.queue,
       pending: room.pending,
       history: room.history,
@@ -656,6 +684,7 @@ export class RoomStore {
         maxPendingPerGuest: DEFAULT_MAX_PENDING_PER_GUEST,
         maxTracksPerGuestSession: DEFAULT_MAX_TRACKS_PER_GUEST_SESSION,
         guestTimeoutSec: DEFAULT_GUEST_TIMEOUT_SEC,
+        skipVotesRequired: DEFAULT_SKIP_VOTES_REQUIRED,
         crossfade: {
           enabled: DEFAULT_CROSSFADE_ENABLED,
           durationSec: DEFAULT_CROSSFADE_SEC,
@@ -1160,6 +1189,7 @@ export class RoomStore {
       allowGuestNotes?: boolean;
       guestTimeoutSec?: number;
       maxTracksPerGuestSession?: number;
+      skipVotesRequired?: number;
       crossfade?: Partial<CrossfadeSettings>;
       screenDisplay?: Partial<ScreenDisplayConfig>;
       screenLayout?: {
@@ -1221,6 +1251,28 @@ export class RoomStore {
         guestLimitsChanged = true;
       }
     }
+    if (
+      typeof patch.skipVotesRequired === 'number' &&
+      Number.isFinite(patch.skipVotesRequired)
+    ) {
+      room.settings.skipVotesRequired = clampSkipVotesRequired(
+        patch.skipVotesRequired,
+        room.settings.skipVotesRequired
+      );
+      const currentSkip = this.computeSkipVoteState(room);
+      if (
+        room.nowPlaying &&
+        room.settings.skipVotesRequired > 0 &&
+        !currentSkip.triggeredAt &&
+        currentSkip.votes >= room.settings.skipVotesRequired
+      ) {
+        room.skipVotes = {
+          trackId: room.nowPlaying.id,
+          voterIds: [...currentSkip.voterIds],
+          triggeredAt: Date.now(),
+        };
+      }
+    }
     if (patch.crossfade && typeof patch.crossfade === 'object') {
       if (typeof patch.crossfade.enabled === 'boolean') {
         room.settings.crossfade.enabled = patch.crossfade.enabled;
@@ -1245,6 +1297,9 @@ export class RoomStore {
         room.screenDisplay.showQr = patch.screenDisplay.showQr;
         syncWidgetPresenceInLayout(room.screenLayout, 'qr', patch.screenDisplay.showQr);
       }
+      if (typeof patch.screenDisplay.showSkipVotes === 'boolean') {
+        room.screenDisplay.showSkipVotes = patch.screenDisplay.showSkipVotes;
+      }
     }
     if (patch.screenLayout && typeof patch.screenLayout === 'object') {
       if (isValidThemeId(patch.screenLayout.globalTheme)) {
@@ -1257,7 +1312,10 @@ export class RoomStore {
             room.screenLayout.slots[slotId] = widget;
           }
         }
-        room.screenDisplay = deriveDisplayFromLayout(room.screenLayout);
+        room.screenDisplay = deriveDisplayFromLayout(
+          room.screenLayout,
+          room.screenDisplay.showSkipVotes ?? true
+        );
       }
       if (patch.screenLayout.slotThemes && typeof patch.screenLayout.slotThemes === 'object') {
         for (const slotId of SCREEN_SLOT_IDS) {
@@ -1466,6 +1524,83 @@ export class RoomStore {
     syncWidgetPresenceInLayout(room.screenLayout, 'lyrics', true);
     room.updatedAt = Date.now();
     this.schedulePersist();
+  }
+
+  private computeSkipVoteState(room: StoredRoom): SkipVoteState {
+    const required = clampSkipVotesRequired(
+      room.settings.skipVotesRequired,
+      DEFAULT_SKIP_VOTES_REQUIRED
+    );
+    const activeTrackId = room.nowPlaying?.id ?? null;
+    if (!activeTrackId || !room.skipVotes || room.skipVotes.trackId !== activeTrackId) {
+      return {
+        trackId: activeTrackId,
+        votes: 0,
+        required,
+        voterIds: [],
+        triggeredAt: null,
+      };
+    }
+    return {
+      trackId: activeTrackId,
+      votes: room.skipVotes.voterIds.length,
+      required,
+      voterIds: [...room.skipVotes.voterIds],
+      triggeredAt: room.skipVotes.triggeredAt,
+    };
+  }
+
+  public voteToSkip(
+    code: string,
+    voterKey: string
+  ): { skipVote: SkipVoteState; voted: boolean; triggeredNow: boolean } {
+    const room = this.rooms.get(this.normalizeCode(code));
+    if (!room) throw new Error('Комната не найдена.');
+    if (!room.nowPlaying) throw new Error('Сейчас ничего не играет.');
+    const required = clampSkipVotesRequired(
+      room.settings.skipVotesRequired,
+      DEFAULT_SKIP_VOTES_REQUIRED
+    );
+    if (required <= 0) {
+      throw new Error('Голосование за пропуск отключено модератором.');
+    }
+
+    const trackId = room.nowPlaying.id;
+    if (!room.skipVotes || room.skipVotes.trackId !== trackId) {
+      room.skipVotes = { trackId, voterIds: [], triggeredAt: null };
+    }
+
+    // If skip already triggered for this track, keep it triggered
+    if (room.skipVotes.triggeredAt) {
+      return {
+        skipVote: this.computeSkipVoteState(room),
+        voted: room.skipVotes.voterIds.includes(voterKey),
+        triggeredNow: false,
+      };
+    }
+
+    const idx = room.skipVotes.voterIds.indexOf(voterKey);
+    let voted: boolean;
+    if (idx >= 0) {
+      room.skipVotes.voterIds.splice(idx, 1);
+      voted = false;
+    } else {
+      room.skipVotes.voterIds.push(voterKey);
+      voted = true;
+    }
+
+    let triggeredNow = false;
+    if (room.skipVotes.voterIds.length >= required) {
+      room.skipVotes.triggeredAt = Date.now();
+      triggeredNow = true;
+    }
+
+    room.updatedAt = Date.now();
+    return {
+      skipVote: this.computeSkipVoteState(room),
+      voted,
+      triggeredNow,
+    };
   }
 
   private pushHistory(room: StoredRoom, track: TrackItem): void {

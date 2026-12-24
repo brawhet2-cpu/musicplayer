@@ -1253,6 +1253,33 @@ async function startServer(): Promise<void> {
     }
   });
 
+  // Guest vote to smoothly crossfade-skip the currently playing track
+  app.post('/api/rooms/:code/skip-vote', (req, res) => {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!store.hasRoom(code)) {
+      res.status(404).json({ error: 'Комната не найдена.' });
+      return;
+    }
+    const headerClientId = sanitizeGuestClientId(req.header('x-guest-client-id'));
+    const bodyClientId = sanitizeGuestClientId(req.body?.guestClientId);
+    const cookieId = readVerifiedGuestCookie(req.headers.cookie);
+    const voterKey = headerClientId || bodyClientId || cookieId;
+    if (!voterKey) {
+      res.status(400).json({ error: 'Не удалось определить сессию гостя.' });
+      return;
+    }
+    try {
+      const result = store.voteToSkip(code, voterKey);
+      broadcastRoom(code);
+      res.json({
+        ...result,
+        room: store.toPublicState(code, getRoomPresence(code), false),
+      });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Не удалось проголосовать.' });
+    }
+  });
+
   // Update room settings, guest auto-kick timeout, screen display toggles, and karaoke offset
   app.patch('/api/rooms/:code/settings', (req, res) => {
     const code = requireHost(req, res);
@@ -1271,6 +1298,10 @@ async function startServer(): Promise<void> {
         maxTracksPerGuestSession:
           typeof req.body?.maxTracksPerGuestSession === 'number'
             ? req.body.maxTracksPerGuestSession
+            : undefined,
+        skipVotesRequired:
+          typeof req.body?.skipVotesRequired === 'number'
+            ? req.body.skipVotesRequired
             : undefined,
         crossfade:
           req.body?.crossfade && typeof req.body.crossfade === 'object'
@@ -1299,6 +1330,10 @@ async function startServer(): Promise<void> {
                 showQr:
                   typeof req.body.screenDisplay.showQr === 'boolean'
                     ? req.body.screenDisplay.showQr
+                    : undefined,
+                showSkipVotes:
+                  typeof req.body.screenDisplay.showSkipVotes === 'boolean'
+                    ? req.body.screenDisplay.showSkipVotes
                     : undefined,
               }
             : undefined,

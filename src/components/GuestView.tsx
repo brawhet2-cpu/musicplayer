@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Search,
   Send,
+  SkipForward,
   X,
   XCircle,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ import {
   resolveTrackUrl,
   searchTracks,
   submitTrack,
+  voteSkipTrack,
 } from '../lib/api';
 import { loadGuestUiState, saveGuestUiState } from '../lib/storage';
 import { DEFAULT_SCREEN_LAYOUT, resolveThemeTokens } from '../shared/screenThemes';
@@ -118,6 +120,7 @@ export function GuestView({
 
   const [submitting, setSubmitting] = useState(false);
   const [submittingTrackUrl, setSubmittingTrackUrl] = useState<string | null>(null);
+  const [votingSkip, setVotingSkip] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -145,6 +148,30 @@ export function GuestView({
   const desktopSearchInputRef = useRef<HTMLInputElement>(null);
   const onLocalExpireRef = useRef(onLocalExpire);
   onLocalExpireRef.current = onLocalExpire;
+
+  const skipVote = room.skipVote;
+  const skipVoteEnabled =
+    Boolean(room.nowPlaying) &&
+    (room.settings.skipVotesRequired ?? 0) > 0 &&
+    Boolean(skipVote && skipVote.required > 0);
+  const hasVotedSkip = Boolean(skipVote?.voterIds.includes(guestClientId));
+  const skipVoteTriggered = Boolean(
+    skipVote?.triggeredAt && skipVote.trackId === room.nowPlaying?.id
+  );
+
+  const handleToggleSkipVote = async () => {
+    if (!room.nowPlaying || votingSkip || skipVoteTriggered) return;
+    setVotingSkip(true);
+    setError(null);
+    try {
+      const res = await voteSkipTrack(room.code, guestClientId);
+      onRoomChange(res.room);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось проголосовать за пропуск');
+    } finally {
+      setVotingSkip(false);
+    }
+  };
 
   const openSearchForAnotherTrack = () => {
     setInputMode('search');
@@ -599,6 +626,38 @@ export function GuestView({
                     </p>
                     <p className="text-xs text-[#A6A6AE] truncate">{room.nowPlaying.artist}</p>
                   </div>
+
+                  {skipVoteEnabled && skipVote ? (
+                    <motion.button
+                      whileTap={{ scale: 0.96 }}
+                      type="button"
+                      disabled={votingSkip || skipVoteTriggered}
+                      onClick={handleToggleSkipVote}
+                      className={`h-10 px-3.5 rounded-xl border text-xs font-medium inline-flex items-center gap-2 shrink-0 transition-colors whitespace-nowrap ${
+                        skipVoteTriggered
+                          ? 'bg-[#F5F5F7]/15 border-[#F5F5F7]/40 text-[#F5F5F7]'
+                          : hasVotedSkip
+                            ? 'bg-[#F5F5F7] border-[#F5F5F7] text-[#0B0B0D] font-semibold'
+                            : 'bg-[#1C1C20] hover:bg-[#26262C] border-[#F5F5F7]/[0.10] text-[#F5F5F7]'
+                      }`}
+                    >
+                      <SkipForward className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                      <span>
+                        {skipVoteTriggered
+                          ? 'Сведение...'
+                          : hasVotedSkip
+                            ? 'Пропуск'
+                            : 'Пропустить'}
+                      </span>
+                      <span
+                        className={`font-mono tabular-nums ${
+                          hasVotedSkip && !skipVoteTriggered ? 'text-[#0B0B0D]/75' : 'text-[#A6A6AE]'
+                        }`}
+                      >
+                        {skipVote.votes}/{skipVote.required}
+                      </span>
+                    </motion.button>
+                  ) : null}
                 </div>
               ) : (
                 <div className="flex items-center gap-4 text-sm text-[#A6A6AE]">

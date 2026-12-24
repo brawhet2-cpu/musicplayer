@@ -11,7 +11,7 @@ export interface SavedWorkspaceSession {
 
 export interface SavedHostUiState {
   activeTab: 'moderation' | 'queue' | 'screen' | 'history';
-  screenSubTab: 'layout' | 'effects' | 'lyrics';
+  screenSubTab: 'design' | 'music' | 'guests' | 'layout' | 'effects' | 'lyrics';
   lyricsTextDraft: string;
   lyricsTitleDraft: string;
   bindLyricsToTrack: boolean;

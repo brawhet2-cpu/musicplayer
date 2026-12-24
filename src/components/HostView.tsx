@@ -14,6 +14,8 @@ import {
   MessageSquare,
   Mic,
   Monitor,
+  Music2,
+  Palette,
   Pencil,
   Play,
   Plus,
@@ -22,8 +24,10 @@ import {
   Send,
   ShieldCheck,
   ShieldOff,
+  SkipForward,
   Smartphone,
   Trash2,
+  Users,
   Waves,
   X,
 } from 'lucide-react';
@@ -90,7 +94,8 @@ import { ScreenLayoutStudio } from './ScreenLayoutStudio';
 import { TrackCover } from './TrackCover';
 
 type ModeratorTab = 'moderation' | 'queue' | 'screen' | 'history';
-type ScreenStudioSubTab = 'layout' | 'effects' | 'lyrics';
+type ScreenStudioSubTab = 'design' | 'music' | 'guests';
+type DesignSectionSubTab = 'layout' | 'effects' | 'lyrics';
 
 const TIMEOUT_PRESETS = [
   { label: '1 мин', sec: 60 },
@@ -127,8 +132,15 @@ export function HostView({
 }: HostViewProps) {
   const savedUi = loadHostUiState(room.code);
   const [activeTab, setActiveTab] = useState<ModeratorTab>(savedUi.activeTab ?? 'moderation');
-  const [screenSubTab, setScreenSubTab] = useState<ScreenStudioSubTab>(
-    savedUi.screenSubTab ?? 'layout'
+  const savedSubTab = savedUi.screenSubTab;
+  const initialSettingsGroup: ScreenStudioSubTab =
+    savedSubTab === 'music' || savedSubTab === 'guests' ? savedSubTab : 'design';
+  const [screenSubTab, setScreenSubTab] = useState<ScreenStudioSubTab>(initialSettingsGroup);
+  const [designSubTab, setDesignSubTab] = useState<DesignSectionSubTab>(
+    savedSubTab === 'effects' || savedSubTab === 'lyrics' ? savedSubTab : 'layout'
+  );
+  const [skipVotesInput, setSkipVotesInput] = useState<string>(() =>
+    String(room.settings.skipVotesRequired ?? 3)
   );
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addModalMode, setAddModalMode] = useState<AddTrackModalMode>('search');
@@ -178,6 +190,10 @@ export function HostView({
   useEffect(() => {
     setGuestLimitInput(String(room.settings.maxTracksPerGuestSession ?? 0));
   }, [room.settings.maxTracksPerGuestSession]);
+
+  useEffect(() => {
+    setSkipVotesInput(String(room.settings.skipVotesRequired ?? 3));
+  }, [room.settings.skipVotesRequired]);
 
   const guestJoinUrl = `${window.location.origin}/?join=${encodeURIComponent(room.code)}`;
   const screenJoinUrl = room.screenCode
@@ -346,6 +362,14 @@ export function HostView({
     setGuestLimitNotice(null);
     runHostAction(`guest-limit-${safeLimit}`, () =>
       updateRoomSettings(room.code, { maxTracksPerGuestSession: safeLimit }, hostToken)
+    );
+  };
+
+  const handleChangeSkipVotesRequired = (count: number) => {
+    const safeCount = Math.max(0, Math.min(50, Math.round(count)));
+    setSkipVotesInput(String(safeCount));
+    runHostAction(`skip-votes-${safeCount}`, () =>
+      updateRoomSettings(room.code, { skipVotesRequired: safeCount }, hostToken)
     );
   };
 
@@ -791,6 +815,7 @@ export function HostView({
               remoteTelemetry={screenTelemetry}
               crossfade={room.settings.crossfade}
               onUpdateCrossfade={handleUpdateCrossfade}
+              skipVote={room.skipVote}
               customLyrics={room.customLyrics}
               lyricsOffsetSec={room.lyricsOffsetSec}
               onLyricsOffsetChange={handleLyricsOffsetChange}
@@ -865,6 +890,23 @@ export function HostView({
                 <button
                   type="button"
                   onClick={() =>
+                    handleUpdateScreenDisplay({
+                      showSkipVotes: !(room.screenDisplay.showSkipVotes ?? true),
+                    })
+                  }
+                  className={`h-8 inline-flex items-center gap-2 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
+                    room.screenDisplay.showSkipVotes !== false
+                      ? 'bg-[#1C1C20] border-[#F5F5F7]/45 text-[#F5F5F7]'
+                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  <SkipForward className="w-4 h-4 text-[#7C7C85]" strokeWidth={1.5} />
+                  Голоса
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
                     handleUpdateCrossfade({ enabled: !room.settings.crossfade.enabled })
                   }
                   className={`h-8 inline-flex items-center gap-2 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
@@ -883,7 +925,8 @@ export function HostView({
                   type="button"
                   onClick={() => {
                     setActiveTab('screen');
-                    setScreenSubTab('effects');
+                    setScreenSubTab('design');
+                    setDesignSubTab('effects');
                   }}
                   className={`h-8 inline-flex items-center gap-2 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
                     (room.screenEffects?.type ?? 'none') !== 'none'
@@ -974,7 +1017,7 @@ export function HostView({
                         : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
                     }`}
                   >
-                    Экран и текст
+                    Настройки
                   </button>
                   <button
                     type="button"
@@ -1230,54 +1273,208 @@ export function HostView({
                 )
               ) : null}
 
-              {/* TAB 3: SCREEN LAYOUT, COLORS, AMBIENT EFFECTS & CUSTOM LYRICS STUDIO */}
+              {/* TAB 3: GROUPED MODERATOR SETTINGS (DESIGN / MUSIC / GUESTS) */}
               {activeTab === 'screen' ? (
-                <div className="p-5 sm:p-6 space-y-6">
-                  {/* Sub-Section Switcher */}
-                  <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.08] overflow-x-auto max-w-full">
-                    <button
-                      type="button"
-                      onClick={() => setScreenSubTab('layout')}
-                      className={`h-8 px-3 rounded-full text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
-                        screenSubTab === 'layout'
-                          ? 'bg-[#1C1C20] text-[#F5F5F7]'
-                          : 'text-[#7C7C85] hover:text-[#F5F5F7]'
-                      }`}
-                    >
-                      Сетка, цвета и сведение
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setScreenSubTab('effects')}
-                      className={`h-8 inline-flex items-center gap-2 px-3 rounded-full text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
-                        screenSubTab === 'effects'
-                          ? 'bg-[#1C1C20] text-[#F5F5F7]'
-                          : 'text-[#7C7C85] hover:text-[#F5F5F7]'
-                      }`}
-                    >
-                      <Layers className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
-                      Эффекты экрана
-                      {(room.screenEffects?.type ?? 'none') !== 'none' ? (
-                        <span className="text-[#F5F5F7]">
-                          · {getScreenEffectLabel(room.screenEffects.type)}
-                        </span>
-                      ) : null}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setScreenSubTab('lyrics')}
-                      className={`h-8 px-3 rounded-full text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
-                        screenSubTab === 'lyrics'
-                          ? 'bg-[#1C1C20] text-[#F5F5F7]'
-                          : 'text-[#7C7C85] hover:text-[#F5F5F7]'
-                      }`}
-                    >
-                      Текст и лимиты гостей
-                    </button>
+                <div className="p-5 sm:p-6 space-y-5">
+                  {/* Primary 3-Group Settings Switcher */}
+                  <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08]">
+                    {(
+                      [
+                        { id: 'design', label: 'Дизайн', icon: Palette },
+                        { id: 'music', label: 'Музыка', icon: Music2 },
+                        { id: 'guests', label: 'Гости', icon: Users },
+                      ] as const
+                    ).map(({ id, label, icon: Icon }) => {
+                      const active = screenSubTab === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setScreenSubTab(id)}
+                          className={`h-9 px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors duration-150 whitespace-nowrap ${
+                            active
+                              ? 'bg-[#F5F5F7] text-[#0B0B0D] font-semibold'
+                              : 'text-[#A6A6AE] hover:text-[#F5F5F7] hover:bg-[#131316]'
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  {screenSubTab === 'layout' ? (
+                  {/* GROUP 1: DESIGN (Layout, Themes, Section Styles, Ambient Effects, Custom Lyrics) */}
+                  {screenSubTab === 'design' ? (
+                    <div className="space-y-5">
+                      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.08] overflow-x-auto max-w-full">
+                        <button
+                          type="button"
+                          onClick={() => setDesignSubTab('layout')}
+                          className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                            designSubTab === 'layout'
+                              ? 'bg-[#1C1C20] text-[#F5F5F7]'
+                              : 'text-[#7C7C85] hover:text-[#F5F5F7]'
+                          }`}
+                        >
+                          Сетка и стили
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDesignSubTab('effects')}
+                          className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                            designSubTab === 'effects'
+                              ? 'bg-[#1C1C20] text-[#F5F5F7]'
+                              : 'text-[#7C7C85] hover:text-[#F5F5F7]'
+                          }`}
+                        >
+                          <Layers className="w-3.5 h-3.5 text-[#A6A6AE]" strokeWidth={1.5} />
+                          Эффекты экрана
+                          {(room.screenEffects?.type ?? 'none') !== 'none' ? (
+                            <span className="text-[#F5F5F7]">
+                              · {getScreenEffectLabel(room.screenEffects.type)}
+                            </span>
+                          ) : null}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDesignSubTab('lyrics')}
+                          className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                            designSubTab === 'lyrics'
+                              ? 'bg-[#1C1C20] text-[#F5F5F7]'
+                              : 'text-[#7C7C85] hover:text-[#F5F5F7]'
+                          }`}
+                        >
+                          Текст на экран
+                        </button>
+                      </div>
+
+                      {designSubTab === 'layout' ? (
+                        <ScreenLayoutStudio
+                          mode="design"
+                          layout={room.screenLayout ?? DEFAULT_SCREEN_LAYOUT}
+                          crossfade={room.settings.crossfade}
+                          onUpdateLayout={handleUpdateScreenLayout}
+                          onUpdateCrossfade={handleUpdateCrossfade}
+                        />
+                      ) : null}
+
+                      {designSubTab === 'effects' ? (
+                        <ScreenEffectsStudio
+                          effects={room.screenEffects ?? DEFAULT_SCREEN_EFFECTS}
+                          globalThemeId={(room.screenLayout ?? DEFAULT_SCREEN_LAYOUT).globalTheme}
+                          onUpdateEffects={handleUpdateScreenEffects}
+                        />
+                      ) : null}
+
+                      {designSubTab === 'lyrics' ? (
+                        <div className="space-y-4">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="space-y-1">
+                              <h3 className="text-sm font-medium text-[#F5F5F7]">
+                                Редактор текста и вывод на Экран
+                              </h3>
+                              <p className="text-xs text-[#7C7C85] max-w-lg leading-relaxed">
+                                Подготовьте текст песни или караоке в формате LRC с таймкодами, затем нажмите «Вывести на экран»
+                              </p>
+                            </div>
+
+                            {room.nowPlaying ? (
+                              <button
+                                type="button"
+                                onClick={handleLoadCurrentTrackLyricsToDraft}
+                                disabled={loadingTrackLyrics}
+                                className="h-9 inline-flex items-center gap-2 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap shrink-0"
+                              >
+                                {loadingTrackLyrics ? (
+                                  <Loader2 className="w-4 h-4 animate-spin text-[#F5F5F7]" strokeWidth={1.5} />
+                                ) : (
+                                  <Download className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
+                                )}
+                                Загрузить текст текущего трека
+                              </button>
+                            ) : null}
+                          </div>
+
+                          <form onSubmit={handlePushCustomLyricsToScreen} className="space-y-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <input
+                                type="text"
+                                maxLength={140}
+                                value={lyricsTitleDraft}
+                                onChange={(e) => setLyricsTitleDraft(e.target.value)}
+                                placeholder="Заголовок текста (необязательно)"
+                                className="h-10 px-3 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.10] focus:border-[#F5F5F7]/70 text-xs text-[#F5F5F7] placeholder:text-[#7C7C85]"
+                              />
+
+                              <label className="h-10 flex items-center gap-3 px-3 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.08] text-xs text-[#A6A6AE] cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={bindLyricsToTrack}
+                                  onChange={(e) => setBindLyricsToTrack(e.target.checked)}
+                                  className="accent-[#F5F5F7] w-4 h-4 rounded"
+                                />
+                                <span>Сбросить при смене трека</span>
+                              </label>
+                            </div>
+
+                            <textarea
+                              rows={7}
+                              value={lyricsTextDraft}
+                              onChange={(e) => setLyricsTextDraft(e.target.value)}
+                              placeholder={
+                                'Текст песни или строки LRC:\n[00:12.50] Первая строка\n[00:17.10] Вторая строка'
+                              }
+                              className="w-full px-4 py-3 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.10] focus:border-[#F5F5F7]/70 text-xs font-mono text-[#F5F5F7] placeholder:text-[#7C7C85] leading-relaxed resize-y"
+                            />
+
+                            {lyricsNotice ? (
+                              <p className="text-xs text-[#F5F5F7]">{lyricsNotice}</p>
+                            ) : null}
+
+                            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                              <div className="text-xs text-[#7C7C85]">
+                                {room.customLyrics ? (
+                                  <span className="text-[#F5F5F7]">
+                                    Сейчас на экране: «{room.customLyrics.title}»
+                                  </span>
+                                ) : (
+                                  <span>Сейчас работает автоподбор текста</span>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                {room.customLyrics ? (
+                                  <button
+                                    type="button"
+                                    onClick={handleClearCustomLyrics}
+                                    disabled={busyId === 'clear-lyrics'}
+                                    className="h-9 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors whitespace-nowrap"
+                                  >
+                                    Вернуть авто-текст
+                                  </button>
+                                ) : null}
+
+                                <button
+                                  type="submit"
+                                  disabled={!lyricsTextDraft.trim() || busyId === 'push-lyrics'}
+                                  className="h-9 inline-flex items-center gap-2 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] disabled:opacity-45 text-[#0B0B0D] font-medium text-xs transition-colors whitespace-nowrap"
+                                >
+                                  <Send className="w-4 h-4" strokeWidth={1.5} />
+                                  Вывести на экран
+                                </button>
+                              </div>
+                            </div>
+                          </form>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {/* GROUP 2: MUSIC (Crossfade + BPM / Beat Sync) */}
+                  {screenSubTab === 'music' ? (
                     <ScreenLayoutStudio
+                      mode="music"
                       layout={room.screenLayout ?? DEFAULT_SCREEN_LAYOUT}
                       crossfade={room.settings.crossfade}
                       onUpdateLayout={handleUpdateScreenLayout}
@@ -1285,167 +1482,132 @@ export function HostView({
                     />
                   ) : null}
 
-                  {screenSubTab === 'effects' ? (
-                    <ScreenEffectsStudio
-                      effects={room.screenEffects ?? DEFAULT_SCREEN_EFFECTS}
-                      globalThemeId={(room.screenLayout ?? DEFAULT_SCREEN_LAYOUT).globalTheme}
-                      onUpdateEffects={handleUpdateScreenEffects}
-                    />
-                  ) : null}
-
-                  {screenSubTab === 'lyrics' ? (
-                    <div className="space-y-6">
-                      {/* Custom Lyrics Composer -> Push to Screen */}
-                      <div className="space-y-4">
+                  {/* GROUP 3: GUESTS (Vote-to-Skip, Track Limits, Session Timeout) */}
+                  {screenSubTab === 'guests' ? (
+                    <div className="space-y-5">
+                      {/* Vote-to-Skip Configuration */}
+                      <div className="rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="space-y-1">
-                            <h3 className="text-sm font-medium text-[#F5F5F7]">
-                              Редактор текста и вывод на Экран
-                            </h3>
-                            <p className="text-xs text-[#7C7C85] max-w-lg leading-relaxed">
-                              Подготовьте текст песни или караоке в формате LRC с таймкодами, затем нажмите «Вывести на экран»
+                            <div className="flex items-center gap-2">
+                              <SkipForward className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
+                              <h3 className="text-sm font-semibold text-[#F5F5F7]">
+                                Голосование за пропуск трека
+                              </h3>
+                            </div>
+                            <p className="text-xs text-[#7C7C85] max-w-xl leading-relaxed">
+                              Когда набирается нужное число голосов, трек переходит к концу до кроссфейда и плавно уходит в следующую песню
                             </p>
                           </div>
 
-                          {room.nowPlaying ? (
-                            <button
-                              type="button"
-                              onClick={handleLoadCurrentTrackLyricsToDraft}
-                              disabled={loadingTrackLyrics}
-                              className="h-9 inline-flex items-center gap-2 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap shrink-0"
-                            >
-                              {loadingTrackLyrics ? (
-                                <Loader2 className="w-4 h-4 animate-spin text-[#F5F5F7]" strokeWidth={1.5} />
-                              ) : (
-                                <Download className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
-                              )}
-                              Загрузить текст текущего трека
-                            </button>
-                          ) : null}
-                        </div>
-
-                        <form onSubmit={handlePushCustomLyricsToScreen} className="space-y-3">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <input
-                              type="text"
-                              maxLength={140}
-                              value={lyricsTitleDraft}
-                              onChange={(e) => setLyricsTitleDraft(e.target.value)}
-                              placeholder="Заголовок текста (необязательно)"
-                              className="h-10 px-3 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.10] focus:border-[#F5F5F7]/70 text-xs text-[#F5F5F7] placeholder:text-[#7C7C85]"
-                            />
-
-                            <label className="h-10 flex items-center gap-3 px-3 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.08] text-xs text-[#A6A6AE] cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={bindLyricsToTrack}
-                                onChange={(e) => setBindLyricsToTrack(e.target.checked)}
-                                className="accent-[#F5F5F7] w-4 h-4 rounded"
-                              />
-                              <span>Сбросить при смене трека</span>
-                            </label>
-                          </div>
-
-                          <textarea
-                            rows={7}
-                            value={lyricsTextDraft}
-                            onChange={(e) => setLyricsTextDraft(e.target.value)}
-                            placeholder={
-                              'Текст песни или строки LRC:\n[00:12.50] Первая строка\n[00:17.10] Вторая строка'
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateScreenDisplay({
+                                showSkipVotes: !(room.screenDisplay.showSkipVotes ?? true),
+                              })
                             }
-                            className="w-full px-4 py-3 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.10] focus:border-[#F5F5F7]/70 text-xs font-mono text-[#F5F5F7] placeholder:text-[#7C7C85] leading-relaxed resize-y"
-                          />
-
-                          {lyricsNotice ? (
-                            <p className="text-xs text-[#F5F5F7]">{lyricsNotice}</p>
-                          ) : null}
-
-                          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                            <div className="text-xs text-[#7C7C85]">
-                              {room.customLyrics ? (
-                                <span className="text-[#F5F5F7]">
-                                  Сейчас на экране: «{room.customLyrics.title}»
-                                </span>
-                              ) : (
-                                <span>Сейчас работает автоподбор текста</span>
-                              )}
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2">
-                              {room.customLyrics ? (
-                                <button
-                                  type="button"
-                                  onClick={handleClearCustomLyrics}
-                                  disabled={busyId === 'clear-lyrics'}
-                                  className="h-9 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors whitespace-nowrap"
-                                >
-                                  Вернуть авто-текст
-                                </button>
-                              ) : null}
-
-                              <button
-                                type="submit"
-                                disabled={!lyricsTextDraft.trim() || busyId === 'push-lyrics'}
-                                className="h-9 inline-flex items-center gap-2 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] disabled:opacity-45 text-[#0B0B0D] font-medium text-xs transition-colors whitespace-nowrap"
-                              >
-                                <Send className="w-4 h-4" strokeWidth={1.5} />
-                                Вывести на экран
-                              </button>
-                            </div>
-                          </div>
-                        </form>
-                      </div>
-
-                      {/* Guest Auto-Disconnect Timeout Configuration */}
-                      <div className="pt-6 border-t border-[#F5F5F7]/[0.08] space-y-3">
-                        <div>
-                          <h3 className="text-sm font-medium text-[#F5F5F7]">
-                            Автоотключение гостей по времени
-                          </h3>
-                          <p className="text-xs text-[#7C7C85] mt-1">
-                            Неактивные гости отключаются по таймеру, чтобы не нагружать комнату, а их треки остаются в очереди
-                          </p>
+                            className={`h-8 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                              room.screenDisplay.showSkipVotes !== false
+                                ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
+                                : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.1] text-[#A6A6AE] hover:text-[#F5F5F7]'
+                            }`}
+                          >
+                            {room.screenDisplay.showSkipVotes !== false
+                              ? 'Вывод на Экран: вкл.'
+                              : 'Вывод на Экран: выкл.'}
+                          </button>
                         </div>
 
-                        <div className="flex flex-wrap gap-2">
-                          {TIMEOUT_PRESETS.map((preset) => {
-                            const active = room.settings.guestTimeoutSec === preset.sec;
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(
+                            [
+                              { value: 0, label: 'Выкл.' },
+                              { value: 2, label: '2' },
+                              { value: 3, label: '3' },
+                              { value: 5, label: '5' },
+                              { value: 7, label: '7' },
+                              { value: 10, label: '10' },
+                            ] as const
+                          ).map((preset) => {
+                            const active = (room.settings.skipVotesRequired ?? 3) === preset.value;
                             return (
                               <button
-                                key={preset.sec}
+                                key={preset.value}
                                 type="button"
-                                onClick={() => handleChangeGuestTimeout(preset.sec)}
-                                className={`h-9 px-3 rounded-xl border text-xs font-mono tabular-nums transition-colors duration-150 whitespace-nowrap ${
+                                onClick={() => handleChangeSkipVotesRequired(preset.value)}
+                                className={`h-8 px-3 rounded-xl border text-xs font-mono tabular-nums transition-colors duration-150 whitespace-nowrap ${
                                   active
-                                    ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-medium'
-                                    : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
+                                    ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
+                                    : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
                                 }`}
                               >
                                 {preset.label}
                               </button>
                             );
                           })}
+
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const num = Number(skipVotesInput);
+                              if (Number.isFinite(num)) {
+                                handleChangeSkipVotesRequired(num);
+                              }
+                            }}
+                            className="inline-flex items-center gap-2 ml-auto"
+                          >
+                            <label htmlFor="skip-votes-custom" className="text-xs text-[#7C7C85]">
+                              Своё
+                            </label>
+                            <input
+                              id="skip-votes-custom"
+                              type="number"
+                              min={0}
+                              max={50}
+                              value={skipVotesInput}
+                              onChange={(e) => setSkipVotesInput(e.target.value)}
+                              className="w-16 h-8 px-2.5 rounded-xl bg-[#131316] border border-[#F5F5F7]/[0.10] focus:border-[#F5F5F7]/70 text-xs font-mono text-[#F5F5F7]"
+                            />
+                            <button
+                              type="submit"
+                              className="h-8 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors"
+                            >
+                              ОК
+                            </button>
+                          </form>
                         </div>
+
+                        {room.nowPlaying && room.skipVote && room.skipVote.required > 0 ? (
+                          <div className="pt-2 border-t border-[#F5F5F7]/[0.06] flex items-center justify-between text-xs text-[#A6A6AE]">
+                            <span>Текущий трек: {room.nowPlaying.title}</span>
+                            <span className="font-mono tabular-nums text-[#F5F5F7]">
+                              {room.skipVote.triggeredAt
+                                ? `Пропуск запущен (${room.skipVote.votes}/${room.skipVote.required})`
+                                : `Голосов: ${room.skipVote.votes} / ${room.skipVote.required}`}
+                            </span>
+                          </div>
+                        ) : null}
                       </div>
 
                       {/* Per-Session Guest Track Limit Configuration */}
-                      <div className="pt-6 border-t border-[#F5F5F7]/[0.08] space-y-3">
+                      <div className="rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>
-                            <h3 className="text-sm font-medium text-[#F5F5F7]">
-                              Лимит треков на гостя за одну сессию
+                            <h3 className="text-sm font-semibold text-[#F5F5F7]">
+                              Лимит треков на гостя за сессию
                             </h3>
                             <p className="text-xs text-[#7C7C85] mt-1 max-w-xl">
-                              Ограничение хранится на сервере и привязано к сессии гостя — обновление страницы не сбрасывает счётчик
+                              Ограничение хранится на сервере — обновление страницы не сбрасывает счётчик
                             </p>
                           </div>
                           <button
                             type="button"
                             disabled={busyId === 'reset-guest-limits'}
                             onClick={handleResetGuestTrackCounters}
-                            className="h-9 inline-flex items-center gap-2 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap shrink-0"
+                            className="h-8 inline-flex items-center gap-1.5 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap shrink-0"
                           >
-                            <RotateCcw className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
+                            <RotateCcw className="w-3.5 h-3.5 text-[#A6A6AE]" strokeWidth={1.5} />
                             Сбросить счётчики
                           </button>
                         </div>
@@ -1470,10 +1632,10 @@ export function HostView({
                                 key={preset.value}
                                 type="button"
                                 onClick={() => handleChangeGuestTrackLimit(preset.value)}
-                                className={`h-9 px-3 rounded-xl border text-xs font-mono tabular-nums transition-colors duration-150 whitespace-nowrap ${
+                                className={`h-8 px-3 rounded-xl border text-xs font-mono tabular-nums transition-colors duration-150 whitespace-nowrap ${
                                   active
-                                    ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-medium'
-                                    : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
+                                    ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
+                                    : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
                                 }`}
                               >
                                 {preset.label}
@@ -1504,11 +1666,11 @@ export function HostView({
                               max={50}
                               value={guestLimitInput}
                               onChange={(e) => setGuestLimitInput(e.target.value)}
-                              className="w-16 h-9 px-3 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.10] focus:border-[#F5F5F7]/70 text-xs font-mono text-[#F5F5F7]"
+                              className="w-16 h-8 px-2.5 rounded-xl bg-[#131316] border border-[#F5F5F7]/[0.10] focus:border-[#F5F5F7]/70 text-xs font-mono text-[#F5F5F7]"
                             />
                             <button
                               type="submit"
-                              className="h-9 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors"
+                              className="h-8 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors"
                             >
                               ОК
                             </button>
@@ -1518,6 +1680,38 @@ export function HostView({
                         {guestLimitNotice ? (
                           <p className="text-xs text-[#4CC38A]">{guestLimitNotice}</p>
                         ) : null}
+                      </div>
+
+                      {/* Guest Auto-Disconnect Timeout Configuration */}
+                      <div className="rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
+                        <div>
+                          <h3 className="text-sm font-semibold text-[#F5F5F7]">
+                            Время сессии гостя
+                          </h3>
+                          <p className="text-xs text-[#7C7C85] mt-1">
+                            Неактивные гости отключаются по таймеру, их треки остаются в очереди
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          {TIMEOUT_PRESETS.map((preset) => {
+                            const active = room.settings.guestTimeoutSec === preset.sec;
+                            return (
+                              <button
+                                key={preset.sec}
+                                type="button"
+                                onClick={() => handleChangeGuestTimeout(preset.sec)}
+                                className={`h-8 px-3 rounded-xl border text-xs font-mono tabular-nums transition-colors duration-150 whitespace-nowrap ${
+                                  active
+                                    ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
+                                    : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
                   ) : null}

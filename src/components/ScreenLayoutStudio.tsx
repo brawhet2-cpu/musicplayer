@@ -64,6 +64,7 @@ type ActiveWidgetKey = 'player' | 'lyrics' | 'queue' | 'qr';
 interface ScreenLayoutStudioProps {
   layout: ScreenLayoutConfig;
   crossfade: CrossfadeSettings;
+  mode?: 'all' | 'design' | 'music';
   onUpdateLayout: (patch: {
     globalTheme?: ScreenThemeId;
     slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
@@ -122,6 +123,7 @@ function WidgetIcon({
 export function ScreenLayoutStudio({
   layout,
   crossfade,
+  mode = 'all',
   onUpdateLayout,
   onUpdateCrossfade,
 }: ScreenLayoutStudioProps) {
@@ -459,9 +461,13 @@ export function ScreenLayoutStudio({
     ['--beat-dur' as string]: previewBeatDur,
   };
 
+  const showMusic = mode === 'all' || mode === 'music';
+  const showDesign = mode === 'all' || mode === 'design';
+
   return (
     <div className="space-y-6">
-      {/* SECTION 0 (PINNED TO TOP): SEAMLESS TRANSITION & DJ CROSSFADE CONTROLS */}
+      {/* SECTION 0: SEAMLESS TRANSITION & DJ CROSSFADE CONTROLS */}
+      {showMusic ? (
       <div className="rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -519,8 +525,10 @@ export function ScreenLayoutStudio({
           ) : null}
         </AnimatePresence>
       </div>
+      ) : null}
 
       {/* SECTION 1: INTERACTIVE VISUAL SCREEN GRID BLUEPRINT */}
+      {showDesign ? (
       <div className="space-y-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
@@ -844,9 +852,11 @@ export function ScreenLayoutStudio({
           </div>
         </div>
       </div>
+      ) : null}
 
       {/* SECTION 1B: MUSIC RHYTHM (BPM) SYNCHRONIZATION */}
-      <div className="pt-5 border-t border-[#F5F5F7]/[0.08] space-y-3">
+      {showMusic ? (
+      <div className={`${showDesign ? 'pt-5 border-t border-[#F5F5F7]/[0.08]' : ''} space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
@@ -937,8 +947,11 @@ export function ScreenLayoutStudio({
           </div>
         ) : null}
       </div>
+      ) : null}
 
       {/* SECTION 2: PER-WINDOW VISUAL STYLES, COMBINABLE EFFECTS & COLORS */}
+      {showDesign ? (
+      <>
       <div className="pt-5 border-t border-[#F5F5F7]/[0.08] space-y-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
@@ -1441,6 +1454,8 @@ export function ScreenLayoutStudio({
           </div>
         </div>
       </div>
+      </>
+      ) : null}
     </div>
   );
 }

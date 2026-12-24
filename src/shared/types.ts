@@ -59,6 +59,7 @@ export interface ScreenDisplayConfig {
   showLyrics: boolean;
   showQueue: boolean;
   showQr: boolean;
+  showSkipVotes?: boolean;
 }
 
 export type ScreenSlotId = 'main' | 'topRight' | 'bottomLeft' | 'bottomRight';
@@ -222,6 +223,14 @@ export interface CustomLyricsPayload {
   updatedAt: number;
 }
 
+export interface SkipVoteState {
+  trackId: string | null;
+  votes: number;
+  required: number;
+  voterIds: string[];
+  triggeredAt: number | null;
+}
+
 export interface RoomSettings {
   moderationEnabled: boolean;
   allowGuestNotes: boolean;
@@ -229,6 +238,8 @@ export interface RoomSettings {
   /** 0 = unlimited; 1..50 = max tracks a guest can submit in one session */
   maxTracksPerGuestSession: number;
   guestTimeoutSec: number;
+  /** 0 = vote-to-skip disabled; 1..50 = votes required to smoothly crossfade-skip current track */
+  skipVotesRequired: number;
   crossfade: CrossfadeSettings;
 }
 
@@ -277,6 +288,7 @@ export interface PublicRoomState {
   customLyrics: CustomLyricsPayload | null;
   lyricsOffsetSec: number;
   nowPlaying: TrackItem | null;
+  skipVote?: SkipVoteState;
   queue: TrackItem[];
   pending: TrackItem[];
   history: TrackItem[];
@@ -305,6 +317,9 @@ export const MAX_GUEST_TIMEOUT_SEC = 1800;
 
 export const DEFAULT_MAX_TRACKS_PER_GUEST_SESSION = 0;
 export const MAX_TRACKS_PER_GUEST_SESSION_LIMIT = 50;
+
+export const DEFAULT_SKIP_VOTES_REQUIRED = 3;
+export const MAX_SKIP_VOTES_REQUIRED = 50;
 
 export const DEFAULT_CROSSFADE_ENABLED = true;
 export const DEFAULT_CROSSFADE_SEC = 6;

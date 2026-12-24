@@ -1702,6 +1702,31 @@ export function useGaplessPlayer({
     []
   );
 
+  const triggerSmoothSkip = useCallback(() => {
+    const cur = latestTrackRef.current;
+    if (!cur) return;
+
+    // Seek to right before the crossfade window so the gapless engine smoothly
+    // fades out the current track and blends in the next track instead of cutting abruptly.
+    if (hasNativeControls && isValidDuration(duration)) {
+      const fadeSec = crossfadeRef.current.enabled
+        ? Math.max(2, crossfadeRef.current.durationSec)
+        : 2;
+      const tailOffset = nextTrack ? fadeSec + 0.65 : 1.5;
+      const targetSec = Math.max(0, duration - tailOffset);
+      if (currentTime < targetSec - 0.5) {
+        seek(targetSec);
+      }
+      if (!isPlaying) {
+        play();
+      }
+      return;
+    }
+
+    // Fallback for non-seekable embeds or unresolved tracks
+    handleEngineFinished(cur.id);
+  }, [currentTime, duration, handleEngineFinished, hasNativeControls, isPlaying, nextTrack, play, seek]);
+
   return {
     // State
     isPlaying,
@@ -1743,6 +1768,7 @@ export function useGaplessPlayer({
     pause,
     togglePlay,
     seek,
+    triggerSmoothSkip,
     applyRemoteCommand,
     selectManualTrackStream,
     handleAudioMetadata,

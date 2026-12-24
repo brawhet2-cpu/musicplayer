@@ -19,6 +19,7 @@ import type {
   ScreenWindowEffects,
   ScreenWindowFrames,
   SearchSourceFilter,
+  SkipVoteState,
   TrackItem,
   TrackLyricsResponse,
 } from '../shared/types';
@@ -405,6 +406,21 @@ export async function clearRoomQueue(
   );
 }
 
+export async function voteSkipTrack(
+  code: string,
+  guestClientId: string
+): Promise<{
+  skipVote: SkipVoteState;
+  voted: boolean;
+  triggeredNow: boolean;
+  room: PublicRoomState;
+}> {
+  return requestJson(`/api/rooms/${encodeURIComponent(code)}/skip-vote`, {
+    method: 'POST',
+    body: JSON.stringify({ guestClientId }),
+  });
+}
+
 export async function updateRoomSettings(
   code: string,
   patch: {
@@ -413,6 +429,7 @@ export async function updateRoomSettings(
     allowGuestNotes?: boolean;
     guestTimeoutSec?: number;
     maxTracksPerGuestSession?: number;
+    skipVotesRequired?: number;
     crossfade?: Partial<CrossfadeSettings>;
     screenDisplay?: Partial<ScreenDisplayConfig>;
     screenLayout?: {
