@@ -1280,6 +1280,69 @@ async function startServer(): Promise<void> {
     }
   });
 
+  // Host resets current track skip votes
+  app.post('/api/rooms/:code/skip-vote/reset', (req, res) => {
+    const code = requireHost(req, res);
+    if (!code) return;
+    try {
+      store.resetSkipVotes(code);
+      broadcastRoom(code);
+      res.json({ room: store.toPublicState(code, getRoomPresence(code), true) });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Ошибка сброса голосов.' });
+    }
+  });
+
+  // Live lightweight party reactions -> broadcast to Screen & connected clients
+  const ALLOWED_REACTIONS = new Set(['🔥', '❤️', '🎤', '⚡', '👏']);
+  const reactionCooldowns = new Map<string, number>();
+
+  app.post('/api/rooms/:code/reactions', (req, res) => {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!store.hasRoom(code)) {
+      res.status(404).json({ error: 'Комната не найдена.' });
+      return;
+    }
+    const emoji = typeof req.body?.emoji === 'string' ? req.body.emoji.trim() : '';
+    if (!ALLOWED_REACTIONS.has(emoji)) {
+      res.status(400).json({ error: 'Неподдерживаемая реакция.' });
+      return;
+    }
+    const headerClientId = sanitizeGuestClientId(req.header('x-guest-client-id'));
+    const bodyClientId = sanitizeGuestClientId(req.body?.guestClientId);
+    const key = `${code}:${headerClientId || bodyClientId || getClientIp(req)}`;
+    const now = Date.now();
+    const lastTs = reactionCooldowns.get(key) ?? 0;
+    if (now - lastTs < 2000) {
+      res.status(429).json({ error: 'Подождите пару секунд перед следующей реакцией.' });
+      return;
+    }
+    reactionCooldowns.set(key, now);
+    if (reactionCooldowns.size > 500) {
+      for (const [k, ts] of reactionCooldowns) {
+        if (now - ts > 10_000) reactionCooldowns.delete(k);
+      }
+    }
+
+    const senderName =
+      typeof req.body?.senderName === 'string' ? req.body.senderName.trim().slice(0, 24) : undefined;
+    const reaction = {
+      id: `rx_${crypto.randomBytes(4).toString('hex')}`,
+      emoji,
+      senderName: senderName || undefined,
+      ts: now,
+    };
+
+    const normalized = store.normalizeCode(code);
+    const payload = JSON.stringify({ type: 'room:reaction', reaction } satisfies ServerWsMessage);
+    for (const client of clients) {
+      if (client.ws.readyState === WebSocket.OPEN && client.roomCode === normalized) {
+        client.ws.send(payload);
+      }
+    }
+    res.json({ ok: true, reaction });
+  });
+
   // Update room settings, guest auto-kick timeout, screen display toggles, and karaoke offset
   app.patch('/api/rooms/:code/settings', (req, res) => {
     const code = requireHost(req, res);
@@ -1302,6 +1365,10 @@ async function startServer(): Promise<void> {
         skipVotesRequired:
           typeof req.body?.skipVotesRequired === 'number'
             ? req.body.skipVotesRequired
+            : undefined,
+        preventDuplicates:
+          typeof req.body?.preventDuplicates === 'boolean'
+            ? req.body.preventDuplicates
             : undefined,
         crossfade:
           req.body?.crossfade && typeof req.body.crossfade === 'object'
@@ -1334,6 +1401,10 @@ async function startServer(): Promise<void> {
                 showSkipVotes:
                   typeof req.body.screenDisplay.showSkipVotes === 'boolean'
                     ? req.body.screenDisplay.showSkipVotes
+                    : undefined,
+                showReactions:
+                  typeof req.body.screenDisplay.showReactions === 'boolean'
+                    ? req.body.screenDisplay.showReactions
                     : undefined,
               }
             : undefined,

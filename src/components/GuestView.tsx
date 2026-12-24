@@ -24,6 +24,7 @@ import {
   formatTimeoutShort,
   resolveTrackUrl,
   searchTracks,
+  sendPartyReaction,
   submitTrack,
   voteSkipTrack,
 } from '../lib/api';
@@ -121,6 +122,8 @@ export function GuestView({
   const [submitting, setSubmitting] = useState(false);
   const [submittingTrackUrl, setSubmittingTrackUrl] = useState<string | null>(null);
   const [votingSkip, setVotingSkip] = useState(false);
+  const [reactionCooldownUntil, setReactionCooldownUntil] = useState(0);
+  const [lastSentReaction, setLastSentReaction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -170,6 +173,19 @@ export function GuestView({
       setError(err instanceof Error ? err.message : 'Не удалось проголосовать за пропуск');
     } finally {
       setVotingSkip(false);
+    }
+  };
+
+  const handleSendReaction = async (emoji: string) => {
+    const now = Date.now();
+    if (now < reactionCooldownUntil) return;
+    setReactionCooldownUntil(now + 2200);
+    setLastSentReaction(emoji);
+    window.setTimeout(() => setLastSentReaction((cur) => (cur === emoji ? null : cur)), 900);
+    try {
+      await sendPartyReaction(room.code, emoji, guestClientId);
+    } catch {
+      // ignore transient cooldown/network errors
     }
   };
 
@@ -605,10 +621,8 @@ export function GuestView({
           <div className="lg:col-span-7 space-y-5 lg:space-y-6">
             <section className="rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 sm:p-5">
               {room.nowPlaying ? (
-                <div
-                  key={room.nowPlaying.id}
-                  className="screen-track-enter flex items-center gap-4"
-                >
+                <div key={room.nowPlaying.id} className="screen-track-enter">
+                <div className="flex items-center gap-4">
                   <TrackCover
                     src={room.nowPlaying.thumbnailUrl}
                     alt={room.nowPlaying.title}
@@ -659,6 +673,36 @@ export function GuestView({
                     </motion.button>
                   ) : null}
                 </div>
+
+                {room.screenDisplay.showReactions !== false ? (
+                  <div className="mt-3 pt-3 border-t border-[#F5F5F7]/[0.06] flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-[#7C7C85] whitespace-nowrap">
+                      Реакция на экран
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {(['🔥', '❤️', '🎤', '⚡', '👏'] as const).map((emoji) => {
+                        const justSent = lastSentReaction === emoji;
+                        return (
+                          <motion.button
+                            key={emoji}
+                            whileTap={{ scale: 0.85 }}
+                            type="button"
+                            onClick={() => handleSendReaction(emoji)}
+                            aria-label={`Отправить реакцию ${emoji}`}
+                            className={`w-8 h-8 rounded-xl border flex items-center justify-center text-sm transition-colors ${
+                              justSent
+                                ? 'bg-[#F5F5F7]/20 border-[#F5F5F7]/50'
+                                : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08]'
+                            }`}
+                          >
+                            {emoji}
+                          </motion.button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
               ) : (
                 <div className="flex items-center gap-4 text-sm text-[#A6A6AE]">
                   <div className="w-12 h-12 rounded-2xl bg-[#1C1C20] border border-[#F5F5F7]/[0.08] flex items-center justify-center shrink-0 text-[#7C7C85]">

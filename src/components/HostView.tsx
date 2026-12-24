@@ -50,6 +50,7 @@ import {
   removeTrack,
   requeueTrack,
   resetGuestLimits,
+  resetSkipVotes,
   updateRejectReason,
   updateRoomSettings,
 } from '../lib/api';
@@ -371,6 +372,70 @@ export function HostView({
     runHostAction(`skip-votes-${safeCount}`, () =>
       updateRoomSettings(room.code, { skipVotesRequired: safeCount }, hostToken)
     );
+  };
+
+  const handleResetSkipVotes = () => {
+    runHostAction('reset-skip-votes', () => resetSkipVotes(room.code, hostToken));
+  };
+
+  const handleTogglePreventDuplicates = () => {
+    const next = !(room.settings.preventDuplicates ?? true);
+    runHostAction('prevent-duplicates', () =>
+      updateRoomSettings(room.code, { preventDuplicates: next }, hostToken)
+    );
+  };
+
+  const handleApplyPartyPreset = (preset: 'karaoke' | 'dance' | 'chill') => {
+    if (preset === 'karaoke') {
+      runHostAction('preset-karaoke', () =>
+        updateRoomSettings(
+          room.code,
+          {
+            crossfade: { enabled: true, durationSec: 4 },
+            screenDisplay: { showLyrics: true, showQueue: true, showQr: true, showSkipVotes: true, showReactions: true },
+            screenLayout: {
+              slots: { main: 'lyrics', topRight: 'player', bottomLeft: 'queue', bottomRight: 'qr' },
+              beatSync: true,
+            },
+            screenEffects: { type: 'bokeh', intensity: 'low' },
+          },
+          hostToken
+        )
+      );
+    } else if (preset === 'dance') {
+      runHostAction('preset-dance', () =>
+        updateRoomSettings(
+          room.code,
+          {
+            crossfade: { enabled: true, durationSec: 6 },
+            screenDisplay: { showLyrics: false, showQueue: true, showQr: true, showSkipVotes: true, showReactions: true },
+            screenLayout: {
+              slots: { main: 'player', topRight: 'queue', bottomLeft: 'qr', bottomRight: 'none' },
+              beatSync: true,
+              adaptiveTheme: true,
+            },
+            screenEffects: { type: 'ambient-glow', intensity: 'high' },
+          },
+          hostToken
+        )
+      );
+    } else {
+      runHostAction('preset-chill', () =>
+        updateRoomSettings(
+          room.code,
+          {
+            crossfade: { enabled: true, durationSec: 8 },
+            screenDisplay: { showLyrics: false, showQueue: true, showQr: true, showSkipVotes: false, showReactions: false },
+            screenLayout: {
+              slots: { main: 'player', topRight: 'queue', bottomLeft: 'qr', bottomRight: 'none' },
+              beatSync: false,
+            },
+            screenEffects: { type: 'dust', intensity: 'low' },
+          },
+          hostToken
+        )
+      );
+    }
   };
 
   const handleResetGuestTrackCounters = async () => {
@@ -907,6 +972,23 @@ export function HostView({
                 <button
                   type="button"
                   onClick={() =>
+                    handleUpdateScreenDisplay({
+                      showReactions: !(room.screenDisplay.showReactions ?? true),
+                    })
+                  }
+                  className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
+                    room.screenDisplay.showReactions !== false
+                      ? 'bg-[#1C1C20] border-[#F5F5F7]/45 text-[#F5F5F7]'
+                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  <span aria-hidden="true">🔥</span>
+                  Реакции
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
                     handleUpdateCrossfade({ enabled: !room.settings.crossfade.enabled })
                   }
                   className={`h-8 inline-flex items-center gap-2 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
@@ -1307,6 +1389,39 @@ export function HostView({
                   {/* GROUP 1: DESIGN (Layout, Themes, Section Styles, Ambient Effects, Custom Lyrics) */}
                   {screenSubTab === 'design' ? (
                     <div className="space-y-5">
+                      {/* 1-Click Party Mode Presets */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] px-3.5 py-2.5">
+                        <span className="text-xs text-[#A6A6AE] whitespace-nowrap">
+                          Режимы вечеринки:
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={busyId === 'preset-karaoke'}
+                            onClick={() => handleApplyPartyPreset('karaoke')}
+                            className="h-7 px-3 rounded-lg bg-[#131316] hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.09] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
+                          >
+                            🎤 Караоке
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === 'preset-dance'}
+                            onClick={() => handleApplyPartyPreset('dance')}
+                            className="h-7 px-3 rounded-lg bg-[#131316] hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.09] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
+                          >
+                            ⚡ Танцпол
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === 'preset-chill'}
+                            onClick={() => handleApplyPartyPreset('chill')}
+                            className="h-7 px-3 rounded-lg bg-[#131316] hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.09] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
+                          >
+                            🌙 Чилл / Фон
+                          </button>
+                        </div>
+                      </div>
+
                       <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.08] overflow-x-auto max-w-full">
                         <button
                           type="button"
@@ -1579,15 +1694,51 @@ export function HostView({
                         </div>
 
                         {room.nowPlaying && room.skipVote && room.skipVote.required > 0 ? (
-                          <div className="pt-2 border-t border-[#F5F5F7]/[0.06] flex items-center justify-between text-xs text-[#A6A6AE]">
-                            <span>Текущий трек: {room.nowPlaying.title}</span>
-                            <span className="font-mono tabular-nums text-[#F5F5F7]">
-                              {room.skipVote.triggeredAt
-                                ? `Пропуск запущен (${room.skipVote.votes}/${room.skipVote.required})`
-                                : `Голосов: ${room.skipVote.votes} / ${room.skipVote.required}`}
-                            </span>
+                          <div className="pt-2 border-t border-[#F5F5F7]/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs text-[#A6A6AE]">
+                            <span className="truncate">Текущий трек: {room.nowPlaying.title}</span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="font-mono tabular-nums text-[#F5F5F7]">
+                                {room.skipVote.triggeredAt
+                                  ? `Пропуск запущен (${room.skipVote.votes}/${room.skipVote.required})`
+                                  : `Голосов: ${room.skipVote.votes} / ${room.skipVote.required}`}
+                              </span>
+                              {room.skipVote.votes > 0 ? (
+                                <button
+                                  type="button"
+                                  disabled={busyId === 'reset-skip-votes'}
+                                  onClick={handleResetSkipVotes}
+                                  className="h-7 px-2.5 rounded-lg bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.1] text-[11px] font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
+                                >
+                                  Сбросить
+                                </button>
+                              ) : null}
+                            </div>
                           </div>
                         ) : null}
+                      </div>
+
+                      {/* Duplicate Track Protection */}
+                      <div className="rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-4 flex flex-wrap items-center justify-between gap-3">
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <h3 className="text-sm font-semibold text-[#F5F5F7]">
+                            Защита от дубликатов треков
+                          </h3>
+                          <p className="text-xs text-[#7C7C85] leading-relaxed">
+                            Не даёт гостям заказывать песню, которая уже играет, стоит в очереди или ждёт модерации
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyId === 'prevent-duplicates'}
+                          onClick={handleTogglePreventDuplicates}
+                          className={`h-8 px-3.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                            room.settings.preventDuplicates !== false
+                              ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7]'
+                              : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.1] text-[#A6A6AE] hover:text-[#F5F5F7]'
+                          }`}
+                        >
+                          {room.settings.preventDuplicates !== false ? 'Вкл.' : 'Выкл.'}
+                        </button>
                       </div>
 
                       {/* Per-Session Guest Track Limit Configuration */}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchRoom } from '../lib/api';
 import type {
   ClientWsMessage,
+  PartyReactionEvent,
   PlaybackTelemetry,
   PublicRoomState,
   RemotePlaybackCommand,
@@ -27,6 +28,7 @@ interface UseRoomSocketOptions {
   guestClientId?: string;
   disabled?: boolean;
   onRoomUpdate: (room: PublicRoomState) => void;
+  onReaction?: (reaction: PartyReactionEvent) => void;
   onNotification?: (notif: RoomNotificationEvent) => void;
   onRemoteCommand?: (command: RemotePlaybackCommand) => void;
   onTelemetry?: (telemetry: PlaybackTelemetry) => void;
@@ -49,6 +51,7 @@ export function useRoomSocket({
   guestClientId,
   disabled = false,
   onRoomUpdate,
+  onReaction,
   onNotification,
   onRemoteCommand,
   onTelemetry,
@@ -66,6 +69,7 @@ export function useRoomSocket({
 
   const callbacksRef = useRef({
     onRoomUpdate,
+    onReaction,
     onNotification,
     onRemoteCommand,
     onTelemetry,
@@ -75,6 +79,7 @@ export function useRoomSocket({
   });
   callbacksRef.current = {
     onRoomUpdate,
+    onReaction,
     onNotification,
     onRemoteCommand,
     onTelemetry,
@@ -154,6 +159,8 @@ export function useRoomSocket({
           const data = JSON.parse(event.data) as ServerWsMessage;
           if (data.type === 'room:state') {
             callbacksRef.current.onRoomUpdate(data.room);
+          } else if (data.type === 'room:reaction') {
+            callbacksRef.current.onReaction?.(data.reaction);
           } else if (data.type === 'room:notification') {
             callbacksRef.current.onNotification?.({
               event: data.event,

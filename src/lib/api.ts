@@ -421,6 +421,29 @@ export async function voteSkipTrack(
   });
 }
 
+export async function resetSkipVotes(
+  code: string,
+  hostToken: string
+): Promise<{ room: PublicRoomState }> {
+  return requestJson(
+    `/api/rooms/${encodeURIComponent(code)}/skip-vote/reset`,
+    { method: 'POST' },
+    hostToken
+  );
+}
+
+export async function sendPartyReaction(
+  code: string,
+  emoji: string,
+  guestClientId: string,
+  senderName?: string
+): Promise<{ ok: boolean }> {
+  return requestJson(`/api/rooms/${encodeURIComponent(code)}/reactions`, {
+    method: 'POST',
+    body: JSON.stringify({ emoji, guestClientId, senderName }),
+  });
+}
+
 export async function updateRoomSettings(
   code: string,
   patch: {
@@ -430,6 +453,7 @@ export async function updateRoomSettings(
     guestTimeoutSec?: number;
     maxTracksPerGuestSession?: number;
     skipVotesRequired?: number;
+    preventDuplicates?: boolean;
     crossfade?: Partial<CrossfadeSettings>;
     screenDisplay?: Partial<ScreenDisplayConfig>;
     screenLayout?: {

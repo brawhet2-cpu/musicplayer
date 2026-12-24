@@ -162,6 +162,7 @@ const DEFAULT_SCREEN_DISPLAY: ScreenDisplayConfig = {
   showQueue: true,
   showQr: true,
   showSkipVotes: true,
+  showReactions: true,
 };
 
 function makeDefaultScreenLayout(): ScreenLayoutConfig {
@@ -366,7 +367,8 @@ function sanitizeScreenLayout(raw: unknown): ScreenLayoutConfig {
 
 function deriveDisplayFromLayout(
   layout: ScreenLayoutConfig,
-  prevShowSkipVotes = true
+  prevShowSkipVotes = true,
+  prevShowReactions = true
 ): ScreenDisplayConfig {
   const vals = Object.values(layout.slots);
   return {
@@ -374,6 +376,7 @@ function deriveDisplayFromLayout(
     showQueue: vals.includes('queue'),
     showQr: vals.includes('qr'),
     showSkipVotes: prevShowSkipVotes,
+    showReactions: prevShowReactions,
   };
 }
 
@@ -475,6 +478,7 @@ export class RoomStore {
                 rawRoom.settings?.skipVotesRequired,
                 DEFAULT_SKIP_VOTES_REQUIRED
               ),
+              preventDuplicates: rawRoom.settings?.preventDuplicates ?? true,
               crossfade: {
                 enabled: rawRoom.settings?.crossfade?.enabled ?? DEFAULT_CROSSFADE_ENABLED,
                 durationSec: clampCrossfadeSec(
@@ -685,6 +689,7 @@ export class RoomStore {
         maxTracksPerGuestSession: DEFAULT_MAX_TRACKS_PER_GUEST_SESSION,
         guestTimeoutSec: DEFAULT_GUEST_TIMEOUT_SEC,
         skipVotesRequired: DEFAULT_SKIP_VOTES_REQUIRED,
+        preventDuplicates: true,
         crossfade: {
           enabled: DEFAULT_CROSSFADE_ENABLED,
           durationSec: DEFAULT_CROSSFADE_SEC,
@@ -867,6 +872,28 @@ export class RoomStore {
       params.customArtist && params.customArtist.trim().length > 0
         ? params.customArtist.trim().slice(0, 100)
         : params.meta.artist;
+
+    // Duplicate track protection for guests (active playing, queue, and pending)
+    if (!params.isHostDirect && room.settings.preventDuplicates !== false) {
+      const norm = (s: string) => s.toLowerCase().replace(/[^a-zа-яё0-9]+/gi, '').trim();
+      const targetVideoId = params.meta.videoId?.trim() || null;
+      const targetKey = `${norm(title)}|${norm(artist)}`;
+      const targetUrl = params.meta.url.trim().toLowerCase();
+      const existingPool: TrackItem[] = [
+        ...(room.nowPlaying ? [room.nowPlaying] : []),
+        ...room.queue,
+        ...room.pending,
+      ];
+      const dup = existingPool.find((t) => {
+        if (targetVideoId && t.videoId && t.videoId === targetVideoId) return true;
+        if (targetUrl && t.url && t.url.trim().toLowerCase() === targetUrl) return true;
+        const tKey = `${norm(t.title)}|${norm(t.artist)}`;
+        return targetKey.length > 4 && tKey === targetKey;
+      });
+      if (dup) {
+        throw new Error('Этот трек уже играет или уже стоит в очереди.');
+      }
+    }
 
     const track: TrackItem = {
       ...params.meta,
@@ -1190,6 +1217,7 @@ export class RoomStore {
       guestTimeoutSec?: number;
       maxTracksPerGuestSession?: number;
       skipVotesRequired?: number;
+      preventDuplicates?: boolean;
       crossfade?: Partial<CrossfadeSettings>;
       screenDisplay?: Partial<ScreenDisplayConfig>;
       screenLayout?: {
@@ -1273,6 +1301,9 @@ export class RoomStore {
         };
       }
     }
+    if (typeof patch.preventDuplicates === 'boolean') {
+      room.settings.preventDuplicates = patch.preventDuplicates;
+    }
     if (patch.crossfade && typeof patch.crossfade === 'object') {
       if (typeof patch.crossfade.enabled === 'boolean') {
         room.settings.crossfade.enabled = patch.crossfade.enabled;
@@ -1300,6 +1331,9 @@ export class RoomStore {
       if (typeof patch.screenDisplay.showSkipVotes === 'boolean') {
         room.screenDisplay.showSkipVotes = patch.screenDisplay.showSkipVotes;
       }
+      if (typeof patch.screenDisplay.showReactions === 'boolean') {
+        room.screenDisplay.showReactions = patch.screenDisplay.showReactions;
+      }
     }
     if (patch.screenLayout && typeof patch.screenLayout === 'object') {
       if (isValidThemeId(patch.screenLayout.globalTheme)) {
@@ -1314,7 +1348,8 @@ export class RoomStore {
         }
         room.screenDisplay = deriveDisplayFromLayout(
           room.screenLayout,
-          room.screenDisplay.showSkipVotes ?? true
+          room.screenDisplay.showSkipVotes ?? true,
+          room.screenDisplay.showReactions ?? true
         );
       }
       if (patch.screenLayout.slotThemes && typeof patch.screenLayout.slotThemes === 'object') {
@@ -1601,6 +1636,17 @@ export class RoomStore {
       voted,
       triggeredNow,
     };
+  }
+
+  public resetSkipVotes(code: string): void {
+    const room = this.rooms.get(this.normalizeCode(code));
+    if (!room) throw new Error('Комната не найдена.');
+    room.skipVotes = {
+      trackId: room.nowPlaying?.id ?? null,
+      voterIds: [],
+      triggeredAt: null,
+    };
+    room.updatedAt = Date.now();
   }
 
   private pushHistory(room: StoredRoom, track: TrackItem): void {

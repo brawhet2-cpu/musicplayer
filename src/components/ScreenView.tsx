@@ -7,6 +7,7 @@ import {
   Mic,
   Minimize,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAdaptiveTrackPalette } from '../hooks/useAdaptiveTrackPalette';
 import { useBeatPulse } from '../hooks/useBeatPulse';
@@ -27,6 +28,7 @@ import {
   DEFAULT_SCREEN_EFFECTS,
   DEFAULT_SCREEN_WIDGET_STYLES,
   DEFAULT_SCREEN_WINDOW_EFFECT_COLORS,
+  type PartyReactionEvent,
   type PlaybackTelemetry,
   type PlayerWidgetStyle,
   type PublicRoomState,
@@ -45,6 +47,7 @@ interface ScreenViewProps {
   room: PublicRoomState;
   connected: boolean;
   incomingCommand: { seq: number; command: RemotePlaybackCommand } | null;
+  reactions?: PartyReactionEvent[];
   onTelemetry: (telemetry: PlaybackTelemetry) => void;
   onTrackEnded: (trackId: string) => void;
   onLeaveScreen: () => void;
@@ -56,6 +59,7 @@ export function ScreenView({
   room,
   connected: _connected,
   incomingCommand,
+  reactions = [],
   onTelemetry,
   onTrackEnded,
   onLeaveScreen,
@@ -1115,6 +1119,92 @@ export function ScreenView({
           </span>
         </div>
       ) : null}
+
+      {/* Live Floating Guest Reactions Overlay (GPU transform + opacity only) */}
+      {room.screenDisplay.showReactions !== false && reactions.length > 0 ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-x-0 bottom-0 top-20 z-30 overflow-hidden"
+        >
+          <AnimatePresence>
+            {reactions.map((rx) => {
+              const hash = rx.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+              const leftPct = 10 + (hash % 80);
+              const driftX = (hash % 2 === 0 ? 1 : -1) * (12 + (hash % 24));
+              return (
+                <motion.div
+                  key={rx.id}
+                  initial={{ opacity: 0, y: 20, x: 0, scale: 0.7 }}
+                  animate={{ opacity: [0, 1, 1, 0], y: -260, x: driftX, scale: [0.7, 1.15, 1, 0.95] }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 2.9, ease: [0.22, 1, 0.36, 1] }}
+                  style={{ left: `${leftPct}%` }}
+                  className="absolute bottom-6 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0B0B0D]/75 border border-[#F5F5F7]/[0.14] backdrop-blur-md shadow-lg"
+                >
+                  <span className="text-xl leading-none">{rx.emoji}</span>
+                  {rx.senderName ? (
+                    <span className="text-xs font-medium text-[#F5F5F7]/90 whitespace-nowrap">
+                      {rx.senderName}
+                    </span>
+                  ) : null}
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
+        </div>
+      ) : null}
+
+      {/* Sleek "Up Next" Toast Banner during final 14s or active crossfade */}
+      <AnimatePresence>
+        {nextTrack &&
+        track &&
+        (player.isCrossfading ||
+          (safeDuration > 20 &&
+            safeDuration - safeCurrentTime <= 14 &&
+            safeDuration - safeCurrentTime > 0.4)) ? (
+          <motion.div
+            key={`upnext-${nextTrack.id}`}
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 14 }}
+            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-30 max-w-[92vw]"
+          >
+            <div
+              className="flex items-center gap-3 px-4 py-2.5 rounded-full border backdrop-blur-md shadow-2xl"
+              style={{
+                backgroundColor: 'rgba(11, 11, 13, 0.86)',
+                borderColor: globalTheme.accent,
+              }}
+            >
+              <TrackCover
+                src={nextTrack.thumbnailUrl}
+                alt={nextTrack.title}
+                className="w-8 h-8 rounded-full border border-[#F5F5F7]/20 shrink-0"
+              />
+              <div className="min-w-0 flex items-center gap-2 text-xs">
+                <span
+                  className="font-semibold uppercase tracking-wider text-[10px] shrink-0"
+                  style={{ color: globalTheme.accentText }}
+                >
+                  Далее
+                </span>
+                <span className="font-semibold text-[#F5F5F7] truncate max-w-[38vw]">
+                  {nextTrack.title}
+                </span>
+                <span className="text-[#A6A6AE] truncate hidden sm:inline max-w-[24vw]">
+                  · {nextTrack.artist}
+                </span>
+                {nextTrack.submittedBy && nextTrack.submittedBy !== 'Модератор' ? (
+                  <span className="text-[#7C7C85] whitespace-nowrap hidden md:inline">
+                    · от {nextTrack.submittedBy}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       {/* Whisper-quiet floating icon controls (zero text chrome on TV viewport) */}
       <div className="fixed top-4 right-4 z-30 flex items-center gap-1.5 opacity-25 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">

@@ -1,10 +1,17 @@
 import { Loader2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GuestView } from './components/GuestView';
-import { HostView } from './components/HostView';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LandingView } from './components/LandingView';
-import { ScreenView } from './components/ScreenView';
 import { useAdaptiveTrackPalette } from './hooks/useAdaptiveTrackPalette';
+
+const GuestView = lazy(() =>
+  import('./components/GuestView').then((m) => ({ default: m.GuestView }))
+);
+const HostView = lazy(() =>
+  import('./components/HostView').then((m) => ({ default: m.HostView }))
+);
+const ScreenView = lazy(() =>
+  import('./components/ScreenView').then((m) => ({ default: m.ScreenView }))
+);
 import { type RoomNotificationEvent, useRoomSocket } from './hooks/useRoomSocket';
 import { rgbaFromHex } from './shared/screenThemes';
 import {
@@ -23,6 +30,7 @@ import {
 import {
   DEFAULT_GUEST_TIMEOUT_SEC,
   type GuestSessionInfo,
+  type PartyReactionEvent,
   type PlaybackTelemetry,
   type PublicRoomState,
   type RemotePlaybackCommand,
@@ -65,6 +73,7 @@ export default function App() {
 
   // Real-time Moderator <-> Screen sync state
   const [screenTelemetry, setScreenTelemetry] = useState<PlaybackTelemetry | null>(null);
+  const [screenReactions, setScreenReactions] = useState<PartyReactionEvent[]>([]);
   const commandSeqRef = useRef(0);
   const [incomingScreenCommand, setIncomingScreenCommand] = useState<{
     seq: number;
@@ -260,6 +269,13 @@ export default function App() {
     setScreenTelemetry(telemetry);
   }, []);
 
+  const handlePartyReaction = useCallback((reaction: PartyReactionEvent) => {
+    setScreenReactions((prev) => [...prev.slice(-11), reaction]);
+    window.setTimeout(() => {
+      setScreenReactions((prev) => prev.filter((item) => item.id !== reaction.id));
+    }, 3200);
+  }, []);
+
   const handleRoomNotFound = useCallback((message: string) => {
     clearWorkspaceSession();
     setError(message);
@@ -323,6 +339,7 @@ export default function App() {
           setScreenTelemetry(null);
         }
       },
+      onReaction: handlePartyReaction,
       onNotification: handleNotification,
       onRemoteCommand: handleRemoteCommand,
       onTelemetry: handleTelemetry,
@@ -476,23 +493,32 @@ export default function App() {
     );
   }
 
+  const viewFallback = (
+    <div className="relative z-10 min-h-screen text-[#F5F5F7] flex flex-col items-center justify-center gap-3 p-6">
+      <Loader2 className="w-6 h-6 text-[#F5F5F7] animate-spin" strokeWidth={1.5} />
+      <p className="text-sm text-[#A6A6AE]">Загружаем интерфейс</p>
+    </div>
+  );
+
   if (mode === 'host' && room && hostToken) {
     return (
       <>
         {ambientBackdrop}
         <div className="relative z-10">
-          <HostView
-            room={room}
-            hostToken={hostToken}
-            connected={connected}
-            screenTelemetry={screenTelemetry}
-            recentSubmissionAlert={recentSubmissionAlert}
-            onDismissAlert={() => setRecentSubmissionAlert(null)}
-            onSendRemoteCommand={sendHostCommand}
-            onRoomChange={setRoom}
-            onSwitchToGuestPreview={handleSwitchToGuestPreview}
-            onLeaveHost={handleLeave}
-          />
+          <Suspense fallback={viewFallback}>
+            <HostView
+              room={room}
+              hostToken={hostToken}
+              connected={connected}
+              screenTelemetry={screenTelemetry}
+              recentSubmissionAlert={recentSubmissionAlert}
+              onDismissAlert={() => setRecentSubmissionAlert(null)}
+              onSendRemoteCommand={sendHostCommand}
+              onRoomChange={setRoom}
+              onSwitchToGuestPreview={handleSwitchToGuestPreview}
+              onLeaveHost={handleLeave}
+            />
+          </Suspense>
         </div>
       </>
     );
@@ -500,14 +526,17 @@ export default function App() {
 
   if (mode === 'screen' && room) {
     return (
-      <ScreenView
-        room={room}
-        connected={connected}
-        incomingCommand={incomingScreenCommand}
-        onTelemetry={sendScreenTelemetry}
-        onTrackEnded={notifyScreenTrackEnded}
-        onLeaveScreen={handleLeave}
-      />
+      <Suspense fallback={viewFallback}>
+        <ScreenView
+          room={room}
+          connected={connected}
+          incomingCommand={incomingScreenCommand}
+          reactions={screenReactions}
+          onTelemetry={sendScreenTelemetry}
+          onTrackEnded={notifyScreenTrackEnded}
+          onLeaveScreen={handleLeave}
+        />
+      </Suspense>
     );
   }
 
@@ -516,29 +545,31 @@ export default function App() {
       <>
         {ambientBackdrop}
         <div className="relative z-10">
-          <GuestView
-            room={room}
-            guestClientId={guestClientId}
-            guestSession={guestSession}
-            connected={connected}
-            sessionExpiresAt={guestSessionExpiresAt}
-            sessionExpiredReason={guestExpiredReason}
-            rejectionAlerts={guestRejectionAlerts}
-            onDismissRejectionAlert={(trackId) =>
-              setGuestRejectionAlerts((prev) => prev.filter((a) => a.trackId !== trackId))
-            }
-            canReturnToHost={Boolean(hostToken && hostRoomCode === room.code)}
-            onReturnToHost={handleReturnToHost}
-            onLeaveRoom={handleLeave}
-            onReconnectGuest={handleReconnectGuest}
-            onLocalExpire={handleLocalGuestExpire}
-            onRoomChange={setRoom}
-            onGuestSessionChange={(nextSession) => {
-              if (nextSession) {
-                applyServerGuestSession(nextSession, room.settings.guestTimeoutSec);
+          <Suspense fallback={viewFallback}>
+            <GuestView
+              room={room}
+              guestClientId={guestClientId}
+              guestSession={guestSession}
+              connected={connected}
+              sessionExpiresAt={guestSessionExpiresAt}
+              sessionExpiredReason={guestExpiredReason}
+              rejectionAlerts={guestRejectionAlerts}
+              onDismissRejectionAlert={(trackId) =>
+                setGuestRejectionAlerts((prev) => prev.filter((a) => a.trackId !== trackId))
               }
-            }}
-          />
+              canReturnToHost={Boolean(hostToken && hostRoomCode === room.code)}
+              onReturnToHost={handleReturnToHost}
+              onLeaveRoom={handleLeave}
+              onReconnectGuest={handleReconnectGuest}
+              onLocalExpire={handleLocalGuestExpire}
+              onRoomChange={setRoom}
+              onGuestSessionChange={(nextSession) => {
+                if (nextSession) {
+                  applyServerGuestSession(nextSession, room.settings.guestTimeoutSec);
+                }
+              }}
+            />
+          </Suspense>
         </div>
       </>
     );

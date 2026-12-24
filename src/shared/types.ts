@@ -60,6 +60,7 @@ export interface ScreenDisplayConfig {
   showQueue: boolean;
   showQr: boolean;
   showSkipVotes?: boolean;
+  showReactions?: boolean;
 }
 
 export type ScreenSlotId = 'main' | 'topRight' | 'bottomLeft' | 'bottomRight';
@@ -240,6 +241,8 @@ export interface RoomSettings {
   guestTimeoutSec: number;
   /** 0 = vote-to-skip disabled; 1..50 = votes required to smoothly crossfade-skip current track */
   skipVotesRequired: number;
+  /** Prevent guests from submitting tracks already playing, queued, or pending */
+  preventDuplicates?: boolean;
   crossfade: CrossfadeSettings;
 }
 
@@ -480,8 +483,16 @@ export const DEFAULT_SCREEN_EFFECTS: ScreenEffectsConfig = {
   colorOverride: null,
 };
 
+export interface PartyReactionEvent {
+  id: string;
+  emoji: string;
+  senderName?: string;
+  ts: number;
+}
+
 export type ServerWsMessage =
   | { type: 'room:state'; room: PublicRoomState }
+  | { type: 'room:reaction'; reaction: PartyReactionEvent }
   | {
       type: 'room:notification';
       event: 'track_submitted' | 'track_approved' | 'track_rejected';
