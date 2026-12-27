@@ -5,7 +5,13 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 import { WebSocket, WebSocketServer } from 'ws';
+import {
+  handleAudioStreamRequest,
+  isAudioProxyAvailable,
+  prefetchAudioUrl,
+} from './server/audioProxy.ts';
 import {
   findFullLengthYouTubeMatch,
   resolveTrackMetadata,
@@ -25,11 +31,26 @@ import type {
   ServerWsMessage,
 } from './src/shared/types.ts';
 
-const __filename = fileURLToPath(import.meta.url);
+const __filename =
+  typeof import.meta?.url === 'string' && import.meta.url
+    ? fileURLToPath(import.meta.url)
+    : path.resolve(process.argv[1] || 'server.cjs');
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
+const DESKTOP_MODE = process.env.DESKTOP_MODE === '1';
+const INTERNAL_TOKEN = process.env.INTERNAL_TOKEN || '';
+let publicBaseUrl: string | null =
+  typeof process.env.PUBLIC_BASE_URL === 'string' &&
+  /^https?:\/\/[^\s]+$/i.test(process.env.PUBLIC_BASE_URL.trim())
+    ? process.env.PUBLIC_BASE_URL.trim().replace(/\/+$/, '')
+    : null;
 const store = new RoomStore();
+
+function isLoopbackRequest(req: express.Request): boolean {
+  const addr = req.socket.remoteAddress ?? '';
+  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+}
 
 interface SocketMeta {
   ws: WebSocket;
@@ -465,7 +486,94 @@ function getClientIp(req: express.Request): string {
 
 async function startServer(): Promise<void> {
   const app = express();
-  app.use(express.json({ limit: '96kb' }));
+  app.use(express.json({ limit: '160kb' }));
+
+  // Lightweight gzip compression for JSON & text/JS/CSS assets (cuts mobile guest payload ~4x)
+  app.use((req, res, next) => {
+    const accept = req.headers['accept-encoding'];
+    if (typeof accept !== 'string' || !accept.includes('gzip')) {
+      next();
+      return;
+    }
+    if (req.path === '/api/audio-stream' || req.path === '/api/cover-proxy') {
+      next();
+      return;
+    }
+    const origJson = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      try {
+        const raw = Buffer.from(JSON.stringify(body), 'utf8');
+        if (raw.length < 1024) {
+          return origJson(body);
+        }
+        const gz = zlib.gzipSync(raw, { level: 4 });
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Content-Length', String(gz.length));
+        return res.send(gz);
+      } catch {
+        return origJson(body);
+      }
+    }) as typeof res.json;
+    next();
+  });
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.get('/api/config', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      publicUrl: publicBaseUrl,
+      desktopMode: DESKTOP_MODE,
+      audioProxyEnabled: process.env.ENABLE_LOCAL_AUDIO_PROXY === '1' && isAudioProxyAvailable(),
+    });
+  });
+
+  app.post('/api/internal/public-url', (req, res) => {
+    if (!isLoopbackRequest(req)) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+    if (INTERNAL_TOKEN && req.header('x-internal-token') !== INTERNAL_TOKEN) {
+      res.status(403).json({ error: 'Invalid token' });
+      return;
+    }
+    const raw = typeof req.body?.publicUrl === 'string' ? req.body.publicUrl.trim() : '';
+    if (!raw) {
+      publicBaseUrl = null;
+      res.json({ ok: true, publicUrl: null });
+      return;
+    }
+    if (!/^https:\/\/[a-zA-Z0-9.-]+(:\d+)?(\/.*)?$/.test(raw)) {
+      res.status(400).json({ error: 'Invalid public URL' });
+      return;
+    }
+    publicBaseUrl = raw.replace(/\/+$/, '');
+    res.json({ ok: true, publicUrl: publicBaseUrl });
+  });
+
+  app.get('/api/audio-stream', async (req, res) => {
+    if (!isLoopbackRequest(req)) {
+      res.status(403).json({ error: 'Local playback only' });
+      return;
+    }
+    await handleAudioStreamRequest(req, res);
+  });
+
+  app.post('/api/audio-prefetch', (req, res) => {
+    if (!isLoopbackRequest(req)) {
+      res.status(403).json({ error: 'Local playback only' });
+      return;
+    }
+    const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+    if (rawUrl) {
+      prefetchAudioUrl(rawUrl);
+    }
+    res.json({ ok: true });
+  });
 
   // Resolve music link metadata safely via allowlisted oEmbed endpoints
   app.post('/api/resolve-track', async (req, res) => {
@@ -972,7 +1080,7 @@ async function startServer(): Promise<void> {
       ? undefined
       : resolveGuestSessionKey(req, res, guestClientId);
 
-    let maxBatch = isHostDirect ? 60 : 40;
+    let maxBatch = 60;
     if (!isHostDirect && guestSessionKey) {
       const currentSession = store.getOrCreateGuestSession(code, guestSessionKey, {
         allowCreate: true,
@@ -992,7 +1100,7 @@ async function startServer(): Promise<void> {
           });
           return;
         }
-        maxBatch = Math.min(40, remaining);
+        maxBatch = Math.min(60, remaining);
       }
     }
 
@@ -1702,9 +1810,70 @@ async function startServer(): Promise<void> {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    const distDir = process.env.STATIC_DIST_DIR
+      ? path.resolve(process.env.STATIC_DIST_DIR)
+      : path.resolve(__dirname, 'dist');
+
+    // Serve gzip-compressed JS/CSS/HTML assets with immutable caching for Vite hashed files
+    const gzipAssetCache = new Map<string, { buf: Buffer; mime: string }>();
+    app.get('/assets/*', (req, res, next) => {
+      const accept = req.headers['accept-encoding'];
+      if (typeof accept !== 'string' || !accept.includes('gzip')) {
+        next();
+        return;
+      }
+      const rel = req.path.replace(/^\/+/, '');
+      if (rel.includes('..')) {
+        res.status(400).end();
+        return;
+      }
+      const fullPath = path.join(distDir, rel);
+      const ext = path.extname(fullPath).toLowerCase();
+      if (ext !== '.js' && ext !== '.css' && ext !== '.svg') {
+        next();
+        return;
+      }
+      let cached = gzipAssetCache.get(fullPath);
+      if (!cached) {
+        try {
+          if (!fs.existsSync(fullPath)) {
+            next();
+            return;
+          }
+          const raw = fs.readFileSync(fullPath);
+          const mime =
+            ext === '.js'
+              ? 'application/javascript; charset=utf-8'
+              : ext === '.css'
+                ? 'text/css; charset=utf-8'
+                : 'image/svg+xml';
+          cached = { buf: zlib.gzipSync(raw, { level: 6 }), mime };
+          gzipAssetCache.set(fullPath, cached);
+        } catch {
+          next();
+          return;
+        }
+      }
+      res.setHeader('Content-Type', cached.mime);
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('Content-Length', String(cached.buf.length));
+      res.send(cached.buf);
+    });
+
+    app.use(
+      express.static(distDir, {
+        maxAge: '1h',
+        setHeaders: (res, filePath) => {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

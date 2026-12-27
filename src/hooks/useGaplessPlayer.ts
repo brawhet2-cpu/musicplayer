@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isSafeHttpUrl, prefetchTrackLyrics, searchTracks } from '../lib/api';
+import { fetchServerConfig, getCachedServerConfig } from '../lib/desktop';
 import { loadPlayerPrefs, savePlayerPrefs } from '../lib/storage';
 import {
   DEFAULT_CROSSFADE_ENABLED,
@@ -229,6 +230,22 @@ export function useGaplessPlayer({
   }>({ trackId: null, list: [], idx: 0 });
   const [searchingBackup, setSearchingBackup] = useState(false);
   const [overrideAudioUrl, setOverrideAudioUrl] = useState<string | null>(null);
+  const [audioProxyEnabled, setAudioProxyEnabled] = useState<boolean>(() =>
+    Boolean(getCachedServerConfig()?.audioProxyEnabled)
+  );
+  const [proxyFailedTrackIds, setProxyFailedTrackIds] = useState<Record<string, true>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchServerConfig().then((cfg) => {
+      if (!cancelled) {
+        setAudioProxyEnabled(Boolean(cfg.audioProxyEnabled));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const deckAMountRef = useRef<HTMLDivElement | null>(null);
   const deckBMountRef = useRef<HTMLDivElement | null>(null);
@@ -381,7 +398,7 @@ export function useGaplessPlayer({
     }
   }, [track?.id, cancelCrossfade]);
 
-  // Prefetch next track's lyrics as soon as queue[0] appears
+  // Prefetch next track's lyrics & local desktop audio cache as soon as queue[0] appears
   useEffect(() => {
     if (nextTrack) {
       prefetchTrackLyrics(nextTrack);
@@ -397,13 +414,63 @@ export function useGaplessPlayer({
     return track.videoId ?? null;
   }, [track, videoCandidateState]);
 
-  const activeAudioUrl = overrideAudioUrl ?? track?.audioUrl ?? null;
+  const desktopProxySourceUrl = useMemo(() => {
+    if (!audioProxyEnabled || !enabled || !track || proxyFailedTrackIds[track.id]) return null;
+    if (activeVideoId) return `https://www.youtube.com/watch?v=${activeVideoId}`;
+    if (track.provider === 'soundcloud' && track.url && isSafeHttpUrl(track.url)) return track.url;
+    return null;
+  }, [audioProxyEnabled, enabled, track, activeVideoId, proxyFailedTrackIds]);
+
+  const desktopProxyStreamUrl = useMemo(() => {
+    if (!desktopProxySourceUrl || typeof window === 'undefined') return null;
+    return `${window.location.origin}/api/audio-stream?url=${encodeURIComponent(desktopProxySourceUrl)}`;
+  }, [desktopProxySourceUrl]);
+
+  const nextDesktopProxySourceUrl = useMemo(() => {
+    if (!audioProxyEnabled || !enabled || !nextTrack || proxyFailedTrackIds[nextTrack.id]) return null;
+    if (nextTrack.videoId) return `https://www.youtube.com/watch?v=${nextTrack.videoId}`;
+    if (nextTrack.provider === 'soundcloud' && nextTrack.url && isSafeHttpUrl(nextTrack.url)) {
+      return nextTrack.url;
+    }
+    return null;
+  }, [audioProxyEnabled, enabled, nextTrack, proxyFailedTrackIds]);
+
+  const nextDesktopProxyStreamUrl = useMemo(() => {
+    if (!nextDesktopProxySourceUrl || typeof window === 'undefined') return null;
+    return `${window.location.origin}/api/audio-stream?url=${encodeURIComponent(nextDesktopProxySourceUrl)}`;
+  }, [nextDesktopProxySourceUrl]);
+
+  const nextDesktopProxyStreamUrlRef = useRef<string | null>(nextDesktopProxyStreamUrl);
+  nextDesktopProxyStreamUrlRef.current = nextDesktopProxyStreamUrl;
+
+  useEffect(() => {
+    if (!nextDesktopProxySourceUrl) return;
+    void fetch('/api/audio-prefetch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: nextDesktopProxySourceUrl }),
+    }).catch(() => {
+      // ignore prefetch errors
+    });
+  }, [nextDesktopProxySourceUrl]);
+
+  useEffect(() => {
+    const preload = audioPreloadRef.current;
+    if (!preload || !nextDesktopProxyStreamUrl) return;
+    if (preload.src !== nextDesktopProxyStreamUrl) {
+      preload.src = nextDesktopProxyStreamUrl;
+      preload.preload = 'metadata';
+    }
+  }, [nextDesktopProxyStreamUrl]);
+
+  const activeAudioUrl = overrideAudioUrl ?? desktopProxyStreamUrl ?? track?.audioUrl ?? null;
 
   const engineMode: EngineMode = useMemo(() => {
     if (!track || !enabled) return 'unresolved';
     if (preferWidget && track.embedUrl && isSafeHttpUrl(track.embedUrl) && track.provider !== 'youtube') {
       return 'embed';
     }
+    if (desktopProxyStreamUrl && !preferWidget) return 'audio';
     if (activeVideoId) return 'youtube';
     if (track.provider === 'soundcloud' && track.embedUrl && isSafeHttpUrl(track.embedUrl)) {
       return 'soundcloud';
@@ -411,7 +478,7 @@ export function useGaplessPlayer({
     if (activeAudioUrl && isSafeHttpUrl(activeAudioUrl)) return 'audio';
     if (track.embedUrl && isSafeHttpUrl(track.embedUrl)) return 'embed';
     return 'unresolved';
-  }, [track, enabled, preferWidget, activeVideoId, activeAudioUrl]);
+  }, [track, enabled, preferWidget, desktopProxyStreamUrl, activeVideoId, activeAudioUrl]);
 
   const hasNativeControls =
     enabled && (engineMode === 'youtube' || engineMode === 'audio' || engineMode === 'soundcloud');
@@ -1325,6 +1392,13 @@ export function useGaplessPlayer({
       }
     }
 
+    const onAudioError = () => {
+      if (desktopProxyStreamUrl && activeAudioUrl === desktopProxyStreamUrl) {
+        setProxyFailedTrackIds((prev) => (prev[track.id] ? prev : { ...prev, [track.id]: true }));
+      }
+    };
+    audio.addEventListener('error', onAudioError);
+
     const playPromise = audio.play();
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {
@@ -1332,7 +1406,11 @@ export function useGaplessPlayer({
         setAutoplayBlocked(true);
       });
     }
-  }, [enabled, track?.id, activeAudioUrl, engineMode]);
+
+    return () => {
+      audio.removeEventListener('error', onAudioError);
+    };
+  }, [enabled, track?.id, activeAudioUrl, desktopProxyStreamUrl, engineMode]);
 
   // HTML5 Audio crossfade/gapless lookahead (supports Audio -> Audio AND Audio -> YouTube!)
   useEffect(() => {
@@ -1363,8 +1441,12 @@ export function useGaplessPlayer({
       const triggerSec = cf.enabled ? Math.max(2, Math.min(cf.durationSec, dur * 0.25)) : 0.4;
 
       // Case A: Audio -> Audio crossfade
-      if (next.audioUrl && audioPreloadRef.current) {
+      if ((next.audioUrl || nextDesktopProxyStreamUrlRef.current) && audioPreloadRef.current) {
         const preload = audioPreloadRef.current;
+        const nextStream = nextDesktopProxyStreamUrlRef.current || next.audioUrl;
+        if (nextStream && preload.src !== nextStream) {
+          preload.src = nextStream;
+        }
         if (remaining <= triggerSec && remaining > 0.05) {
           const durationMs = cf.enabled ? Math.round(Math.min(triggerSec, remaining) * 1000) : 250;
           const startedAt = Date.now();

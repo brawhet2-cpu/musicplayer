@@ -1,0 +1,11 @@
+[[permission]]
+identifier = "allow-desktop-commands"
+description = "Allow Efir desktop host and screen windows to control native windows and Cloudflare tunnel"
+commands.allow = [
+  "get_desktop_status",
+  "open_screen_window",
+  "close_screen_window",
+  "toggle_screen_fullscreen",
+  "move_screen_to_monitor",
+  "restart_tunnel",
+]

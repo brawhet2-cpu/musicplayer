@@ -60,6 +60,17 @@ import {
   saveHostUiState,
   saveRecentRejectReason,
 } from '../lib/storage';
+import {
+  closeNativeScreenWindow,
+  getDesktopStatus,
+  isTauriDesktop,
+  moveNativeScreenToMonitor,
+  openNativeScreenWindow,
+  restartCloudflareTunnel,
+  toggleNativeScreenFullscreen,
+  useServerRuntimeConfig,
+  type DesktopStatusInfo,
+} from '../lib/desktop';
 import { DEFAULT_SCREEN_LAYOUT, resolveThemeTokens } from '../shared/screenThemes';
 import {
   DEFAULT_SCREEN_EFFECTS,
@@ -201,10 +212,90 @@ export function HostView({
     setSkipVotesInput(String(room.settings.skipVotesRequired ?? 3));
   }, [room.settings.skipVotesRequired]);
 
-  const guestJoinUrl = `${window.location.origin}/?join=${encodeURIComponent(room.code)}`;
+  const serverConfig = useServerRuntimeConfig();
+  const isDesktopApp = isTauriDesktop();
+  const [desktopStatus, setDesktopStatus] = useState<DesktopStatusInfo | null>(null);
+
+  useEffect(() => {
+    if (!isDesktopApp) return;
+    let cancelled = false;
+    const refresh = async () => {
+      const st = await getDesktopStatus();
+      if (!cancelled && st) setDesktopStatus(st);
+    };
+    void refresh();
+    const id = window.setInterval(refresh, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [isDesktopApp]);
+
+  const guestJoinUrl = `${serverConfig.publicOrigin}/?join=${encodeURIComponent(room.code)}`;
+  const guestPreviewUrl = `${window.location.origin}/?join=${encodeURIComponent(room.code)}&preview=1`;
   const screenJoinUrl = room.screenCode
+    ? `${serverConfig.publicOrigin}/?screen=${encodeURIComponent(room.screenCode)}`
+    : '';
+  const localScreenUrl = room.screenCode
     ? `${window.location.origin}/?screen=${encodeURIComponent(room.screenCode)}`
     : '';
+
+  const handleOpenDesktopScreen = async (monitorIdx?: number) => {
+    if (!localScreenUrl) return;
+    try {
+      await openNativeScreenWindow(localScreenUrl, monitorIdx);
+      const st = await getDesktopStatus();
+      if (st) setDesktopStatus(st);
+    } catch (err) {
+      const msg =
+        typeof err === 'string'
+          ? err
+          : err instanceof Error
+            ? err.message
+            : 'Не удалось открыть окно ТВ';
+      setActionError(msg);
+    }
+  };
+
+  const handleToggleDesktopScreenFs = async () => {
+    try {
+      await toggleNativeScreenFullscreen();
+      const st = await getDesktopStatus();
+      if (st) setDesktopStatus(st);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCloseDesktopScreen = async () => {
+    try {
+      await closeNativeScreenWindow();
+      const st = await getDesktopStatus();
+      if (st) setDesktopStatus(st);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleMoveDesktopScreen = async (monitorIdx: number) => {
+    try {
+      await moveNativeScreenToMonitor(monitorIdx);
+      const st = await getDesktopStatus();
+      if (st) setDesktopStatus(st);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRestartTunnel = async () => {
+    try {
+      await restartCloudflareTunnel();
+      const st = await getDesktopStatus();
+      if (st) setDesktopStatus(st);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Не удалось перезапустить туннель');
+    }
+  };
 
   const runHostAction = useCallback(
     async (id: string, fn: () => Promise<{ room: PublicRoomState }>) => {
@@ -955,17 +1046,110 @@ export function HostView({
                   {copiedScreen ? 'Скопировано' : 'Ссылка ТВ'}
                 </button>
                 {screenJoinUrl ? (
-                  <a
-                    href={screenJoinUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] text-[#0B0B0D] text-xs font-semibold transition-colors whitespace-nowrap"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    Открыть ТВ
-                  </a>
+                  isDesktopApp ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenDesktopScreen()}
+                      className="h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] text-[#0B0B0D] text-xs font-semibold transition-colors whitespace-nowrap"
+                    >
+                      <Monitor className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      {desktopStatus?.screenOpen ? 'Показать ТВ' : 'Открыть ТВ'}
+                    </button>
+                  ) : (
+                    <a
+                      href={screenJoinUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] text-[#0B0B0D] text-xs font-semibold transition-colors whitespace-nowrap"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      Открыть ТВ
+                    </a>
+                  )
                 ) : null}
               </div>
+
+              {isDesktopApp &&
+              (serverConfig.desktopMode ||
+                desktopStatus?.screenOpen ||
+                (desktopStatus && desktopStatus.monitors.length > 1)) ? (
+                <div className="pt-2 border-t border-[#F5F5F7]/[0.08] space-y-2">
+                  {serverConfig.desktopMode ? (
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-[#7C7C85]">Гости (Cloudflare):</span>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`truncate font-medium ${
+                            serverConfig.publicUrl
+                              ? 'text-[#4CC38A]'
+                              : desktopStatus?.tunnelStatus === 'connecting' ||
+                                  desktopStatus?.tunnelStatus === 'starting'
+                                ? 'text-[#F5B942]'
+                                : 'text-[#E56B6F]'
+                          }`}
+                          title={serverConfig.publicUrl || desktopStatus?.tunnelStatus || ''}
+                        >
+                          {serverConfig.publicUrl
+                            ? 'Онлайн'
+                            : desktopStatus?.tunnelStatus === 'connecting' ||
+                                desktopStatus?.tunnelStatus === 'starting'
+                              ? 'Подключение…'
+                              : 'Не в сети'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleRestartTunnel()}
+                          title="Переподключить Cloudflare Tunnel"
+                          className="p-1 rounded-lg bg-[#1C1C20] hover:bg-[#26262C] text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors"
+                        >
+                          <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {desktopStatus?.screenOpen ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleDesktopScreenFs()}
+                        className="flex-1 h-7 inline-flex items-center justify-center gap-1 px-2 rounded-lg bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-[11px] font-medium text-[#F5F5F7] transition-colors"
+                      >
+                        <Maximize2 className="w-3 h-3" strokeWidth={1.75} />
+                        {desktopStatus.screenFullscreen ? 'В окне' : 'На весь экран'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleCloseDesktopScreen()}
+                        className="h-7 px-2.5 rounded-lg bg-[#1C1C20] hover:bg-[#E56B6F]/20 border border-[#F5F5F7]/[0.08] text-[11px] font-medium text-[#A6A6AE] hover:text-[#E56B6F] transition-colors"
+                      >
+                        Закрыть ТВ
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {desktopStatus && desktopStatus.monitors.length > 1 ? (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[11px] text-[#7C7C85]">Монитор ТВ:</span>
+                      {desktopStatus.monitors.map((mon) => (
+                        <button
+                          key={mon.index}
+                          type="button"
+                          onClick={() =>
+                            desktopStatus.screenOpen
+                              ? void handleMoveDesktopScreen(mon.index)
+                              : void handleOpenDesktopScreen(mon.index)
+                          }
+                          className="h-6 px-2 rounded-md bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-[10px] font-medium text-[#F5F5F7] transition-colors"
+                          title={`${mon.name} (${mon.width}×${mon.height})`}
+                        >
+                          #{mon.index + 1} {mon.isPrimary ? 'Осн.' : 'ТВ'}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
 
             {/* Quick Screen Visibility Toggles */}
@@ -1649,7 +1833,7 @@ export function HostView({
                 </div>
                 <iframe
                   title="Демонстрация экрана гостя"
-                  src={`${guestJoinUrl}&preview=1`}
+                  src={guestPreviewUrl}
                   className="w-full flex-1 border-0 bg-[#0B0B0D]"
                 />
               </div>

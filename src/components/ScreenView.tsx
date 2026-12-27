@@ -14,6 +14,11 @@ import { useBeatPulse } from '../hooks/useBeatPulse';
 import { useGaplessPlayer } from '../hooks/useGaplessPlayer';
 import { fetchTrackBpm, formatTime, isSafeHttpUrl } from '../lib/api';
 import {
+  isTauriDesktop,
+  toggleNativeScreenFullscreen,
+  useServerRuntimeConfig,
+} from '../lib/desktop';
+import {
   DEFAULT_SCREEN_LAYOUT,
   applyAdaptivePaletteToTheme,
   deriveAutoTrackBpm,
@@ -159,8 +164,15 @@ export function ScreenView({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
+  const serverConfig = useServerRuntimeConfig();
+
   const toggleBrowserFullscreen = async () => {
     try {
+      if (isTauriDesktop()) {
+        const nextFs = await toggleNativeScreenFullscreen();
+        setIsBrowserFullscreen(nextFs);
+        return;
+      }
       if (!document.fullscreenElement) {
         await document.documentElement.requestFullscreen();
       } else {
@@ -171,7 +183,7 @@ export function ScreenView({
     }
   };
 
-  const guestJoinUrl = `${window.location.origin}/?join=${encodeURIComponent(room.code)}`;
+  const guestJoinUrl = `${serverConfig.publicOrigin}/?join=${encodeURIComponent(room.code)}`;
   const safeDuration = Number.isFinite(player.duration) && player.duration > 0 ? player.duration : 0;
   const safeCurrentTime =
     safeDuration > 0

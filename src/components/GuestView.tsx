@@ -1050,7 +1050,7 @@ export function GuestView({
                   guestClientId={guestClientId}
                   submittedBy="Гость"
                   maxSelectable={
-                    sessionRemainingTracks !== null ? sessionRemainingTracks : 40
+                    sessionRemainingTracks !== null ? sessionRemainingTracks : 300
                   }
                   isHost={false}
                   moderationEnabled={room.settings.moderationEnabled}
@@ -1671,7 +1671,7 @@ export function GuestView({
                     guestClientId={guestClientId}
                     submittedBy="Гость"
                     maxSelectable={
-                      sessionRemainingTracks !== null ? sessionRemainingTracks : 40
+                      sessionRemainingTracks !== null ? sessionRemainingTracks : 300
                     }
                     isHost={false}
                     moderationEnabled={room.settings.moderationEnabled}

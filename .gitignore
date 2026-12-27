@@ -1,8 +1,13 @@
 node_modules/
 build/
 dist/
+dist-server/
 coverage/
 .DS_Store
 *.log
 .env*
 !.env.example
+src-tauri/target/
+src-tauri/bin/
+release-desktop/
+data/audio-cache/

@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default desktop capabilities for Efir Host and Screen windows",
+  "windows": ["main", "screen"],
+  "remote": {
+    "urls": [
+      "https://musicplayer-t6hz.onrender.com",
+      "https://musicplayer-t6hz.onrender.com/*",
+      "http://127.0.0.1:*",
+      "http://127.0.0.1:*/*",
+      "http://localhost:*",
+      "http://localhost:*/*"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "core:window:default",
+    "core:webview:default",
+    "allow-desktop-commands"
+  ]
+}
