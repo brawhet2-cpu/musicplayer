@@ -1300,31 +1300,12 @@ export async function resolveBulkCandidateToTrack(input: {
     };
   }
 
-  // Fast path 2b: SoundCloud playlist track already has its exact SoundCloud URL -> play natively (instant & exact track!)
-  const safeDirectUrl = safeHttpsUrl(input.url);
-  if (input.provider === 'soundcloud' && safeDirectUrl) {
-    const scEmbedUrl = `https://w.soundcloud.com/player/?url=${encodeURIComponent(
-      safeDirectUrl
-    )}&color=%232dd4bf&auto_play=true&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&visual=false`;
-    return {
-      url: safeDirectUrl,
-      provider: 'soundcloud',
-      providerLabel: sanitizeText(input.providerLabel, 'SoundCloud', 40),
-      title: sanitizeText(input.title, 'Трек SoundCloud', 160),
-      artist: sanitizeText(input.artist, 'SoundCloud', 100),
-      durationText: input.durationText ? sanitizeText(input.durationText, '', 16) || null : null,
-      thumbnailUrl: safeHttpsUrl(input.thumbnailUrl),
-      embedUrl: scEmbedUrl,
-      videoId: null,
-      fallbackVideoIds: [],
-      audioUrl: null,
-      autoAdvanceSupported: true,
-    };
-  }
-
-  // Path 3: playlist entry with title + artist from Spotify / Deezer / Apple / Yandex
+  // Path 3: playlist entry with title + artist from Spotify / Deezer / Apple / Yandex / SoundCloud
+  // Try strict verified YouTube match first (enables fast dual-deck A/B preloading & crossfade without wrong-song swaps),
+  // and fall back directly to exact SoundCloud embedUrl if the track is a SoundCloud-only exclusive.
   const cleanTitle = sanitizeText(input.title, '', 160);
   const cleanArtist = sanitizeText(input.artist, '', 100);
+  const safeDirectUrl = safeHttpsUrl(input.url);
   if (cleanTitle) {
     const isGenericArtist = ['Spotify', 'Deezer', 'Apple Music', 'Яндекс Музыка', 'SoundCloud'].includes(
       cleanArtist
@@ -1342,7 +1323,7 @@ export async function resolveBulkCandidateToTrack(input: {
     });
     if (ytMatch) {
       return {
-        url: safeHttpsUrl(input.url) ?? `https://www.youtube.com/watch?v=${ytMatch.videoId}`,
+        url: safeDirectUrl ?? `https://www.youtube.com/watch?v=${ytMatch.videoId}`,
         provider: input.provider ?? 'youtube',
         providerLabel: sanitizeText(input.providerLabel, 'YouTube Music', 40),
         title: cleanTitle,
@@ -1354,6 +1335,27 @@ export async function resolveBulkCandidateToTrack(input: {
         embedUrl: null,
         videoId: ytMatch.videoId,
         fallbackVideoIds: ytMatch.fallbackVideoIds,
+        audioUrl: null,
+        autoAdvanceSupported: true,
+      };
+    }
+
+    // Exact SoundCloud fallback for tracks not found on YouTube
+    if (input.provider === 'soundcloud' && safeDirectUrl) {
+      const scEmbedUrl = `https://w.soundcloud.com/player/?url=${encodeURIComponent(
+        safeDirectUrl
+      )}&color=%232dd4bf&auto_play=true&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&visual=false`;
+      return {
+        url: safeDirectUrl,
+        provider: 'soundcloud',
+        providerLabel: sanitizeText(input.providerLabel, 'SoundCloud', 40),
+        title: cleanTitle,
+        artist: cleanArtist || 'SoundCloud',
+        durationText: input.durationText ? sanitizeText(input.durationText, '', 16) || null : null,
+        thumbnailUrl: safeHttpsUrl(input.thumbnailUrl),
+        embedUrl: scEmbedUrl,
+        videoId: null,
+        fallbackVideoIds: [],
         audioUrl: null,
         autoAdvanceSupported: true,
       };
