@@ -64,7 +64,7 @@ type ActiveWidgetKey = 'player' | 'lyrics' | 'queue' | 'qr';
 interface ScreenLayoutStudioProps {
   layout: ScreenLayoutConfig;
   crossfade: CrossfadeSettings;
-  mode?: 'all' | 'design' | 'music';
+  mode?: 'all' | 'design' | 'layout-windows' | 'global-theme' | 'music';
   onUpdateLayout: (patch: {
     globalTheme?: ScreenThemeId;
     slots?: Partial<Record<ScreenSlotId, ScreenWidgetType>>;
@@ -462,7 +462,11 @@ export function ScreenLayoutStudio({
   };
 
   const showMusic = mode === 'all' || mode === 'music';
-  const showDesign = mode === 'all' || mode === 'design';
+  const showLayoutWindows =
+    mode === 'all' || mode === 'design' || mode === 'layout-windows';
+  const showGlobalTheme =
+    mode === 'all' || mode === 'design' || mode === 'global-theme';
+  const showDesign = showLayoutWindows || showGlobalTheme;
 
   return (
     <div className="space-y-6">
@@ -528,52 +532,47 @@ export function ScreenLayoutStudio({
       ) : null}
 
       {/* SECTION 1: INTERACTIVE VISUAL SCREEN GRID BLUEPRINT */}
-      {showDesign ? (
-      <div className="space-y-4">
-        <div className="space-y-1">
+      {showLayoutWindows ? (
+      <div className="space-y-3">
+        {/* Quick Presets Row */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <LayoutGrid className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
-            <h3 className="text-sm font-semibold text-[#F5F5F7]">
-              Схема окон на Экране (нажмите на любой блок)
+            <h3 className="text-xs font-semibold text-[#F5F5F7]">
+              Схема окон (нажмите на блок)
             </h3>
           </div>
-          <p className="text-xs text-[#A6A6AE] leading-relaxed max-w-2xl">
-            Назначьте в любой блок Плеер, Караоке, Очередь или QR, объединяйте до {MAX_COMBINED_WINDOW_EFFECTS} эффектов в одном окне, меняйте их цвет и синхронизируйте с ритмом музыки.
-          </p>
-        </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {SCREEN_LAYOUT_PRESETS.map((preset) => {
+              const isActive =
+                layout.slots.main === preset.slots.main &&
+                layout.slots.topRight === preset.slots.topRight &&
+                layout.slots.bottomLeft === preset.slots.bottomLeft &&
+                layout.slots.bottomRight === preset.slots.bottomRight;
 
-        {/* Quick Presets Row */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-[#A6A6AE] mr-1">Быстрые раскладки:</span>
-          {SCREEN_LAYOUT_PRESETS.map((preset) => {
-            const isActive =
-              layout.slots.main === preset.slots.main &&
-              layout.slots.topRight === preset.slots.topRight &&
-              layout.slots.bottomLeft === preset.slots.bottomLeft &&
-              layout.slots.bottomRight === preset.slots.bottomRight;
-
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => onUpdateLayout({ slots: preset.slots })}
-                className={`h-8 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
-                  isActive
-                    ? 'bg-[#F5F5F7]/15 border-[#F5F5F7]/45 text-[#FFFFFF]'
-                    : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
-                }`}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => onUpdateLayout({ slots: preset.slots })}
+                  className={`h-7 px-2.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                    isActive
+                      ? 'bg-[#F5F5F7]/15 border-[#F5F5F7]/45 text-[#FFFFFF]'
+                      : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Visual Live Miniature + Inspector Split */}
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
           {/* Interactive Miniature of the 16:9 Screen */}
           <div
-            className="xl:col-span-7 rounded-3xl border border-[#F5F5F7]/[0.1] p-4 flex flex-col gap-3 transition-colors duration-300"
+            className="xl:col-span-7 rounded-2xl border border-[#F5F5F7]/[0.1] p-3.5 flex flex-col gap-2.5 transition-colors duration-300"
             style={previewStyle}
           >
             <div className="flex items-center justify-between text-xs text-[#A6A6AE] px-0.5">
@@ -584,11 +583,11 @@ export function ScreenLayoutStudio({
               </span>
             </div>
 
-            <div className="grid grid-cols-12 gap-3 h-[228px] sm:h-[252px]">
+            <div className="grid grid-cols-12 gap-2.5 h-[220px]">
               {renderBlueprintTile('main', 'col-span-6 h-full')}
-              <div className="col-span-6 grid grid-rows-2 gap-3 h-full">
+              <div className="col-span-6 grid grid-rows-2 gap-2.5 h-full">
                 {renderBlueprintTile('topRight', 'h-full', true)}
-                <div className="grid grid-cols-2 gap-3 h-full">
+                <div className="grid grid-cols-2 gap-2.5 h-full">
                   {renderBlueprintTile('bottomLeft', 'h-full', true)}
                   {renderBlueprintTile('bottomRight', 'h-full', true)}
                 </div>
@@ -596,142 +595,186 @@ export function ScreenLayoutStudio({
             </div>
           </div>
 
-          {/* Selected Slot Controls */}
-          <div className="xl:col-span-5 rounded-3xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-4 flex flex-col justify-between gap-4">
-            <div className="space-y-3">
-              <div>
-                <p className="text-sm font-semibold text-[#F5F5F7]">{selectedSlotMeta.title}</p>
-                <p className="text-xs text-[#A6A6AE]">{selectedSlotMeta.subtitle}</p>
+          {/* Selected Slot Controls (compact collapsible dropdowns) */}
+          <div className="xl:col-span-5 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-3.5 space-y-3">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#F5F5F7]">{selectedSlotMeta.title}</p>
+                <p className="text-[11px] text-[#7C7C85] truncate">{selectedSlotMeta.subtitle}</p>
               </div>
 
-              <div className="space-y-2">
-                <p className="text-xs text-[#A6A6AE]">Что показать в этом окне:</p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-2 gap-2">
-                  {WIDGET_OPTIONS.map((opt) => {
-                    const Icon = opt.icon;
-                    const active = selectedWidget === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => handleAssignWidget(opt.id)}
-                        className={`inline-flex items-center gap-2 h-9 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
-                          active
-                            ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
-                            : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#F5F5F7]'
-                        }`}
-                      >
-                        <Icon className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-                        <span className="truncate">{opt.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="flex flex-wrap gap-1.5">
+                {WIDGET_OPTIONS.map((opt) => {
+                  const Icon = opt.icon;
+                  const active = selectedWidget === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleAssignWidget(opt.id)}
+                      className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
+                          : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#F5F5F7]'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Selected Window Frame + Combinable Effects + Color Override */}
+            {/* Collapsible Frame + Effects Dropdowns for Selected Slot */}
             {selectedWidget !== 'none' ? (
-              <div className="pt-3 border-t border-[#F5F5F7]/[0.08] space-y-3">
-                {/* Window Frame / Border Architecture Picker */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-[#A6A6AE] inline-flex items-center gap-1.5">
-                      <Frame className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
-                      Рамка и форма окна:
-                    </p>
+              <div className="pt-2.5 border-t border-[#F5F5F7]/[0.07] space-y-2">
+                {/* Slot Frame Dropdown */}
+                <div className="rounded-xl bg-[#131316] border border-[#F5F5F7]/[0.07] overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 px-3 py-2">
+                    <button
+                      type="button"
+                      onClick={() => togglePicker('slot-frame')}
+                      className="flex-1 flex items-center justify-between gap-2 text-left min-w-0"
+                    >
+                      <span className="flex items-center gap-1.5 text-xs text-[#A6A6AE] min-w-0">
+                        <Frame className="w-3.5 h-3.5 text-[#F5F5F7] shrink-0" strokeWidth={1.5} />
+                        <span>Рамка:</span>
+                        <span className="text-[#F5F5F7] font-medium truncate">
+                          {getWindowFrameLabel(selectedWidget, windowFrames)}
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-[#7C7C85] shrink-0 transition-transform duration-200 ${
+                          openPickers['slot-frame'] ? 'rotate-180 text-[#F5F5F7]' : ''
+                        }`}
+                        strokeWidth={1.5}
+                      />
+                    </button>
                     <button
                       type="button"
                       onClick={() =>
                         handleCopyFrameToAllWindows(windowFrames[selectedWidget] ?? 'clean')
                       }
-                      className="text-xs text-[#F5F5F7] hover:underline whitespace-nowrap"
+                      className="text-[11px] text-[#7C7C85] hover:text-[#F5F5F7] whitespace-nowrap pl-1 border-l border-[#F5F5F7]/[0.08]"
                     >
-                      Ко всем окнам
+                      Всем
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-2 gap-1.5">
-                    {WINDOW_FRAME_OPTIONS.map((frameOpt) => {
-                      const activeFrame = (windowFrames[selectedWidget] ?? 'clean') === frameOpt.id;
-                      return (
-                        <button
-                          key={frameOpt.id}
-                          type="button"
-                          title={frameOpt.hint}
-                          onClick={() => handleSetWindowFrame(selectedWidget, frameOpt.id)}
-                          className={`h-8 px-2.5 rounded-xl border text-xs font-medium truncate text-left transition-colors ${
-                            activeFrame
-                              ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
-                              : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
-                          }`}
-                        >
-                          {frameOpt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="space-y-2 pt-3 border-t border-[#F5F5F7]/[0.06]">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-[#A6A6AE] inline-flex items-center gap-1.5">
-                      <Layers className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
-                      Эффекты окна (до {MAX_COMBINED_WINDOW_EFFECTS} вместе):
-                    </p>
-                    <div className="flex items-center gap-2">
-                      {(windowEffects[selectedWidget]?.length ?? 0) > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => handleClearWindowEffects(selectedWidget)}
-                          className="text-xs text-[#A6A6AE] hover:text-[#F5F5F7] whitespace-nowrap"
-                        >
-                          Очистить
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => handleCopyFxToAllWindows(selectedWidget)}
-                        className="text-xs text-[#F5F5F7] hover:underline whitespace-nowrap"
+                  <AnimatePresence initial={false}>
+                    {openPickers['slot-frame'] ? (
+                      <motion.div
+                        key="slot-frame-list"
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.14 }}
+                        className="px-2 pb-2 pt-1 border-t border-[#F5F5F7]/[0.06] max-h-36 overflow-y-auto grid grid-cols-2 gap-1"
                       >
-                        Ко всем окнам
-                      </button>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-2 gap-1.5">
-                    {WINDOW_EFFECT_OPTIONS.map((fxOpt) => {
-                      const activeFx = (windowEffects[selectedWidget] ?? []).includes(fxOpt.id);
-                      return (
-                        <button
-                          key={fxOpt.id}
-                          type="button"
-                          title={fxOpt.hint}
-                          onClick={() => handleToggleWindowEffect(selectedWidget, fxOpt.id)}
-                          className={`h-8 px-2.5 rounded-xl border text-xs font-medium truncate text-left transition-colors ${
-                            activeFx
-                              ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
-                              : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
-                          }`}
-                        >
-                          {fxOpt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                        {WINDOW_FRAME_OPTIONS.map((frameOpt) => {
+                          const activeFrame = (windowFrames[selectedWidget] ?? 'clean') === frameOpt.id;
+                          return (
+                            <button
+                              key={frameOpt.id}
+                              type="button"
+                              title={frameOpt.hint}
+                              onClick={() => handleSetWindowFrame(selectedWidget, frameOpt.id)}
+                              className={`h-7 px-2 rounded-lg text-xs truncate text-left transition-colors ${
+                                activeFrame
+                                  ? 'bg-[#F5F5F7] text-[#0B0B0D] font-semibold'
+                                  : 'hover:bg-[#1C1C20] text-[#A6A6AE] hover:text-[#F5F5F7]'
+                              }`}
+                            >
+                              {frameOpt.label}
+                            </button>
+                          );
+                        })}
+                      </motion.div>
+                    ) : null}
+                  </AnimatePresence>
                 </div>
 
-                {/* Per-Window Effect Color Picker */}
-                <EffectColorBar
-                  label="Цвет эффектов этого окна:"
-                  value={windowEffectColors[selectedWidget] ?? null}
-                  onChange={(c) => handleSetWindowEffectColor(selectedWidget, c)}
-                  onDebouncedHex={(hex) =>
-                    commitDebounced({
-                      windowEffectColors: {
-                        [selectedWidget]: hex,
-                      } as Partial<ScreenWindowEffectColors>,
-                    })
-                  }
-                />
+                {/* Slot Effects Dropdown */}
+                <div className="rounded-xl bg-[#131316] border border-[#F5F5F7]/[0.07] overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 px-3 py-2">
+                    <button
+                      type="button"
+                      onClick={() => togglePicker('slot-fx')}
+                      className="flex-1 flex items-center justify-between gap-2 text-left min-w-0"
+                    >
+                      <span className="flex items-center gap-1.5 text-xs text-[#A6A6AE] min-w-0">
+                        <Layers className="w-3.5 h-3.5 text-[#F5F5F7] shrink-0" strokeWidth={1.5} />
+                        <span>
+                          Эффекты ({windowEffects[selectedWidget]?.length ?? 0}/
+                          {MAX_COMBINED_WINDOW_EFFECTS}):
+                        </span>
+                        <span className="text-[#F5F5F7] font-medium truncate">
+                          {(windowEffects[selectedWidget]?.length ?? 0) > 0
+                            ? getWindowEffectSummary(selectedWidget, windowEffects)
+                            : 'Нет'}
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-[#7C7C85] shrink-0 transition-transform duration-200 ${
+                          openPickers['slot-fx'] ? 'rotate-180 text-[#F5F5F7]' : ''
+                        }`}
+                        strokeWidth={1.5}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyFxToAllWindows(selectedWidget)}
+                      className="text-[11px] text-[#7C7C85] hover:text-[#F5F5F7] whitespace-nowrap pl-1 border-l border-[#F5F5F7]/[0.08]"
+                    >
+                      Всем
+                    </button>
+                  </div>
+                  <AnimatePresence initial={false}>
+                    {openPickers['slot-fx'] ? (
+                      <motion.div
+                        key="slot-fx-list"
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.14 }}
+                        className="px-2 pb-2 pt-1 border-t border-[#F5F5F7]/[0.06] space-y-2"
+                      >
+                        <div className="max-h-36 overflow-y-auto grid grid-cols-2 gap-1">
+                          {WINDOW_EFFECT_OPTIONS.map((fxOpt) => {
+                            const activeFx = (windowEffects[selectedWidget] ?? []).includes(fxOpt.id);
+                            return (
+                              <button
+                                key={fxOpt.id}
+                                type="button"
+                                title={fxOpt.hint}
+                                onClick={() => handleToggleWindowEffect(selectedWidget, fxOpt.id)}
+                                className={`h-7 px-2 rounded-lg text-xs truncate text-left transition-colors ${
+                                  activeFx
+                                    ? 'bg-[#F5F5F7] text-[#0B0B0D] font-semibold'
+                                    : 'hover:bg-[#1C1C20] text-[#A6A6AE] hover:text-[#F5F5F7]'
+                                }`}
+                              >
+                                {fxOpt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <EffectColorBar
+                          label="Цвет эффектов:"
+                          value={windowEffectColors[selectedWidget] ?? null}
+                          onChange={(c) => handleSetWindowEffectColor(selectedWidget, c)}
+                          onDebouncedHex={(hex) =>
+                            commitDebounced({
+                              windowEffectColors: {
+                                [selectedWidget]: hex,
+                              } as Partial<ScreenWindowEffectColors>,
+                            })
+                          }
+                        />
+                      </motion.div>
+                    ) : null}
+                  </AnimatePresence>
+                </div>
               </div>
             ) : null}
 
@@ -950,22 +993,16 @@ export function ScreenLayoutStudio({
       ) : null}
 
       {/* SECTION 2: PER-WINDOW VISUAL STYLES, COMBINABLE EFFECTS & COLORS */}
-      {showDesign ? (
-      <>
-      <div className="pt-5 border-t border-[#F5F5F7]/[0.08] space-y-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
-            <h3 className="text-sm font-semibold text-[#F5F5F7]">
-              Стили, комбинации эффектов и цвета для каждого окна
-            </h3>
-          </div>
-          <p className="text-xs text-[#A6A6AE] leading-relaxed max-w-2xl">
-            Включайте сразу несколько эффектов на одном окне (например «Неон-рамка + Спектр + Лучи сцены») и задавайте им собственный цвет или радужный режим.
-          </p>
+      {showLayoutWindows ? (
+      <div className="pt-3 border-t border-[#F5F5F7]/[0.08] space-y-2.5">
+        <div className="flex items-center gap-2">
+          <SlidersHorizontal className="w-3.5 h-3.5 text-[#F5F5F7]" strokeWidth={1.5} />
+          <h3 className="text-xs font-semibold text-[#F5F5F7]">
+            Стили, эффекты и цвета каждого окна
+          </h3>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5 items-start">
           {(
             [
               { key: 'player', label: 'Плеер', icon: Disc3, options: PLAYER_STYLE_OPTIONS },
@@ -1262,9 +1299,11 @@ export function ScreenLayoutStudio({
           })}
         </div>
       </div>
+      ) : null}
 
       {/* SECTION 3: GLOBAL SCREEN THEME + FULL COLOR FREEDOM */}
-      <div className="pt-5 border-t border-[#F5F5F7]/[0.08] space-y-4">
+      {showGlobalTheme ? (
+      <div className={`${showLayoutWindows ? 'pt-5 border-t border-[#F5F5F7]/[0.08]' : ''} space-y-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Palette className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
@@ -1454,7 +1493,6 @@ export function ScreenLayoutStudio({
           </div>
         </div>
       </div>
-      </>
       ) : null}
     </div>
   );

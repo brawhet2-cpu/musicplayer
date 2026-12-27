@@ -57,7 +57,17 @@ function getInitialUrlCode(): { code: string; hintRole: 'screen' | 'auto' } | nu
 
 export default function App() {
   const guestClientId = useMemo(() => getOrCreateGuestClientId(), []);
-  const savedBootSession = useMemo(() => loadWorkspaceSession(), []);
+  const isEmbeddedPreview = useMemo(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('preview') === '1';
+    } catch {
+      return false;
+    }
+  }, []);
+  const savedBootSession = useMemo(
+    () => (isEmbeddedPreview ? null : loadWorkspaceSession()),
+    [isEmbeddedPreview]
+  );
 
   const [mode, setMode] = useState<ViewMode>('landing');
   const [room, setRoom] = useState<PublicRoomState | null>(null);
@@ -131,7 +141,7 @@ export default function App() {
 
   // Persist active workspace session whenever mode/room changes so page reload never drops the user
   useEffect(() => {
-    if (mode === 'landing' || !room) return;
+    if (isEmbeddedPreview || mode === 'landing' || !room) return;
     saveWorkspaceSession({
       mode,
       roomCode: room.code,
@@ -140,7 +150,7 @@ export default function App() {
       activeScreenCode: activeScreenCode ?? room.screenCode ?? null,
       savedAt: Date.now(),
     });
-  }, [mode, room, hostToken, hostRoomCode, activeScreenCode]);
+  }, [isEmbeddedPreview, mode, room, hostToken, hostRoomCode, activeScreenCode]);
 
   // Boot: restore from URL (?join= / ?screen=) OR saved localStorage session on refresh
   useEffect(() => {

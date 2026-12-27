@@ -94,9 +94,9 @@ import { getScreenEffectLabel, ScreenEffectsStudio } from './ScreenEffectsStudio
 import { ScreenLayoutStudio } from './ScreenLayoutStudio';
 import { TrackCover } from './TrackCover';
 
-type ModeratorTab = 'moderation' | 'queue' | 'screen' | 'history';
-type ScreenStudioSubTab = 'design' | 'music' | 'guests';
-type DesignSectionSubTab = 'layout' | 'effects' | 'lyrics';
+type ModeratorTab = 'player' | 'moderation' | 'design' | 'history' | 'guest';
+type DesignSectionSubTab = 'layout' | 'theme' | 'lyrics';
+type HistoryFilter = 'all' | 'played' | 'rejected';
 
 const TIMEOUT_PRESETS = [
   { label: '1 мин', sec: 60 },
@@ -132,14 +132,19 @@ export function HostView({
   onLeaveHost,
 }: HostViewProps) {
   const savedUi = loadHostUiState(room.code);
-  const [activeTab, setActiveTab] = useState<ModeratorTab>(savedUi.activeTab ?? 'moderation');
-  const savedSubTab = savedUi.screenSubTab;
-  const initialSettingsGroup: ScreenStudioSubTab =
-    savedSubTab === 'music' || savedSubTab === 'guests' ? savedSubTab : 'design';
-  const [screenSubTab, setScreenSubTab] = useState<ScreenStudioSubTab>(initialSettingsGroup);
-  const [designSubTab, setDesignSubTab] = useState<DesignSectionSubTab>(
-    savedSubTab === 'effects' || savedSubTab === 'lyrics' ? savedSubTab : 'layout'
-  );
+  const initialTab: ModeratorTab =
+    savedUi.activeTab === 'player' ||
+    savedUi.activeTab === 'moderation' ||
+    savedUi.activeTab === 'design' ||
+    savedUi.activeTab === 'history' ||
+    savedUi.activeTab === 'guest'
+      ? savedUi.activeTab
+      : savedUi.activeTab === 'screen'
+        ? 'design'
+        : 'player';
+  const [activeTab, setActiveTab] = useState<ModeratorTab>(initialTab);
+  const [designSubTab, setDesignSubTab] = useState<DesignSectionSubTab>('layout');
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('all');
   const [skipVotesInput, setSkipVotesInput] = useState<string>(() =>
     String(room.settings.skipVotesRequired ?? 3)
   );
@@ -181,12 +186,12 @@ export function HostView({
   useEffect(() => {
     saveHostUiState(room.code, {
       activeTab,
-      screenSubTab,
+      screenSubTab: 'design',
       lyricsTextDraft,
       lyricsTitleDraft,
       bindLyricsToTrack,
     });
-  }, [room.code, activeTab, screenSubTab, lyricsTextDraft, lyricsTitleDraft, bindLyricsToTrack]);
+  }, [room.code, activeTab, lyricsTextDraft, lyricsTitleDraft, bindLyricsToTrack]);
 
   useEffect(() => {
     setGuestLimitInput(String(room.settings.maxTracksPerGuestSession ?? 0));
@@ -608,7 +613,7 @@ export function HostView({
     activeScreenEffects.type !== 'none' && activeScreenEffects.applyToSite !== false;
 
   return (
-    <div className="min-h-screen text-[#F5F5F7] flex flex-col relative">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden text-[#F5F5F7] flex flex-col relative">
       {showSiteBackdrop ? (
         <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
           <ScreenEffectsCanvas
@@ -623,107 +628,36 @@ export function HostView({
         </div>
       ) : null}
 
-      {/* Strict 3-Zone Top Bar Contract (64px) */}
-      <header className="sticky top-0 z-30 bg-[#0B0B0D]/84 backdrop-blur-md border-b border-[#F5F5F7]/[0.08]">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line Brand Wordmark */}
-          <button
-            type="button"
-            onClick={onLeaveHost}
-            className="font-[var(--font-display)] text-base sm:text-lg font-semibold tracking-tight leading-none text-[#F5F5F7] whitespace-nowrap shrink-0 hover:text-[#F5F5F7] transition-colors duration-150"
-          >
-            Эфир
-          </button>
-
-          {/* Zone 2: Clean single-line text nav links */}
-          <nav className="hidden md:flex items-center gap-8 text-sm">
+      {/* Top Navigation Bar: 5 Clearly Separated Group Buttons */}
+      <header className="sticky top-0 z-30 bg-[#0B0B0D]/90 backdrop-blur-md border-b border-[#F5F5F7]/[0.08]">
+        <div className="max-w-[1680px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+          {/* Left: Brand + Inline Room Name & Status */}
+          <div className="flex items-center gap-3 min-w-0 shrink-0">
             <button
               type="button"
-              onClick={() => setActiveTab('moderation')}
-              className={`py-1 border-b-2 transition-colors duration-150 whitespace-nowrap shrink-0 tabular-nums ${
-                activeTab === 'moderation'
-                  ? 'border-[#F5F5F7] text-[#F5F5F7] font-medium'
-                  : 'border-transparent text-[#A6A6AE] hover:text-[#F5F5F7]'
-              }`}
+              onClick={onLeaveHost}
+              className="font-[var(--font-display)] text-base font-semibold tracking-tight leading-none text-[#F5F5F7] whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity"
             >
-              Модерация{room.pending.length > 0 ? ` (${room.pending.length})` : ''}
+              Эфир
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('queue')}
-              className={`py-1 border-b-2 transition-colors duration-150 whitespace-nowrap shrink-0 tabular-nums ${
-                activeTab === 'queue'
-                  ? 'border-[#F5F5F7] text-[#F5F5F7] font-medium'
-                  : 'border-transparent text-[#A6A6AE] hover:text-[#F5F5F7]'
-              }`}
-            >
-              Очередь{room.queue.length > 0 ? ` (${room.queue.length})` : ''}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('screen')}
-              className={`py-1 border-b-2 transition-colors duration-150 whitespace-nowrap shrink-0 ${
-                activeTab === 'screen'
-                  ? 'border-[#F5F5F7] text-[#F5F5F7] font-medium'
-                  : 'border-transparent text-[#A6A6AE] hover:text-[#F5F5F7]'
-              }`}
-            >
-              Экран и текст
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('history')}
-              className={`py-1 border-b-2 transition-colors duration-150 whitespace-nowrap shrink-0 ${
-                activeTab === 'history'
-                  ? 'border-[#F5F5F7] text-[#F5F5F7] font-medium'
-                  : 'border-transparent text-[#A6A6AE] hover:text-[#F5F5F7]'
-              }`}
-            >
-              История
-            </button>
-            <button
-              type="button"
-              onClick={onSwitchToGuestPreview}
-              className="py-1 border-b-2 border-transparent text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors duration-150 whitespace-nowrap shrink-0"
-            >
-              Экран гостя
-            </button>
-          </nav>
-
-          {/* Zone 3: Single Primary Action */}
-          <div className="shrink-0">
-            <button
-              type="button"
-              onClick={() => openAddModal('search')}
-              className="h-9 inline-flex items-center gap-2 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] active:scale-[0.98] text-[#0B0B0D] font-medium text-sm transition-[background-color,transform] duration-150 whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-4 h-4" strokeWidth={1.5} />
-              Добавить трек
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Moderator Console */}
-      <main className="relative z-10 flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        {/* Workspace Context Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-6 mb-6 border-b border-[#F5F5F7]/[0.08]">
-          <div className="space-y-1">
+            <span aria-hidden="true" className="hidden sm:inline text-[#F5F5F7]/20">
+              /
+            </span>
             {editingName ? (
-              <form onSubmit={handleSaveName} className="flex items-center gap-2">
+              <form onSubmit={handleSaveName} className="hidden sm:flex items-center gap-1.5">
                 <input
                   type="text"
                   maxLength={60}
                   value={nameDraft}
                   onChange={(e) => setNameDraft(e.target.value)}
                   autoFocus
-                  className="h-9 px-3 rounded-xl bg-[#131316] border border-[#F5F5F7]/60 text-base font-medium text-[#F5F5F7]"
+                  className="h-8 w-40 px-2.5 rounded-lg bg-[#131316] border border-[#F5F5F7]/50 text-xs font-medium text-[#F5F5F7]"
                 />
                 <button
                   type="submit"
-                  className="h-9 px-3 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] text-[#0B0B0D] text-xs font-medium whitespace-nowrap transition-colors"
+                  className="h-8 px-2.5 rounded-lg bg-[#F5F5F7] text-[#0B0B0D] text-xs font-semibold"
                 >
-                  Сохранить
+                  ОК
                 </button>
                 <button
                   type="button"
@@ -731,14 +665,16 @@ export function HostView({
                     setEditingName(false);
                     setNameDraft(room.name);
                   }}
-                  className="h-9 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] text-xs text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors"
+                  className="h-8 px-2 rounded-lg bg-[#1C1C20] text-xs text-[#A6A6AE]"
                 >
-                  Отмена
+                  ×
                 </button>
               </form>
             ) : (
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-medium text-[#F5F5F7]">{room.name}</h1>
+              <div className="hidden sm:flex items-center gap-1.5 min-w-0">
+                <span className="text-xs font-medium text-[#F5F5F7] truncate max-w-[160px]">
+                  {room.name}
+                </span>
                 <button
                   type="button"
                   onClick={() => {
@@ -746,88 +682,137 @@ export function HostView({
                     setEditingName(true);
                   }}
                   aria-label="Переименовать комнату"
-                  className="w-8 h-8 rounded-xl text-[#7C7C85] hover:text-[#F5F5F7] hover:bg-[#1C1C20] flex items-center justify-center transition-colors"
+                  className="w-6 h-6 rounded-md text-[#7C7C85] hover:text-[#F5F5F7] hover:bg-[#1C1C20] flex items-center justify-center transition-colors shrink-0"
                 >
-                  <Pencil className="w-4 h-4" strokeWidth={1.5} />
+                  <Pencil className="w-3 h-3" strokeWidth={1.5} />
                 </button>
+                <span
+                  title={connected ? 'Онлайн' : 'Переподключение'}
+                  className={`w-2 h-2 rounded-full shrink-0 ${connected ? 'bg-[#4CC38A]' : 'bg-[#E5535B]'}`}
+                />
               </div>
             )}
-
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#A6A6AE]">
-              <span className="text-[#F5F5F7] font-medium">Пульт модератора</span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">Гостей: {room.connectedGuests}</span>
-              <span aria-hidden="true">·</span>
-              <span className={room.screenOnline ? 'text-[#F5F5F7] font-medium' : 'text-[#7C7C85]'}>
-                {room.screenOnline ? 'Второй экран подключён' : 'Экран не подключён (звук здесь)'}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className={connected ? 'text-[#4CC38A]' : 'text-[#F5F5F7]'}>
-                {connected ? 'Онлайн' : 'Переподключение'}
-              </span>
-            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Quick Guest Auto-Kick Timer Selector */}
-            <div className="h-9 inline-flex items-center gap-2 px-3 rounded-xl bg-[#131316] border border-[#F5F5F7]/[0.08] text-xs">
-              <Clock className="w-4 h-4 text-[#7C7C85] shrink-0" strokeWidth={1.5} />
-              <span className="text-[#A6A6AE] whitespace-nowrap">Выход гостя:</span>
-              <select
-                aria-label="Время автовыхода гостя"
-                value={room.settings.guestTimeoutSec}
-                onChange={(e) => handleChangeGuestTimeout(Number(e.target.value))}
-                className="bg-transparent text-[#F5F5F7] font-mono tabular-nums font-medium cursor-pointer"
-              >
-                {TIMEOUT_PRESETS.map((p) => (
-                  <option key={p.sec} value={p.sec} className="bg-[#131316] text-[#F5F5F7]">
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Center: 5 Separated Group Buttons */}
+          <nav aria-label="Разделы пульта" className="hidden md:flex items-center gap-2">
+            {(
+              [
+                { id: 'player', label: 'Плеер', icon: Music2, badge: null },
+                {
+                  id: 'moderation',
+                  label: 'Модерация',
+                  icon: ShieldCheck,
+                  badge: room.pending.length > 0 ? room.pending.length : null,
+                },
+                { id: 'design', label: 'Оформление', icon: Palette, badge: null },
+                {
+                  id: 'history',
+                  label: 'История',
+                  icon: Clock,
+                  badge: room.history.length > 0 ? room.history.length : null,
+                },
+                { id: 'guest', label: 'Экран гостя', icon: Smartphone, badge: null },
+              ] as const
+            ).map(({ id, label, icon: Icon, badge }) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(id);
+                    if (id === 'moderation') onDismissAlert();
+                  }}
+                  className={`h-9 px-3.5 rounded-xl border text-xs font-medium inline-flex items-center gap-2 transition-colors duration-150 whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-[#F5F5F7] border-[#F5F5F7] text-[#0B0B0D] font-semibold'
+                      : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.09] text-[#A6A6AE] hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                  <span>{label}</span>
+                  {badge !== null ? (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums font-bold leading-none ${
+                        active ? 'bg-[#0B0B0D]/15 text-[#0B0B0D]' : 'bg-[#F5F5F7]/15 text-[#F5F5F7]'
+                      }`}
+                    >
+                      {badge}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
 
-            {/* Moderation Policy Toggle */}
+          {/* Right: Live Guest Count + Add Track */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span className="hidden xl:inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-[#131316] border border-[#F5F5F7]/[0.08] text-xs text-[#A6A6AE] tabular-nums">
+              <Users className="w-3.5 h-3.5 text-[#7C7C85]" strokeWidth={1.5} />
+              {room.connectedGuests}
+            </span>
             <button
               type="button"
-              onClick={handleToggleModeration}
-              disabled={busyId === 'moderation-toggle'}
-              className="h-9 inline-flex items-center gap-2 px-3 rounded-xl bg-[#131316] hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors duration-150 whitespace-nowrap shrink-0"
+              onClick={() => openAddModal('search')}
+              className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] active:scale-[0.98] text-[#0B0B0D] font-semibold text-xs transition-[background-color,transform] duration-150 whitespace-nowrap shrink-0"
             >
-              {room.settings.moderationEnabled ? (
-                <>
-                  <ShieldCheck className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
-                  <span>Модерация вкл</span>
-                </>
-              ) : (
-                <>
-                  <ShieldOff className="w-4 h-4 text-[#7C7C85]" strokeWidth={1.5} />
-                  <span>Автодобавление</span>
-                </>
-              )}
+              <Plus className="w-4 h-4" strokeWidth={1.75} />
+              Добавить трек
             </button>
           </div>
         </div>
 
-        {/* High-Contrast Incoming Moderation Banner when viewing another tab */}
+        {/* Mobile 5-Group Nav Strip */}
+        <div className="md:hidden border-t border-[#F5F5F7]/[0.06] px-3 py-2 flex items-center gap-1.5 overflow-x-auto">
+          {(
+            [
+              { id: 'player', label: 'Плеер' },
+              {
+                id: 'moderation',
+                label: room.pending.length > 0 ? `Модерация (${room.pending.length})` : 'Модерация',
+              },
+              { id: 'design', label: 'Оформление' },
+              { id: 'history', label: 'История' },
+              { id: 'guest', label: 'Экран гостя' },
+            ] as const
+          ).map(({ id, label }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(id);
+                  if (id === 'moderation') onDismissAlert();
+                }}
+                className={`h-8 px-3 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  active
+                    ? 'bg-[#F5F5F7] border-[#F5F5F7] text-[#0B0B0D] font-semibold'
+                    : 'bg-[#131316] border-[#F5F5F7]/[0.08] text-[#A6A6AE]'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      {/* Main Dedicated Group Workspace (locked single 100vh desktop rectangle, zero page scroll) */}
+      <main className="relative z-10 flex-1 min-h-0 lg:overflow-hidden max-w-[1680px] w-full mx-auto px-4 sm:px-6 py-3 flex flex-col gap-3">
+        {/* Compact Incoming Moderation Toast when on another tab */}
         {(recentSubmissionAlert || room.pending.length > 0) && activeTab !== 'moderation' ? (
-          <div className="motion-scale-in mb-6 flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 rounded-3xl bg-[#1C1C20] border border-[#F5F5F7]/28 text-sm">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="min-w-[32px] h-8 px-2.5 rounded-full bg-[#F5F5F7] text-[#0B0B0D] font-mono tabular-nums text-xs font-bold inline-flex items-center justify-center shrink-0">
+          <div className="motion-scale-in flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-[#1C1C20] border border-[#F5F5F7]/24 text-xs">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="min-w-[26px] h-6 px-2 rounded-full bg-[#F5F5F7] text-[#0B0B0D] font-mono tabular-nums text-xs font-bold inline-flex items-center justify-center shrink-0">
                 {room.pending.length}
               </span>
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-[#F5F5F7] truncate">
-                  {recentSubmissionAlert
-                    ? `Новая заявка: ${recentSubmissionAlert.trackTitle}`
-                    : `${room.pending.length} ${formatPendingRequestLabel(room.pending.length)}`}
-                </p>
-                {recentSubmissionAlert && room.pending.length > 1 ? (
-                  <p className="text-xs text-[#A6A6AE] tabular-nums">
-                    Всего на проверке: {room.pending.length}
-                  </p>
-                ) : null}
-              </div>
+              <p className="text-xs font-medium text-[#F5F5F7] truncate">
+                {recentSubmissionAlert
+                  ? `Новая заявка: ${recentSubmissionAlert.trackTitle}`
+                  : `${room.pending.length} ${formatPendingRequestLabel(room.pending.length)}`}
+              </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -836,7 +821,7 @@ export function HostView({
                   setActiveTab('moderation');
                   onDismissAlert();
                 }}
-                className="h-10 px-4 rounded-full bg-[#F5F5F7] hover:bg-[#FFFFFF] active:scale-[0.98] text-[#0B0B0D] font-semibold text-xs whitespace-nowrap transition-[background-color,transform] duration-150"
+                className="h-8 px-3 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] text-[#0B0B0D] font-semibold text-xs whitespace-nowrap transition-colors"
               >
                 Открыть модерацию
               </button>
@@ -845,9 +830,9 @@ export function HostView({
                   type="button"
                   onClick={onDismissAlert}
                   aria-label="Скрыть уведомление"
-                  className="w-10 h-10 rounded-full text-[#A6A6AE] hover:text-[#F5F5F7] hover:bg-[#26262C] flex items-center justify-center transition-colors duration-150"
+                  className="w-8 h-8 rounded-xl text-[#A6A6AE] hover:text-[#F5F5F7] hover:bg-[#26262C] flex items-center justify-center transition-colors"
                 >
-                  <X className="w-4 h-4" strokeWidth={1.5} />
+                  <X className="w-3.5 h-3.5" strokeWidth={1.5} />
                 </button>
               ) : null}
             </div>
@@ -855,22 +840,30 @@ export function HostView({
         ) : null}
 
         {actionError ? (
-          <div className="mb-6 flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-[#E5535B]/10 border border-[#E5535B]/35 text-sm text-[#F4B8BC]">
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-[#E5535B]/10 border border-[#E5535B]/35 text-xs text-[#F4B8BC]">
             <span>{actionError}</span>
             <button
               type="button"
               onClick={() => setActionError(null)}
-              className="text-xs underline whitespace-nowrap"
+              className="underline whitespace-nowrap"
             >
               Скрыть
             </button>
           </div>
         ) : null}
 
-        {/* 2-Column Main Console Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Primary Column: Player / Remote Controller + Moderation / Queue / Screen Studio / History */}
-          <div className="lg:col-span-8 space-y-6">
+        {/* ================================================================ */}
+        {/* GROUP 1: ПЛЕЕР (always mounted so audio never cuts on tab switch) */}
+        {/* ================================================================ */}
+        <div
+          className={
+            activeTab === 'player'
+              ? 'flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch'
+              : 'hidden'
+          }
+        >
+          {/* Left: Active Player + Crossfade & Beat Settings */}
+          <div className="lg:col-span-8 flex flex-col gap-3 min-h-0 overflow-y-auto pr-0.5">
             <HostPlayer
               track={room.nowPlaying}
               nextTrack={room.queue[0] ?? null}
@@ -892,136 +885,86 @@ export function HostView({
               onOpenQrModal={() => setQrModalOpen(true)}
             />
 
-            {/* Quick Screen Visibility Bar */}
-            <section className="rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs text-[#A6A6AE]">
-                <Monitor className="w-4 h-4 text-[#7C7C85] shrink-0" strokeWidth={1.5} />
-                <span className="font-medium text-[#F5F5F7]">На Экране</span>
-                {activeTab !== 'screen' ? (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('screen')}
-                    className="text-xs text-[#F5F5F7] hover:underline underline-offset-2 whitespace-nowrap ml-1"
-                  >
-                    Сетка и темы
-                  </button>
-                ) : null}
+            {/* Crossfade + BPM / Beat Sync Settings directly under Player */}
+            <section className="rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4">
+              <ScreenLayoutStudio
+                mode="music"
+                layout={room.screenLayout ?? DEFAULT_SCREEN_LAYOUT}
+                crossfade={room.settings.crossfade}
+                onUpdateLayout={handleUpdateScreenLayout}
+                onUpdateCrossfade={handleUpdateCrossfade}
+              />
+            </section>
+          </div>
+
+          {/* Right: Second Screen (TV) Pairing + Quick Screen Toggles */}
+          <aside className="lg:col-span-4 flex flex-col gap-3 min-h-0 overflow-y-auto">
+            <div className="rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Monitor className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
+                  <h2 className="text-sm font-semibold text-[#F5F5F7]">
+                    Второй экран (ТВ и колонки)
+                  </h2>
+                </div>
+                <span
+                  className={`text-xs font-medium px-2 py-0.5 rounded-full border ${
+                    room.screenOnline
+                      ? 'bg-[#4CC38A]/15 border-[#4CC38A]/40 text-[#4CC38A]'
+                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85]'
+                  }`}
+                >
+                  {room.screenOnline ? 'Подключён' : 'Ожидание'}
+                </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              {screenJoinUrl ? (
+                <div className="flex justify-center">
+                  <div className="p-2.5 rounded-2xl bg-[#F8FAFC]">
+                    <QrCodeCanvas value={screenJoinUrl} size={126} />
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="flex items-center justify-between px-4 py-2.5 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08]">
+                <span className="text-xs text-[#7C7C85]">Код Экрана</span>
+                <span className="font-mono text-base font-semibold tracking-[0.16em] text-[#F5F5F7] tabular-nums">
+                  {room.screenCode || '—'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    handleUpdateScreenDisplay({ showLyrics: !room.screenDisplay.showLyrics })
-                  }
-                  className={`h-8 inline-flex items-center gap-2 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
-                    room.screenDisplay.showLyrics
-                      ? 'bg-[#1C1C20] border-[#F5F5F7]/45 text-[#F5F5F7]'
-                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
-                  }`}
+                  onClick={handleCopyScreenLink}
+                  disabled={!screenJoinUrl}
+                  className="h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.10] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
                 >
-                  <Mic className="w-4 h-4 text-[#7C7C85]" strokeWidth={1.5} />
-                  Текст
+                  {copiedScreen ? (
+                    <Check className="w-3.5 h-3.5 text-[#4CC38A]" strokeWidth={1.75} />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 text-[#A6A6AE]" strokeWidth={1.5} />
+                  )}
+                  {copiedScreen ? 'Скопировано' : 'Ссылка ТВ'}
                 </button>
+                {screenJoinUrl ? (
+                  <a
+                    href={screenJoinUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] text-[#0B0B0D] text-xs font-semibold transition-colors whitespace-nowrap"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    Открыть ТВ
+                  </a>
+                ) : null}
+              </div>
+            </div>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleUpdateScreenDisplay({ showQueue: !room.screenDisplay.showQueue })
-                  }
-                  className={`h-8 inline-flex items-center gap-2 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
-                    room.screenDisplay.showQueue
-                      ? 'bg-[#1C1C20] border-[#F5F5F7]/45 text-[#F5F5F7]'
-                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
-                  }`}
-                >
-                  <ListMusic className="w-4 h-4 text-[#7C7C85]" strokeWidth={1.5} />
-                  Очередь
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleUpdateScreenDisplay({ showQr: !room.screenDisplay.showQr })}
-                  className={`h-8 inline-flex items-center gap-2 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
-                    room.screenDisplay.showQr
-                      ? 'bg-[#1C1C20] border-[#F5F5F7]/45 text-[#F5F5F7]'
-                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
-                  }`}
-                >
-                  <QrCode className="w-4 h-4 text-[#7C7C85]" strokeWidth={1.5} />
-                  QR-код
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleUpdateScreenDisplay({
-                      showSkipVotes: !(room.screenDisplay.showSkipVotes ?? true),
-                    })
-                  }
-                  className={`h-8 inline-flex items-center gap-2 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
-                    room.screenDisplay.showSkipVotes !== false
-                      ? 'bg-[#1C1C20] border-[#F5F5F7]/45 text-[#F5F5F7]'
-                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
-                  }`}
-                >
-                  <SkipForward className="w-4 h-4 text-[#7C7C85]" strokeWidth={1.5} />
-                  Голоса
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleUpdateScreenDisplay({
-                      showReactions: !(room.screenDisplay.showReactions ?? true),
-                    })
-                  }
-                  className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
-                    room.screenDisplay.showReactions !== false
-                      ? 'bg-[#1C1C20] border-[#F5F5F7]/45 text-[#F5F5F7]'
-                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
-                  }`}
-                >
-                  <span aria-hidden="true">🔥</span>
-                  Реакции
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleUpdateCrossfade({ enabled: !room.settings.crossfade.enabled })
-                  }
-                  className={`h-8 inline-flex items-center gap-2 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
-                    room.settings.crossfade.enabled
-                      ? 'bg-[#1C1C20] border-[#F5F5F7]/45 text-[#F5F5F7]'
-                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
-                  }`}
-                >
-                  <Waves className="w-4 h-4 text-[#7C7C85]" strokeWidth={1.5} />
-                  {room.settings.crossfade.enabled
-                    ? `Сведение ${room.settings.crossfade.durationSec} с`
-                    : 'Без сведения'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('screen');
-                    setScreenSubTab('design');
-                    setDesignSubTab('effects');
-                  }}
-                  className={`h-8 inline-flex items-center gap-2 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
-                    (room.screenEffects?.type ?? 'none') !== 'none'
-                      ? 'bg-[#1C1C20] border-[#F5F5F7]/45 text-[#F5F5F7]'
-                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
-                  }`}
-                >
-                  <Layers className="w-4 h-4 text-[#7C7C85]" strokeWidth={1.5} />
-                  {(room.screenEffects?.type ?? 'none') !== 'none'
-                    ? getScreenEffectLabel(room.screenEffects.type)
-                    : 'Эффекты'}
-                </button>
-
+            {/* Quick Screen Visibility Toggles */}
+            <div className="rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#F5F5F7]">Элементы на Экране</span>
                 <button
                   type="button"
                   onClick={() =>
@@ -1031,305 +974,282 @@ export function HostView({
                         : { showLyrics: false, showQueue: false, showQr: false }
                     )
                   }
-                  className={`h-8 inline-flex items-center gap-2 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
-                    isPurePlayerMode
-                      ? 'bg-[#F5F5F7] border-[#F5F5F7] text-[#0B0B0D]'
-                      : 'bg-[#1C1C20] hover:bg-[#26262C] border-[#F5F5F7]/[0.10] text-[#F5F5F7]'
-                  }`}
+                  className="text-xs text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors"
                 >
-                  <Monitor className="w-4 h-4" strokeWidth={1.5} />
                   {isPurePlayerMode ? 'Показать всё' : 'Только плеер'}
                 </button>
               </div>
-            </section>
 
-            {/* Tabbed Moderator Workspace */}
-            <section className="rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] overflow-hidden">
-              <div className="px-5 py-4 border-b border-[#F5F5F7]/[0.08] flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#060607] border border-[#F5F5F7]/[0.09] overflow-x-auto max-w-full">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('moderation');
-                      onDismissAlert();
-                    }}
-                    className={`h-8 px-3.5 rounded-full text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                      activeTab === 'moderation'
-                        ? 'bg-[#F5F5F7] text-[#0B0B0D]'
-                        : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleUpdateScreenDisplay({ showLyrics: !room.screenDisplay.showLyrics })
+                  }
+                  className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
+                    room.screenDisplay.showLyrics
+                      ? 'bg-[#1C1C20] border-[#F5F5F7]/45 text-[#F5F5F7]'
+                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  <Mic className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  Текст
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleUpdateScreenDisplay({ showQueue: !room.screenDisplay.showQueue })
+                  }
+                  className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
+                    room.screenDisplay.showQueue
+                      ? 'bg-[#1C1C20] border-[#F5F5F7]/45 text-[#F5F5F7]'
+                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  <ListMusic className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  Очередь
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleUpdateScreenDisplay({ showQr: !room.screenDisplay.showQr })}
+                  className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
+                    room.screenDisplay.showQr
+                      ? 'bg-[#1C1C20] border-[#F5F5F7]/45 text-[#F5F5F7]'
+                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  <QrCode className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  QR-код
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleUpdateScreenDisplay({
+                      showSkipVotes: !(room.screenDisplay.showSkipVotes ?? true),
+                    })
+                  }
+                  className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
+                    room.screenDisplay.showSkipVotes !== false
+                      ? 'bg-[#1C1C20] border-[#F5F5F7]/45 text-[#F5F5F7]'
+                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  <SkipForward className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  Голоса
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleUpdateScreenDisplay({
+                      showReactions: !(room.screenDisplay.showReactions ?? true),
+                    })
+                  }
+                  className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
+                    room.screenDisplay.showReactions !== false
+                      ? 'bg-[#1C1C20] border-[#F5F5F7]/45 text-[#F5F5F7]'
+                      : 'bg-[#060607] border-[#F5F5F7]/[0.08] text-[#7C7C85] hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  <span aria-hidden="true">🔥</span>
+                  Реакции
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        {/* ================================================================ */}
+        {/* GROUP 2: МОДЕРАЦИЯ (Входящие заявки + Очередь добавленных рядом)  */}
+        {/* ================================================================ */}
+        {activeTab === 'moderation' ? (
+          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            {/* Left: Incoming Pending Requests */}
+            <section className="lg:col-span-7 rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] overflow-hidden flex flex-col min-h-0 h-full">
+              <div
+                className={`px-5 py-4 border-b border-[#F5F5F7]/[0.08] flex flex-wrap items-center justify-between gap-3 transition-colors ${
+                  room.pending.length > 0 ? 'bg-[#1C1C20]/70' : 'bg-[#0B0B0D]/60'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`min-w-[40px] h-10 px-2.5 rounded-xl flex items-center justify-center font-mono tabular-nums text-lg font-bold shrink-0 ${
+                      room.pending.length > 0
+                        ? 'bg-[#F5F5F7] text-[#060607]'
+                        : 'bg-[#060607] border border-[#F5F5F7]/[0.08] text-[#7C7C85]'
                     }`}
                   >
-                    <span>Модерация</span>
-                    <span
-                      className={`font-mono tabular-nums font-semibold ${
-                        activeTab === 'moderation'
-                          ? 'text-[#0B0B0D]'
-                          : room.pending.length > 0
-                            ? 'text-[#F5F5F7]'
-                            : 'text-[#7C7C85]'
-                      }`}
-                    >
-                      {room.pending.length}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('queue')}
-                    className={`h-8 px-3.5 rounded-full text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                      activeTab === 'queue'
-                        ? 'bg-[#F5F5F7] text-[#0B0B0D]'
-                        : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
-                    }`}
-                  >
-                    <span>Очередь</span>
-                    <span
-                      className={`font-mono tabular-nums ${
-                        activeTab === 'queue' ? 'text-[#0B0B0D]/75' : 'text-[#7C7C85]'
-                      }`}
-                    >
-                      {room.queue.length}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('screen')}
-                    className={`h-8 px-3.5 rounded-full text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
-                      activeTab === 'screen'
-                        ? 'bg-[#F5F5F7] text-[#0B0B0D]'
-                        : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
-                    }`}
-                  >
-                    Настройки
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('history')}
-                    className={`h-8 px-3.5 rounded-full text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                      activeTab === 'history'
-                        ? 'bg-[#F5F5F7] text-[#0B0B0D]'
-                        : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
-                    }`}
-                  >
-                    <span>История</span>
-                    <span
-                      className={`font-mono tabular-nums ${
-                        activeTab === 'history' ? 'text-[#0B0B0D]/75' : 'text-[#7C7C85]'
-                      }`}
-                    >
-                      {room.history.length}
-                    </span>
-                  </button>
+                    {room.pending.length}
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-semibold text-[#F5F5F7] truncate">
+                      Входящие заявки
+                    </h2>
+                    <p className="text-xs text-[#7C7C85] truncate">
+                      {room.pending.length > 0
+                        ? `${room.pending.length} ${formatPendingRequestLabel(room.pending.length)}`
+                        : 'Ожидаем треки от гостей'}
+                    </p>
+                  </div>
                 </div>
 
-                {activeTab === 'queue' ? (
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => openAddModal('playlist')}
-                      className="h-8 inline-flex items-center gap-2 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.10] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
-                    >
-                      <ListMusic className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
-                      Плейлист
-                    </button>
-                    {room.queue.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={handleClearQueue}
-                        disabled={busyId === 'clear'}
-                        className="text-xs text-[#7C7C85] hover:text-[#E5535B] transition-colors whitespace-nowrap"
-                      >
-                        Очистить очередь
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
+                <div
+                  role="group"
+                  aria-label="Режим приёма заявок"
+                  className="inline-flex items-center gap-1 p-1 rounded-full bg-[#060607] border border-[#F5F5F7]/[0.10] shrink-0"
+                >
+                  <button
+                    type="button"
+                    disabled={busyId === 'moderation-toggle'}
+                    onClick={() => handleSetModerationEnabled(true)}
+                    className={`h-8 px-3 rounded-full text-xs font-medium transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
+                      room.settings.moderationEnabled
+                        ? 'bg-[#F5F5F7] text-[#060607] font-semibold'
+                        : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    Ручная
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === 'moderation-toggle'}
+                    onClick={() => handleSetModerationEnabled(false)}
+                    className={`h-8 px-3 rounded-full text-xs font-medium transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
+                      !room.settings.moderationEnabled
+                        ? 'bg-[#F5F5F7] text-[#060607] font-semibold'
+                        : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
+                    }`}
+                  >
+                    <ShieldOff className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    Авто
+                  </button>
+                </div>
               </div>
 
-              {/* TAB 1: MODERATION INBOX */}
-              {activeTab === 'moderation' ? (
-                <div>
-                  {/* High-Contrast Pending Counter + Mode Switch */}
-                  <div
-                    className={`px-5 py-4 border-b border-[#F5F5F7]/[0.08] flex flex-wrap items-center justify-between gap-4 transition-colors duration-200 ${
-                      room.pending.length > 0 ? 'bg-[#1C1C20]/75' : 'bg-[#0B0B0D]/60'
-                    }`}
+              <AnimatePresence initial={false}>
+                {lastQuickRejected ? (
+                  <motion.div
+                    key={lastQuickRejected.id}
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    className="px-5 py-2.5 bg-[#E5535B]/10 border-b border-[#E5535B]/25 flex flex-wrap items-center justify-between gap-2"
                   >
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div
-                        className={`min-w-[48px] h-12 px-3 rounded-2xl flex items-center justify-center font-mono tabular-nums text-xl font-bold shrink-0 transition-colors duration-200 ${
-                          room.pending.length > 0
-                            ? 'bg-[#F5F5F7] text-[#060607]'
-                            : 'bg-[#060607] border border-[#F5F5F7]/[0.08] text-[#7C7C85]'
-                        }`}
-                      >
-                        {room.pending.length}
-                      </div>
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="text-sm font-semibold text-[#F5F5F7] truncate">
-                          {room.pending.length > 0
-                            ? `${room.pending.length} ${formatPendingRequestLabel(room.pending.length)}`
-                            : 'Заявок на проверке нет'}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#A6A6AE]">
-                          <span className="tabular-nums">В очереди: {room.queue.length}</span>
-                          {rejectedHistoryCount > 0 ? (
-                            <>
-                              <span className="text-[#7C7C85]" aria-hidden="true">
-                                ·
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => setActiveTab('history')}
-                                className="text-[#F4B8BC] hover:text-[#F5F5F7] transition-colors tabular-nums"
-                              >
-                                Отклонено: {rejectedHistoryCount}
-                              </button>
-                            </>
-                          ) : null}
-                        </div>
-                      </div>
+                    <div className="min-w-0 text-xs">
+                      <span className="text-[#F4B8BC] font-medium">Отклонён: </span>
+                      <span className="text-[#F5F5F7] font-medium">«{lastQuickRejected.title}»</span>
                     </div>
-
-                    {/* Connected Segmented Switch: Manual Moderation vs Auto-Approve */}
-                    <div
-                      role="group"
-                      aria-label="Режим приёма заявок"
-                      className="inline-flex items-center gap-1 p-1 rounded-full bg-[#060607] border border-[#F5F5F7]/[0.10] shrink-0"
-                    >
+                    <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        disabled={busyId === 'moderation-toggle'}
-                        onClick={() => handleSetModerationEnabled(true)}
-                        className={`h-9 px-3.5 rounded-full text-xs font-medium transition-colors duration-150 whitespace-nowrap inline-flex items-center gap-1.5 ${
-                          room.settings.moderationEnabled
-                            ? 'bg-[#F5F5F7] text-[#060607]'
-                            : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
-                        }`}
+                        onClick={() => handleOpenRejectModal(lastQuickRejected, 'edit')}
+                        className="h-8 inline-flex items-center gap-1.5 px-3 rounded-full bg-[#1C1C20] hover:bg-[#26262C] border border-[#E5535B]/40 text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
                       >
-                        <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.75} />
-                        Ручная проверка
+                        <MessageSquare className="w-3.5 h-3.5 text-[#F4B8BC]" strokeWidth={1.5} />
+                        Дописать причину
                       </button>
                       <button
                         type="button"
-                        disabled={busyId === 'moderation-toggle'}
-                        onClick={() => handleSetModerationEnabled(false)}
-                        className={`h-9 px-3.5 rounded-full text-xs font-medium transition-colors duration-150 whitespace-nowrap inline-flex items-center gap-1.5 ${
-                          !room.settings.moderationEnabled
-                            ? 'bg-[#F5F5F7] text-[#060607]'
-                            : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
-                        }`}
+                        onClick={() => setLastQuickRejected(null)}
+                        aria-label="Скрыть"
+                        className="w-8 h-8 rounded-full text-[#A6A6AE] hover:text-[#F5F5F7] flex items-center justify-center"
                       >
-                        <ShieldOff className="w-3.5 h-3.5" strokeWidth={1.75} />
-                        Автодобавление
+                        <X className="w-3.5 h-3.5" strokeWidth={1.5} />
                       </button>
                     </div>
-                  </div>
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
 
-                  {/* Quick Post-Reject Comment Strip (if rejected in 1 tap without a note) */}
-                  <AnimatePresence initial={false}>
-                    {lastQuickRejected ? (
-                      <motion.div
-                        key={lastQuickRejected.id}
-                        initial={{ opacity: 0, y: -8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -8 }}
-                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                        className="px-5 py-3 bg-[#E5535B]/10 border-b border-[#E5535B]/25 flex flex-wrap items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0 text-xs">
-                          <span className="text-[#F4B8BC] font-medium">Трек отклонён: </span>
-                          <span className="text-[#F5F5F7] font-medium">
-                            «{lastQuickRejected.title}»
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenRejectModal(lastQuickRejected, 'edit')}
-                            className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-full bg-[#1C1C20] hover:bg-[#26262C] border border-[#E5535B]/40 text-xs font-medium text-[#F5F5F7] transition-colors duration-150 whitespace-nowrap"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5 text-[#F4B8BC]" strokeWidth={1.5} />
-                            Дописать комментарий гостю
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setLastQuickRejected(null)}
-                            aria-label="Скрыть"
-                            className="w-9 h-9 rounded-full text-[#A6A6AE] hover:text-[#F5F5F7] hover:bg-[#1C1C20] flex items-center justify-center transition-colors duration-150"
-                          >
-                            <X className="w-4 h-4" strokeWidth={1.5} />
-                          </button>
-                        </div>
-                      </motion.div>
-                    ) : null}
-                  </AnimatePresence>
-
-                  {room.pending.length === 0 ? (
-                    <div className="px-6 py-12 text-center space-y-2">
-                      <p className="text-sm font-medium text-[#F5F5F7]">
-                        {room.settings.moderationEnabled
-                          ? 'Новых заявок на проверку пока нет'
-                          : 'Включено автодобавление: треки гостей идут сразу в очередь'}
-                      </p>
-                      <p className="text-xs text-[#7C7C85] max-w-md mx-auto leading-relaxed">
-                        {room.settings.moderationEnabled
-                          ? 'Когда гости отправят песни по QR-коду, карточки появятся здесь для одобрения в 1 тап или отклонения с комментарием'
-                          : 'Переключите на «Ручная проверка», чтобы проверять каждый трек перед попаданием в эфир'}
-                      </p>
-                    </div>
-                  ) : (
-                    <ul className="divide-y divide-[#F5F5F7]/[0.06]">
-                      <AnimatePresence initial={false}>
-                        {room.pending.map((item, index) => (
-                          <ModerationRow
-                            key={item.id}
-                            item={item}
-                            index={index}
-                            busy={busyId === item.id}
-                            commentOpen={expandedCommentId === item.id}
-                            recentReasons={recentRejectReasons}
-                            onToggleComment={() =>
-                              setExpandedCommentId((prev) => (prev === item.id ? null : item.id))
-                            }
-                            onApprove={() => handleApprove(item.id)}
-                            onQuickReject={() => handleQuickReject(item)}
-                            onSubmitRejectComment={(reason) =>
-                              handleInlineRejectWithComment(item, reason)
-                            }
-                          />
-                        ))}
-                      </AnimatePresence>
-                    </ul>
-                  )}
-                </div>
-              ) : null}
-
-              {/* TAB 2: APPROVED FIFO QUEUE */}
-              {activeTab === 'queue' ? (
-                room.queue.length === 0 ? (
-                  <div className="px-6 py-12 text-center space-y-3">
-                    <p className="text-sm font-medium text-[#F5F5F7]">Очередь пуста</p>
-                    <p className="text-xs text-[#7C7C85] max-w-md mx-auto">
-                      Первый трек в очереди предзагружается заранее, чтобы переключение шло без пауз
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                {room.pending.length === 0 ? (
+                  <div className="px-6 py-16 text-center space-y-2">
+                    <p className="text-sm font-medium text-[#F5F5F7]">
+                      {room.settings.moderationEnabled
+                        ? 'Новых заявок на проверку нет'
+                        : 'Включено автодобавление — заявки идут сразу в очередь'}
                     </p>
-                    <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => openAddModal('search')}
-                        className="h-9 inline-flex items-center gap-2 px-4 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.10] text-xs font-medium text-[#F5F5F7] transition-colors"
-                      >
-                        <Plus className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
-                        Добавить трек вручную
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openAddModal('playlist')}
-                        className="h-9 inline-flex items-center gap-2 px-4 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.10] text-xs font-medium text-[#F5F5F7] transition-colors"
-                      >
-                        <ListMusic className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
-                        Загрузить плейлист
-                      </button>
-                    </div>
+                    <p className="text-xs text-[#7C7C85] max-w-md mx-auto">
+                      Новые предложения от гостей появятся здесь с кнопками одобрения и комментариями
+                    </p>
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-[#F5F5F7]/[0.06]">
+                    <AnimatePresence initial={false}>
+                      {room.pending.map((item, index) => (
+                        <ModerationRow
+                          key={item.id}
+                          item={item}
+                          index={index}
+                          busy={busyId === item.id}
+                          commentOpen={expandedCommentId === item.id}
+                          recentReasons={recentRejectReasons}
+                          onToggleComment={() =>
+                            setExpandedCommentId((prev) => (prev === item.id ? null : item.id))
+                          }
+                          onApprove={() => handleApprove(item.id)}
+                          onQuickReject={() => handleQuickReject(item)}
+                          onSubmitRejectComment={(reason) =>
+                            handleInlineRejectWithComment(item, reason)
+                          }
+                        />
+                      ))}
+                    </AnimatePresence>
+                  </ul>
+                )}
+              </div>
+            </section>
+
+            {/* Right: Approved Queue */}
+            <section className="lg:col-span-5 rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] overflow-hidden flex flex-col min-h-0 h-full">
+              <div className="px-5 py-4 border-b border-[#F5F5F7]/[0.08] flex flex-wrap items-center justify-between gap-2 bg-[#0B0B0D]/60">
+                <div className="flex items-center gap-2.5">
+                  <ListMusic className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
+                  <h2 className="text-sm font-semibold text-[#F5F5F7]">
+                    Очередь эфира{' '}
+                    <span className="font-mono tabular-nums text-[#7C7C85]">
+                      ({room.queue.length})
+                    </span>
+                  </h2>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openAddModal('playlist')}
+                    className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.09] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-[#A6A6AE]" strokeWidth={1.5} />
+                    Плейлист
+                  </button>
+                  {room.queue.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={handleClearQueue}
+                      disabled={busyId === 'clear'}
+                      className="text-xs text-[#7C7C85] hover:text-[#E5535B] transition-colors whitespace-nowrap px-1"
+                    >
+                      Очистить
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                {room.queue.length === 0 ? (
+                  <div className="px-6 py-16 text-center space-y-3">
+                    <p className="text-sm font-medium text-[#F5F5F7]">Очередь пуста</p>
+                    <p className="text-xs text-[#7C7C85]">
+                      Одобренные треки и добавленные плейлисты появятся здесь
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => openAddModal('search')}
+                      className="h-9 inline-flex items-center gap-2 px-4 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.10] text-xs font-medium text-[#F5F5F7] transition-colors"
+                    >
+                      <Plus className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
+                      Добавить трек
+                    </button>
                   </div>
                 ) : (
                   <ul className="divide-y divide-[#F5F5F7]/[0.06]">
@@ -1352,561 +1272,324 @@ export function HostView({
                       />
                     ))}
                   </ul>
-                )
-              ) : null}
+                )}
+              </div>
+            </section>
+          </div>
+        ) : null}
 
-              {/* TAB 3: GROUPED MODERATOR SETTINGS (DESIGN / MUSIC / GUESTS) */}
-              {activeTab === 'screen' ? (
-                <div className="p-5 sm:p-6 space-y-5">
-                  {/* Primary 3-Group Settings Switcher */}
-                  <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08]">
-                    {(
-                      [
-                        { id: 'design', label: 'Дизайн', icon: Palette },
-                        { id: 'music', label: 'Музыка', icon: Music2 },
-                        { id: 'guests', label: 'Гости', icon: Users },
-                      ] as const
-                    ).map(({ id, label, icon: Icon }) => {
-                      const active = screenSubTab === id;
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          onClick={() => setScreenSubTab(id)}
-                          className={`h-9 px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors duration-150 whitespace-nowrap ${
-                            active
-                              ? 'bg-[#F5F5F7] text-[#0B0B0D] font-semibold'
-                              : 'text-[#A6A6AE] hover:text-[#F5F5F7] hover:bg-[#131316]'
-                          }`}
-                        >
-                          <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                          <span>{label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* GROUP 1: DESIGN (Layout, Themes, Section Styles, Ambient Effects, Custom Lyrics) */}
-                  {screenSubTab === 'design' ? (
-                    <div className="space-y-5">
-                      {/* 1-Click Party Mode Presets */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] px-3.5 py-2.5">
-                        <span className="text-xs text-[#A6A6AE] whitespace-nowrap">
-                          Режимы вечеринки:
-                        </span>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={busyId === 'preset-karaoke'}
-                            onClick={() => handleApplyPartyPreset('karaoke')}
-                            className="h-7 px-3 rounded-lg bg-[#131316] hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.09] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
-                          >
-                            🎤 Караоке
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyId === 'preset-dance'}
-                            onClick={() => handleApplyPartyPreset('dance')}
-                            className="h-7 px-3 rounded-lg bg-[#131316] hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.09] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
-                          >
-                            ⚡ Танцпол
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyId === 'preset-chill'}
-                            onClick={() => handleApplyPartyPreset('chill')}
-                            className="h-7 px-3 rounded-lg bg-[#131316] hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.09] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
-                          >
-                            🌙 Чилл / Фон
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.08] overflow-x-auto max-w-full">
-                        <button
-                          type="button"
-                          onClick={() => setDesignSubTab('layout')}
-                          className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
-                            designSubTab === 'layout'
-                              ? 'bg-[#1C1C20] text-[#F5F5F7]'
-                              : 'text-[#7C7C85] hover:text-[#F5F5F7]'
-                          }`}
-                        >
-                          Сетка и стили
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDesignSubTab('effects')}
-                          className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
-                            designSubTab === 'effects'
-                              ? 'bg-[#1C1C20] text-[#F5F5F7]'
-                              : 'text-[#7C7C85] hover:text-[#F5F5F7]'
-                          }`}
-                        >
-                          <Layers className="w-3.5 h-3.5 text-[#A6A6AE]" strokeWidth={1.5} />
-                          Эффекты экрана
-                          {(room.screenEffects?.type ?? 'none') !== 'none' ? (
-                            <span className="text-[#F5F5F7]">
-                              · {getScreenEffectLabel(room.screenEffects.type)}
-                            </span>
-                          ) : null}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDesignSubTab('lyrics')}
-                          className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
-                            designSubTab === 'lyrics'
-                              ? 'bg-[#1C1C20] text-[#F5F5F7]'
-                              : 'text-[#7C7C85] hover:text-[#F5F5F7]'
-                          }`}
-                        >
-                          Текст на экран
-                        </button>
-                      </div>
-
-                      {designSubTab === 'layout' ? (
-                        <ScreenLayoutStudio
-                          mode="design"
-                          layout={room.screenLayout ?? DEFAULT_SCREEN_LAYOUT}
-                          crossfade={room.settings.crossfade}
-                          onUpdateLayout={handleUpdateScreenLayout}
-                          onUpdateCrossfade={handleUpdateCrossfade}
-                        />
-                      ) : null}
-
-                      {designSubTab === 'effects' ? (
-                        <ScreenEffectsStudio
-                          effects={room.screenEffects ?? DEFAULT_SCREEN_EFFECTS}
-                          globalThemeId={(room.screenLayout ?? DEFAULT_SCREEN_LAYOUT).globalTheme}
-                          onUpdateEffects={handleUpdateScreenEffects}
-                        />
-                      ) : null}
-
-                      {designSubTab === 'lyrics' ? (
-                        <div className="space-y-4">
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div className="space-y-1">
-                              <h3 className="text-sm font-medium text-[#F5F5F7]">
-                                Редактор текста и вывод на Экран
-                              </h3>
-                              <p className="text-xs text-[#7C7C85] max-w-lg leading-relaxed">
-                                Подготовьте текст песни или караоке в формате LRC с таймкодами, затем нажмите «Вывести на экран»
-                              </p>
-                            </div>
-
-                            {room.nowPlaying ? (
-                              <button
-                                type="button"
-                                onClick={handleLoadCurrentTrackLyricsToDraft}
-                                disabled={loadingTrackLyrics}
-                                className="h-9 inline-flex items-center gap-2 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap shrink-0"
-                              >
-                                {loadingTrackLyrics ? (
-                                  <Loader2 className="w-4 h-4 animate-spin text-[#F5F5F7]" strokeWidth={1.5} />
-                                ) : (
-                                  <Download className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
-                                )}
-                                Загрузить текст текущего трека
-                              </button>
-                            ) : null}
-                          </div>
-
-                          <form onSubmit={handlePushCustomLyricsToScreen} className="space-y-3">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              <input
-                                type="text"
-                                maxLength={140}
-                                value={lyricsTitleDraft}
-                                onChange={(e) => setLyricsTitleDraft(e.target.value)}
-                                placeholder="Заголовок текста (необязательно)"
-                                className="h-10 px-3 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.10] focus:border-[#F5F5F7]/70 text-xs text-[#F5F5F7] placeholder:text-[#7C7C85]"
-                              />
-
-                              <label className="h-10 flex items-center gap-3 px-3 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.08] text-xs text-[#A6A6AE] cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={bindLyricsToTrack}
-                                  onChange={(e) => setBindLyricsToTrack(e.target.checked)}
-                                  className="accent-[#F5F5F7] w-4 h-4 rounded"
-                                />
-                                <span>Сбросить при смене трека</span>
-                              </label>
-                            </div>
-
-                            <textarea
-                              rows={7}
-                              value={lyricsTextDraft}
-                              onChange={(e) => setLyricsTextDraft(e.target.value)}
-                              placeholder={
-                                'Текст песни или строки LRC:\n[00:12.50] Первая строка\n[00:17.10] Вторая строка'
-                              }
-                              className="w-full px-4 py-3 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.10] focus:border-[#F5F5F7]/70 text-xs font-mono text-[#F5F5F7] placeholder:text-[#7C7C85] leading-relaxed resize-y"
-                            />
-
-                            {lyricsNotice ? (
-                              <p className="text-xs text-[#F5F5F7]">{lyricsNotice}</p>
-                            ) : null}
-
-                            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                              <div className="text-xs text-[#7C7C85]">
-                                {room.customLyrics ? (
-                                  <span className="text-[#F5F5F7]">
-                                    Сейчас на экране: «{room.customLyrics.title}»
-                                  </span>
-                                ) : (
-                                  <span>Сейчас работает автоподбор текста</span>
-                                )}
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-2">
-                                {room.customLyrics ? (
-                                  <button
-                                    type="button"
-                                    onClick={handleClearCustomLyrics}
-                                    disabled={busyId === 'clear-lyrics'}
-                                    className="h-9 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors whitespace-nowrap"
-                                  >
-                                    Вернуть авто-текст
-                                  </button>
-                                ) : null}
-
-                                <button
-                                  type="submit"
-                                  disabled={!lyricsTextDraft.trim() || busyId === 'push-lyrics'}
-                                  className="h-9 inline-flex items-center gap-2 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] disabled:opacity-45 text-[#0B0B0D] font-medium text-xs transition-colors whitespace-nowrap"
-                                >
-                                  <Send className="w-4 h-4" strokeWidth={1.5} />
-                                  Вывести на экран
-                                </button>
-                              </div>
-                            </div>
-                          </form>
-                        </div>
-                      ) : null}
-                    </div>
+        {/* ================================================================ */}
+        {/* GROUP 3: ОФОРМЛЕНИЕ (По пунктам: расположение, 3 окна, общая тема) */}
+        {/* ================================================================ */}
+        {activeTab === 'design' ? (
+          <section className="flex-1 min-h-0 rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 flex flex-col gap-3 overflow-hidden">
+            {/* Top Bar: Structured Points + 1-Click Party Mode Presets */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F5F5F7]/[0.08] shrink-0">
+              <div className="inline-flex items-center gap-1.5 p-1 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.08] overflow-x-auto max-w-full">
+                <button
+                  type="button"
+                  onClick={() => setDesignSubTab('layout')}
+                  className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    designSubTab === 'layout'
+                      ? 'bg-[#F5F5F7] text-[#0B0B0D] font-semibold'
+                      : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  1. Расположение и 3 окна
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDesignSubTab('theme')}
+                  className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    designSubTab === 'theme'
+                      ? 'bg-[#F5F5F7] text-[#0B0B0D] font-semibold'
+                      : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  <Palette className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  2. Общая тема и эффекты
+                  {(room.screenEffects?.type ?? 'none') !== 'none' ? (
+                    <span className="opacity-75">
+                      · {getScreenEffectLabel(room.screenEffects.type)}
+                    </span>
                   ) : null}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDesignSubTab('lyrics')}
+                  className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    designSubTab === 'lyrics'
+                      ? 'bg-[#F5F5F7] text-[#0B0B0D] font-semibold'
+                      : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  3. Текст караоке
+                </button>
+              </div>
 
-                  {/* GROUP 2: MUSIC (Crossfade + BPM / Beat Sync) */}
-                  {screenSubTab === 'music' ? (
-                    <ScreenLayoutStudio
-                      mode="music"
-                      layout={room.screenLayout ?? DEFAULT_SCREEN_LAYOUT}
-                      crossfade={room.settings.crossfade}
-                      onUpdateLayout={handleUpdateScreenLayout}
-                      onUpdateCrossfade={handleUpdateCrossfade}
-                    />
-                  ) : null}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs text-[#7C7C85] mr-1">Режимы:</span>
+                <button
+                  type="button"
+                  disabled={busyId === 'preset-karaoke'}
+                  onClick={() => handleApplyPartyPreset('karaoke')}
+                  className="h-8 px-3 rounded-xl bg-[#060607] hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.09] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
+                >
+                  🎤 Караоке
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === 'preset-dance'}
+                  onClick={() => handleApplyPartyPreset('dance')}
+                  className="h-8 px-3 rounded-xl bg-[#060607] hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.09] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
+                >
+                  ⚡ Танцпол
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === 'preset-chill'}
+                  onClick={() => handleApplyPartyPreset('chill')}
+                  className="h-8 px-3 rounded-xl bg-[#060607] hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.09] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
+                >
+                  🌙 Чилл
+                </button>
+              </div>
+            </div>
 
-                  {/* GROUP 3: GUESTS (Vote-to-Skip, Track Limits, Session Timeout) */}
-                  {screenSubTab === 'guests' ? (
-                    <div className="space-y-5">
-                      {/* Vote-to-Skip Configuration */}
-                      <div className="rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                              <SkipForward className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
-                              <h3 className="text-sm font-semibold text-[#F5F5F7]">
-                                Голосование за пропуск трека
-                              </h3>
-                            </div>
-                            <p className="text-xs text-[#7C7C85] max-w-xl leading-relaxed">
-                              Когда набирается нужное число голосов, трек переходит к концу до кроссфейда и плавно уходит в следующую песню
-                            </p>
-                          </div>
+            <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+            {designSubTab === 'layout' ? (
+              <ScreenLayoutStudio
+                mode="layout-windows"
+                layout={room.screenLayout ?? DEFAULT_SCREEN_LAYOUT}
+                crossfade={room.settings.crossfade}
+                onUpdateLayout={handleUpdateScreenLayout}
+                onUpdateCrossfade={handleUpdateCrossfade}
+              />
+            ) : null}
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleUpdateScreenDisplay({
-                                showSkipVotes: !(room.screenDisplay.showSkipVotes ?? true),
-                              })
-                            }
-                            className={`h-8 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                              room.screenDisplay.showSkipVotes !== false
-                                ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
-                                : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.1] text-[#A6A6AE] hover:text-[#F5F5F7]'
-                            }`}
-                          >
-                            {room.screenDisplay.showSkipVotes !== false
-                              ? 'Вывод на Экран: вкл.'
-                              : 'Вывод на Экран: выкл.'}
-                          </button>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          {(
-                            [
-                              { value: 0, label: 'Выкл.' },
-                              { value: 2, label: '2' },
-                              { value: 3, label: '3' },
-                              { value: 5, label: '5' },
-                              { value: 7, label: '7' },
-                              { value: 10, label: '10' },
-                            ] as const
-                          ).map((preset) => {
-                            const active = (room.settings.skipVotesRequired ?? 3) === preset.value;
-                            return (
-                              <button
-                                key={preset.value}
-                                type="button"
-                                onClick={() => handleChangeSkipVotesRequired(preset.value)}
-                                className={`h-8 px-3 rounded-xl border text-xs font-mono tabular-nums transition-colors duration-150 whitespace-nowrap ${
-                                  active
-                                    ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
-                                    : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
-                                }`}
-                              >
-                                {preset.label}
-                              </button>
-                            );
-                          })}
-
-                          <form
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              const num = Number(skipVotesInput);
-                              if (Number.isFinite(num)) {
-                                handleChangeSkipVotesRequired(num);
-                              }
-                            }}
-                            className="inline-flex items-center gap-2 ml-auto"
-                          >
-                            <label htmlFor="skip-votes-custom" className="text-xs text-[#7C7C85]">
-                              Своё
-                            </label>
-                            <input
-                              id="skip-votes-custom"
-                              type="number"
-                              min={0}
-                              max={50}
-                              value={skipVotesInput}
-                              onChange={(e) => setSkipVotesInput(e.target.value)}
-                              className="w-16 h-8 px-2.5 rounded-xl bg-[#131316] border border-[#F5F5F7]/[0.10] focus:border-[#F5F5F7]/70 text-xs font-mono text-[#F5F5F7]"
-                            />
-                            <button
-                              type="submit"
-                              className="h-8 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors"
-                            >
-                              ОК
-                            </button>
-                          </form>
-                        </div>
-
-                        {room.nowPlaying && room.skipVote && room.skipVote.required > 0 ? (
-                          <div className="pt-2 border-t border-[#F5F5F7]/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs text-[#A6A6AE]">
-                            <span className="truncate">Текущий трек: {room.nowPlaying.title}</span>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className="font-mono tabular-nums text-[#F5F5F7]">
-                                {room.skipVote.triggeredAt
-                                  ? `Пропуск запущен (${room.skipVote.votes}/${room.skipVote.required})`
-                                  : `Голосов: ${room.skipVote.votes} / ${room.skipVote.required}`}
-                              </span>
-                              {room.skipVote.votes > 0 ? (
-                                <button
-                                  type="button"
-                                  disabled={busyId === 'reset-skip-votes'}
-                                  onClick={handleResetSkipVotes}
-                                  className="h-7 px-2.5 rounded-lg bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.1] text-[11px] font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
-                                >
-                                  Сбросить
-                                </button>
-                              ) : null}
-                            </div>
-                          </div>
-                        ) : null}
-                      </div>
-
-                      {/* Duplicate Track Protection */}
-                      <div className="rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-4 flex flex-wrap items-center justify-between gap-3">
-                        <div className="space-y-1 min-w-0 flex-1">
-                          <h3 className="text-sm font-semibold text-[#F5F5F7]">
-                            Защита от дубликатов треков
-                          </h3>
-                          <p className="text-xs text-[#7C7C85] leading-relaxed">
-                            Не даёт гостям заказывать песню, которая уже играет, стоит в очереди или ждёт модерации
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={busyId === 'prevent-duplicates'}
-                          onClick={handleTogglePreventDuplicates}
-                          className={`h-8 px-3.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                            room.settings.preventDuplicates !== false
-                              ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7]'
-                              : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.1] text-[#A6A6AE] hover:text-[#F5F5F7]'
-                          }`}
-                        >
-                          {room.settings.preventDuplicates !== false ? 'Вкл.' : 'Выкл.'}
-                        </button>
-                      </div>
-
-                      {/* Per-Session Guest Track Limit Configuration */}
-                      <div className="rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <h3 className="text-sm font-semibold text-[#F5F5F7]">
-                              Лимит треков на гостя за сессию
-                            </h3>
-                            <p className="text-xs text-[#7C7C85] mt-1 max-w-xl">
-                              Ограничение хранится на сервере — обновление страницы не сбрасывает счётчик
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={busyId === 'reset-guest-limits'}
-                            onClick={handleResetGuestTrackCounters}
-                            className="h-8 inline-flex items-center gap-1.5 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap shrink-0"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5 text-[#A6A6AE]" strokeWidth={1.5} />
-                            Сбросить счётчики
-                          </button>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          {(
-                            [
-                              { value: 0, label: 'Без лимита' },
-                              { value: 1, label: '1' },
-                              { value: 2, label: '2' },
-                              { value: 3, label: '3' },
-                              { value: 5, label: '5' },
-                              { value: 10, label: '10' },
-                              { value: 15, label: '15' },
-                              { value: 20, label: '20' },
-                            ] as const
-                          ).map((preset) => {
-                            const active =
-                              (room.settings.maxTracksPerGuestSession ?? 0) === preset.value;
-                            return (
-                              <button
-                                key={preset.value}
-                                type="button"
-                                onClick={() => handleChangeGuestTrackLimit(preset.value)}
-                                className={`h-8 px-3 rounded-xl border text-xs font-mono tabular-nums transition-colors duration-150 whitespace-nowrap ${
-                                  active
-                                    ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
-                                    : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
-                                }`}
-                              >
-                                {preset.label}
-                              </button>
-                            );
-                          })}
-
-                          <form
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              const num = Number(guestLimitInput);
-                              if (Number.isFinite(num)) {
-                                handleChangeGuestTrackLimit(num);
-                              }
-                            }}
-                            className="inline-flex items-center gap-2 ml-auto"
-                          >
-                            <label
-                              htmlFor="guest-track-limit-custom"
-                              className="text-xs text-[#7C7C85]"
-                            >
-                              Своё
-                            </label>
-                            <input
-                              id="guest-track-limit-custom"
-                              type="number"
-                              min={0}
-                              max={50}
-                              value={guestLimitInput}
-                              onChange={(e) => setGuestLimitInput(e.target.value)}
-                              className="w-16 h-8 px-2.5 rounded-xl bg-[#131316] border border-[#F5F5F7]/[0.10] focus:border-[#F5F5F7]/70 text-xs font-mono text-[#F5F5F7]"
-                            />
-                            <button
-                              type="submit"
-                              className="h-8 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors"
-                            >
-                              ОК
-                            </button>
-                          </form>
-                        </div>
-
-                        {guestLimitNotice ? (
-                          <p className="text-xs text-[#4CC38A]">{guestLimitNotice}</p>
-                        ) : null}
-                      </div>
-
-                      {/* Guest Auto-Disconnect Timeout Configuration */}
-                      <div className="rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
-                        <div>
-                          <h3 className="text-sm font-semibold text-[#F5F5F7]">
-                            Время сессии гостя
-                          </h3>
-                          <p className="text-xs text-[#7C7C85] mt-1">
-                            Неактивные гости отключаются по таймеру, их треки остаются в очереди
-                          </p>
-                        </div>
-
-                        <div className="flex flex-wrap gap-2">
-                          {TIMEOUT_PRESETS.map((preset) => {
-                            const active = room.settings.guestTimeoutSec === preset.sec;
-                            return (
-                              <button
-                                key={preset.sec}
-                                type="button"
-                                onClick={() => handleChangeGuestTimeout(preset.sec)}
-                                className={`h-8 px-3 rounded-xl border text-xs font-mono tabular-nums transition-colors duration-150 whitespace-nowrap ${
-                                  active
-                                    ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
-                                    : 'bg-[#131316] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
-                                }`}
-                              >
-                                {preset.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
+            {designSubTab === 'theme' ? (
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                <div className="xl:col-span-7">
+                  <ScreenLayoutStudio
+                    mode="global-theme"
+                    layout={room.screenLayout ?? DEFAULT_SCREEN_LAYOUT}
+                    crossfade={room.settings.crossfade}
+                    onUpdateLayout={handleUpdateScreenLayout}
+                    onUpdateCrossfade={handleUpdateCrossfade}
+                  />
                 </div>
-              ) : null}
+                <div className="xl:col-span-5 xl:pl-6 xl:border-l border-[#F5F5F7]/[0.08]">
+                  <ScreenEffectsStudio
+                    effects={room.screenEffects ?? DEFAULT_SCREEN_EFFECTS}
+                    globalThemeId={(room.screenLayout ?? DEFAULT_SCREEN_LAYOUT).globalTheme}
+                    onUpdateEffects={handleUpdateScreenEffects}
+                  />
+                </div>
+              </div>
+            ) : null}
 
-              {/* TAB 4: HISTORY */}
-              {activeTab === 'history' ? (
-                room.history.length === 0 ? (
-                  <div className="px-6 py-12 text-center space-y-2">
-                    <p className="text-sm font-medium text-[#F5F5F7]">История пока пуста</p>
-                    <p className="text-xs text-[#7C7C85]">
-                      Здесь отображаются прозвучавшие и отклонённые композиции этой комнаты
+            {designSubTab === 'lyrics' ? (
+              <div className="max-w-3xl space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-semibold text-[#F5F5F7]">
+                      Редактор текста и вывод на Экран
+                    </h3>
+                    <p className="text-xs text-[#7C7C85] leading-relaxed">
+                      Подготовьте текст песни или караоке в формате LRC с таймкодами, затем нажмите «Вывести на экран»
                     </p>
                   </div>
-                ) : (
+
+                  {room.nowPlaying ? (
+                    <button
+                      type="button"
+                      onClick={handleLoadCurrentTrackLyricsToDraft}
+                      disabled={loadingTrackLyrics}
+                      className="h-9 inline-flex items-center gap-2 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap shrink-0"
+                    >
+                      {loadingTrackLyrics ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-[#F5F5F7]" strokeWidth={1.5} />
+                      ) : (
+                        <Download className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
+                      )}
+                      Загрузить текст текущего трека
+                    </button>
+                  ) : null}
+                </div>
+
+                <form onSubmit={handlePushCustomLyricsToScreen} className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      maxLength={140}
+                      value={lyricsTitleDraft}
+                      onChange={(e) => setLyricsTitleDraft(e.target.value)}
+                      placeholder="Заголовок текста (необязательно)"
+                      className="h-10 px-3 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.10] focus:border-[#F5F5F7]/70 text-xs text-[#F5F5F7] placeholder:text-[#7C7C85]"
+                    />
+                    <label className="h-10 flex items-center gap-3 px-3 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.08] text-xs text-[#A6A6AE] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={bindLyricsToTrack}
+                        onChange={(e) => setBindLyricsToTrack(e.target.checked)}
+                        className="accent-[#F5F5F7] w-4 h-4 rounded"
+                      />
+                      <span>Сбросить при смене трека</span>
+                    </label>
+                  </div>
+
+                  <textarea
+                    rows={8}
+                    value={lyricsTextDraft}
+                    onChange={(e) => setLyricsTextDraft(e.target.value)}
+                    placeholder={
+                      'Текст песни или строки LRC:\n[00:12.50] Первая строка\n[00:17.10] Вторая строка'
+                    }
+                    className="w-full px-4 py-3 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.10] focus:border-[#F5F5F7]/70 text-xs font-mono text-[#F5F5F7] placeholder:text-[#7C7C85] leading-relaxed resize-y"
+                  />
+
+                  {lyricsNotice ? <p className="text-xs text-[#F5F5F7]">{lyricsNotice}</p> : null}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="text-xs text-[#7C7C85]">
+                      {room.customLyrics ? (
+                        <span className="text-[#F5F5F7]">
+                          Сейчас на экране: «{room.customLyrics.title}»
+                        </span>
+                      ) : (
+                        <span>Сейчас работает автоподбор текста</span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {room.customLyrics ? (
+                        <button
+                          type="button"
+                          onClick={handleClearCustomLyrics}
+                          disabled={busyId === 'clear-lyrics'}
+                          className="h-9 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors whitespace-nowrap"
+                        >
+                          Вернуть авто-текст
+                        </button>
+                      ) : null}
+                      <button
+                        type="submit"
+                        disabled={!lyricsTextDraft.trim() || busyId === 'push-lyrics'}
+                        className="h-9 inline-flex items-center gap-2 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] disabled:opacity-45 text-[#0B0B0D] font-semibold text-xs transition-colors whitespace-nowrap"
+                      >
+                        <Send className="w-4 h-4" strokeWidth={1.5} />
+                        Вывести на экран
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+            ) : null}
+            </div>
+          </section>
+        ) : null}
+
+        {/* ================================================================ */}
+        {/* GROUP 4: ИСТОРИЯ (Проигранные и отклонённые с возвратом в очередь) */}
+        {/* ================================================================ */}
+        {activeTab === 'history' ? (
+          <section className="flex-1 min-h-0 rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] overflow-hidden flex flex-col">
+            <div className="px-5 py-4 border-b border-[#F5F5F7]/[0.08] flex flex-wrap items-center justify-between gap-3 bg-[#0B0B0D]/60">
+              <div className="flex items-center gap-2.5">
+                <Clock className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
+                <h2 className="text-sm font-semibold text-[#F5F5F7]">
+                  История эфира{' '}
+                  <span className="font-mono tabular-nums text-[#7C7C85]">
+                    ({room.history.length})
+                  </span>
+                </h2>
+              </div>
+
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.08]">
+                {(
+                  [
+                    { id: 'all', label: `Все (${room.history.length})` },
+                    {
+                      id: 'played',
+                      label: `Сыграно (${room.history.length - rejectedHistoryCount})`,
+                    },
+                    { id: 'rejected', label: `Отклонено (${rejectedHistoryCount})` },
+                  ] as const
+                ).map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setHistoryFilter(id)}
+                    className={`h-7 px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
+                      historyFilter === id
+                        ? 'bg-[#F5F5F7] text-[#0B0B0D] font-semibold'
+                        : 'text-[#A6A6AE] hover:text-[#F5F5F7]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto">
+              {(() => {
+                const filteredHistory = room.history.filter((item) => {
+                  if (historyFilter === 'played') return item.status !== 'rejected';
+                  if (historyFilter === 'rejected') return item.status === 'rejected';
+                  return true;
+                });
+
+                if (filteredHistory.length === 0) {
+                  return (
+                    <div className="px-6 py-16 text-center space-y-2">
+                      <p className="text-sm font-medium text-[#F5F5F7]">Записей нет</p>
+                      <p className="text-xs text-[#7C7C85]">
+                        Здесь отображаются прозвучавшие и отклонённые треки — любой можно вернуть в очередь одним нажатием
+                      </p>
+                    </div>
+                  );
+                }
+
+                return (
                   <ul className="divide-y divide-[#F5F5F7]/[0.06]">
-                    {room.history.map((item) => (
+                    {filteredHistory.map((item) => (
                       <li
                         key={`${item.id}-${item.playedAt ?? item.rejectedAt ?? item.createdAt}`}
-                        className="px-5 py-4 flex items-start sm:items-center gap-4 hover:bg-[#1C1C20]/40 transition-colors"
+                        className="px-5 py-3.5 flex items-start sm:items-center gap-4 hover:bg-[#1C1C20]/40 transition-colors"
                       >
                         <TrackCover
                           src={item.thumbnailUrl}
                           alt={item.title}
-                          className="w-11 h-11 rounded-xl opacity-85 shrink-0"
+                          className="w-11 h-11 rounded-xl opacity-90 shrink-0"
                         />
                         <div className="min-w-0 flex-1 space-y-1">
-                          <p className="text-sm font-medium text-[#F5F5F7] truncate">
-                            {item.title}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-medium text-[#F5F5F7] truncate">
+                              {item.title}
+                            </p>
+                            <span className="text-xs text-[#7C7C85] truncate">{item.artist}</span>
+                          </div>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-[#7C7C85]">
                             <span
                               className={
-                                item.status === 'rejected' ? 'text-[#E5535B]' : 'text-[#4CC38A]'
+                                item.status === 'rejected'
+                                  ? 'text-[#E5535B] font-medium'
+                                  : 'text-[#4CC38A] font-medium'
                               }
                             >
                               {item.status === 'rejected' ? 'Отклонено' : 'Сыграно'}
                             </span>
                             <span aria-hidden="true">·</span>
                             <span>{item.providerLabel}</span>
+                            {item.submittedBy ? (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>от {item.submittedBy}</span>
+                              </>
+                            ) : null}
                           </div>
                           {item.status === 'rejected' && item.rejectReason ? (
-                            <p className="text-xs text-[#F5F5F7] bg-[#060607] border border-[#E5535B]/30 rounded-xl px-3 py-2 break-words leading-relaxed">
+                            <p className="text-xs text-[#F5F5F7] bg-[#060607] border border-[#E5535B]/30 rounded-xl px-3 py-1.5 break-words leading-relaxed">
                               <span className="text-[#F4B8BC] font-medium">Причина: </span>
                               {item.rejectReason}
                             </p>
@@ -1918,16 +1601,11 @@ export function HostView({
                               type="button"
                               onClick={() => handleOpenRejectModal(item, 'edit')}
                               disabled={busyId === item.id}
-                              title={
-                                item.rejectReason
-                                  ? 'Изменить комментарий к отклонению'
-                                  : 'Написать причину отклонения гостю'
-                              }
-                              className="h-8 inline-flex items-center gap-2 px-3 rounded-xl bg-[#E5535B]/12 hover:bg-[#E5535B]/22 border border-[#E5535B]/30 text-xs font-medium text-[#F4B8BC] transition-colors whitespace-nowrap"
+                              className="h-8 inline-flex items-center gap-1.5 px-3 rounded-xl bg-[#E5535B]/12 hover:bg-[#E5535B]/22 border border-[#E5535B]/30 text-xs font-medium text-[#F4B8BC] transition-colors whitespace-nowrap"
                             >
-                              <MessageSquare className="w-4 h-4" strokeWidth={1.5} />
+                              <MessageSquare className="w-3.5 h-3.5" strokeWidth={1.5} />
                               <span className="hidden sm:inline">
-                                {item.rejectReason ? 'Причина' : 'Написать причину'}
+                                {item.rejectReason ? 'Причина' : 'Комментарий'}
                               </span>
                             </button>
                           ) : null}
@@ -1935,137 +1613,376 @@ export function HostView({
                             type="button"
                             onClick={() => handleRequeue(item.id)}
                             disabled={busyId === item.id}
-                            className="h-8 inline-flex items-center gap-2 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap shrink-0"
+                            className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] text-[#0B0B0D] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
                           >
-                            <RotateCcw className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
-                            В очередь
+                            <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            Вернуть в очередь
                           </button>
                         </div>
                       </li>
                     ))}
                   </ul>
-                )
-              ) : null}
-            </section>
-          </div>
+                );
+              })()}
+            </div>
+          </section>
+        ) : null}
 
-          {/* Side Rail: Screen Pairing Code + Guest QR Access */}
-          <aside className="lg:col-span-4 rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] overflow-hidden">
-            {/* Block 1: Dedicated Second-Screen Pairing Code */}
-            <div className="p-6 space-y-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Monitor className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
-                  <h2 className="text-base font-medium text-[#F5F5F7]">
-                    Второй экран (ТВ и колонки)
-                  </h2>
+        {/* ================================================================ */}
+        {/* GROUP 5: ЭКРАН ГОСТЯ (Живой превью-телефон + Настройки голосов)   */}
+        {/* ================================================================ */}
+        {activeTab === 'guest' ? (
+          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            {/* Left: Realistic Phone-Sized Interactive Preview */}
+            <div className="lg:col-span-4 flex flex-col items-center justify-center gap-2.5 min-h-0 h-full">
+              <div className="w-[330px] xl:w-[360px] flex-1 min-h-0 max-h-[650px] rounded-[36px] border-[5px] border-[#1C1C20] bg-[#0B0B0D] shadow-2xl shadow-black/60 overflow-hidden flex flex-col ring-1 ring-[#F5F5F7]/[0.12]">
+                {/* Phone Top Notch Bar */}
+                <div className="h-6 bg-[#060607] border-b border-[#F5F5F7]/[0.06] flex items-center justify-center shrink-0">
+                  <span className="w-16 h-3 rounded-full bg-[#1C1C20]" />
                 </div>
-                <p className="text-xs text-[#7C7C85] leading-relaxed">
-                  Откройте Эфир на втором устройстве и введите этот код — оно станет Экраном, а это устройство пультом
-                </p>
+                <iframe
+                  title="Демонстрация экрана гостя"
+                  src={`${guestJoinUrl}&preview=1`}
+                  className="w-full flex-1 border-0 bg-[#0B0B0D]"
+                />
               </div>
 
-              <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08]">
-                <div className="space-y-1">
-                  <span className="block text-xs text-[#7C7C85]">Код Экрана</span>
-                  <span className="font-mono text-lg font-medium tracking-[0.16em] text-[#F5F5F7] tabular-nums">
-                    {room.screenCode || '—'}
+              {/* Compact Guest Access Strip under Phone */}
+              <div className="w-full max-w-[360px] shrink-0 flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#131316] border border-[#F5F5F7]/[0.08]">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-[#7C7C85]">Код:</span>
+                  <span className="font-mono font-semibold tracking-[0.14em] text-[#F5F5F7]">
+                    {room.code}
                   </span>
                 </div>
-                <span
-                  className={`text-xs font-medium ${
-                    room.screenOnline ? 'text-[#4CC38A]' : 'text-[#7C7C85]'
-                  }`}
-                >
-                  {room.screenOnline ? 'Подключён' : 'Ожидание'}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleCopyScreenLink}
-                disabled={!screenJoinUrl}
-                className="w-full h-10 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.10] shadow-[inset_0_1px_0_rgba(245,245,247,0.10)] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
-              >
-                {copiedScreen ? (
-                  <Check className="w-4 h-4 text-[#4CC38A]" strokeWidth={1.5} />
-                ) : (
-                  <Copy className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
-                )}
-                {copiedScreen ? 'Ссылка для Экрана скопирована' : 'Скопировать ссылку для Экрана'}
-              </button>
-            </div>
-
-            {/* Block 2: Guest QR Code */}
-            <div className="p-6 border-t border-[#F5F5F7]/[0.08] space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-medium text-[#F5F5F7]">QR-код для гостей</h2>
-                  <p className="text-xs text-[#7C7C85] mt-1 leading-relaxed">
-                    Сессия: {formatTimeoutShort(room.settings.guestTimeoutSec)} ·{' '}
-                    {(room.settings.maxTracksPerGuestSession ?? 0) > 0
-                      ? `Лимит: ${room.settings.maxTracksPerGuestSession} трек.`
-                      : 'Без лимита треков'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setQrModalOpen(true)}
-                  aria-label="Открыть QR на весь экран"
-                  title="Крупный QR на экран"
-                  className="w-9 h-9 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] text-[#A6A6AE] hover:text-[#F5F5F7] flex items-center justify-center transition-colors shrink-0"
-                >
-                  <Maximize2 className="w-4 h-4" strokeWidth={1.5} />
-                </button>
-              </div>
-
-              <div className="flex justify-center py-1">
-                <div className="p-3 rounded-2xl bg-[#F8FAFC]">
-                  <QrCodeCanvas value={guestJoinUrl} size={184} />
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleCopyGuestLink}
+                    className="h-7 px-2.5 rounded-lg bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors inline-flex items-center gap-1"
+                  >
+                    {copiedGuest ? (
+                      <Check className="w-3 h-3 text-[#4CC38A]" strokeWidth={1.75} />
+                    ) : (
+                      <Copy className="w-3 h-3 text-[#A6A6AE]" strokeWidth={1.5} />
+                    )}
+                    {copiedGuest ? 'Ок' : 'Ссылка'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQrModalOpen(true)}
+                    className="h-7 px-2.5 rounded-lg bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors inline-flex items-center gap-1"
+                  >
+                    <QrCode className="w-3 h-3 text-[#A6A6AE]" strokeWidth={1.5} />
+                    QR
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onSwitchToGuestPreview}
+                    title="Открыть экран гостя на всю страницу"
+                    className="h-7 px-2.5 rounded-lg bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors"
+                  >
+                    <Maximize2 className="w-3 h-3" strokeWidth={1.5} />
+                  </button>
                 </div>
               </div>
-
-              <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08]">
-                <span className="text-xs text-[#7C7C85]">Код для гостей</span>
-                <span className="font-mono text-base font-medium tracking-[0.16em] text-[#F5F5F7] tabular-nums">
-                  {room.code}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={handleCopyGuestLink}
-                  className="h-10 inline-flex items-center justify-center gap-2 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
-                >
-                  {copiedGuest ? (
-                    <Check className="w-4 h-4 text-[#4CC38A]" strokeWidth={1.5} />
-                  ) : (
-                    <Copy className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
-                  )}
-                  {copiedGuest ? 'Скопировано' : 'Ссылка'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setQrModalOpen(true)}
-                  className="h-10 inline-flex items-center justify-center gap-2 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
-                >
-                  <Maximize2 className="w-4 h-4 text-[#A6A6AE]" strokeWidth={1.5} />
-                  На экран
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={onSwitchToGuestPreview}
-                className="w-full h-10 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-transparent hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors whitespace-nowrap"
-              >
-                <Smartphone className="w-4 h-4 text-[#7C7C85]" strokeWidth={1.5} />
-                Проверить экран гостя здесь
-              </button>
             </div>
-          </aside>
-        </div>
+
+            {/* Right: All Guest Settings (Votes, Reactions, Duplicates, Limits, Timeout) */}
+            <div className="lg:col-span-8 flex flex-col gap-3 min-h-0 overflow-y-auto pr-0.5">
+              {/* 1. Vote-to-Skip */}
+              <div className="rounded-2xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 space-y-2.5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <SkipForward className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
+                      <h3 className="text-sm font-semibold text-[#F5F5F7]">
+                        Голосование за пропуск трека
+                      </h3>
+                    </div>
+                    <p className="text-xs text-[#7C7C85] leading-relaxed">
+                      При достижении порога трек плавно уходит в кроссфейд к следующей песне
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleUpdateScreenDisplay({
+                        showSkipVotes: !(room.screenDisplay.showSkipVotes ?? true),
+                      })
+                    }
+                    className={`h-8 px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      room.screenDisplay.showSkipVotes !== false
+                        ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
+                        : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.1] text-[#A6A6AE] hover:text-[#F5F5F7]'
+                    }`}
+                  >
+                    {room.screenDisplay.showSkipVotes !== false
+                      ? 'Вывод на Экран: вкл.'
+                      : 'Вывод на Экран: выкл.'}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {(
+                    [
+                      { value: 0, label: 'Выкл.' },
+                      { value: 2, label: '2' },
+                      { value: 3, label: '3' },
+                      { value: 5, label: '5' },
+                      { value: 7, label: '7' },
+                      { value: 10, label: '10' },
+                    ] as const
+                  ).map((preset) => {
+                    const active = (room.settings.skipVotesRequired ?? 3) === preset.value;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={() => handleChangeSkipVotesRequired(preset.value)}
+                        className={`h-8 px-3 rounded-xl border text-xs font-mono tabular-nums transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
+                            : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const num = Number(skipVotesInput);
+                      if (Number.isFinite(num)) handleChangeSkipVotesRequired(num);
+                    }}
+                    className="inline-flex items-center gap-1.5 ml-auto"
+                  >
+                    <input
+                      id="skip-votes-custom"
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={skipVotesInput}
+                      onChange={(e) => setSkipVotesInput(e.target.value)}
+                      className="w-16 h-8 px-2.5 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.10] text-xs font-mono text-[#F5F5F7]"
+                    />
+                    <button
+                      type="submit"
+                      className="h-8 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7]"
+                    >
+                      ОК
+                    </button>
+                  </form>
+                </div>
+
+                {room.nowPlaying && room.skipVote && room.skipVote.required > 0 ? (
+                  <div className="pt-2 border-t border-[#F5F5F7]/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs text-[#A6A6AE]">
+                    <span className="truncate">Сейчас: {room.nowPlaying.title}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono tabular-nums text-[#F5F5F7]">
+                        {room.skipVote.triggeredAt
+                          ? `Сведение (${room.skipVote.votes}/${room.skipVote.required})`
+                          : `Голосов: ${room.skipVote.votes} / ${room.skipVote.required}`}
+                      </span>
+                      {room.skipVote.votes > 0 ? (
+                        <button
+                          type="button"
+                          disabled={busyId === 'reset-skip-votes'}
+                          onClick={handleResetSkipVotes}
+                          className="h-7 px-2.5 rounded-lg bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.1] text-[11px] font-medium text-[#F5F5F7]"
+                        >
+                          Сбросить
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
+              {/* 2. Reactions + Duplicate Protection Side-by-Side */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-[#F5F5F7]">Реакции на Экран 🔥</h3>
+                    <p className="text-xs text-[#7C7C85] mt-0.5">
+                      Всплывающие эмодзи от гостей
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleUpdateScreenDisplay({
+                        showReactions: !(room.screenDisplay.showReactions ?? true),
+                      })
+                    }
+                    className={`h-8 px-3.5 rounded-xl border text-xs font-semibold transition-colors shrink-0 ${
+                      room.screenDisplay.showReactions !== false
+                        ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7]'
+                        : 'bg-[#060607] border-[#F5F5F7]/[0.1] text-[#A6A6AE]'
+                    }`}
+                  >
+                    {room.screenDisplay.showReactions !== false ? 'Вкл.' : 'Выкл.'}
+                  </button>
+                </div>
+
+                <div className="rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-[#F5F5F7]">Защита от дубликатов</h3>
+                    <p className="text-xs text-[#7C7C85] mt-0.5">
+                      Блок повторов в очереди
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyId === 'prevent-duplicates'}
+                    onClick={handleTogglePreventDuplicates}
+                    className={`h-8 px-3.5 rounded-xl border text-xs font-semibold transition-colors shrink-0 ${
+                      room.settings.preventDuplicates !== false
+                        ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7]'
+                        : 'bg-[#060607] border-[#F5F5F7]/[0.1] text-[#A6A6AE]'
+                    }`}
+                  >
+                    {room.settings.preventDuplicates !== false ? 'Вкл.' : 'Выкл.'}
+                  </button>
+                </div>
+              </div>
+
+              {/* 3. Per-Session Guest Track Limit */}
+              <div className="rounded-2xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#F5F5F7]">
+                      Лимит треков на гостя за сессию
+                    </h3>
+                    <p className="text-xs text-[#7C7C85] mt-0.5">
+                      Счётчик хранится на сервере и не сбрасывается обновлением страницы
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyId === 'reset-guest-limits'}
+                    onClick={handleResetGuestTrackCounters}
+                    className="h-8 inline-flex items-center gap-1.5 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-[#A6A6AE]" strokeWidth={1.5} />
+                    Сбросить счётчики
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { value: 0, label: 'Без лимита' },
+                      { value: 1, label: '1' },
+                      { value: 2, label: '2' },
+                      { value: 3, label: '3' },
+                      { value: 5, label: '5' },
+                      { value: 10, label: '10' },
+                      { value: 15, label: '15' },
+                      { value: 20, label: '20' },
+                    ] as const
+                  ).map((preset) => {
+                    const active = (room.settings.maxTracksPerGuestSession ?? 0) === preset.value;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={() => handleChangeGuestTrackLimit(preset.value)}
+                        className={`h-8 px-3 rounded-xl border text-xs font-mono tabular-nums transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
+                            : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const num = Number(guestLimitInput);
+                      if (Number.isFinite(num)) handleChangeGuestTrackLimit(num);
+                    }}
+                    className="inline-flex items-center gap-1.5 ml-auto"
+                  >
+                    <input
+                      id="guest-track-limit-custom"
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={guestLimitInput}
+                      onChange={(e) => setGuestLimitInput(e.target.value)}
+                      className="w-16 h-8 px-2.5 rounded-xl bg-[#060607] border border-[#F5F5F7]/[0.10] text-xs font-mono text-[#F5F5F7]"
+                    />
+                    <button
+                      type="submit"
+                      className="h-8 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#26262C] border border-[#F5F5F7]/[0.08] text-xs font-medium text-[#F5F5F7]"
+                    >
+                      ОК
+                    </button>
+                  </form>
+                </div>
+
+                {guestLimitNotice ? (
+                  <p className="text-xs text-[#4CC38A]">{guestLimitNotice}</p>
+                ) : null}
+              </div>
+
+              {/* 4. Session Timeout & Moderation Policy */}
+              <div className="rounded-2xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-2">
+                  <h3 className="text-sm font-semibold text-[#F5F5F7]">Время сессии гостя</h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {TIMEOUT_PRESETS.map((preset) => {
+                      const active = room.settings.guestTimeoutSec === preset.sec;
+                      return (
+                        <button
+                          key={preset.sec}
+                          type="button"
+                          onClick={() => handleChangeGuestTimeout(preset.sec)}
+                          className={`h-8 px-3 rounded-xl border text-xs font-mono tabular-nums transition-colors whitespace-nowrap ${
+                            active
+                              ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
+                              : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <h3 className="text-sm font-semibold text-[#F5F5F7]">Приём заявок</h3>
+                  <button
+                    type="button"
+                    onClick={handleToggleModeration}
+                    disabled={busyId === 'moderation-toggle'}
+                    className="h-8 inline-flex items-center gap-2 px-3.5 rounded-xl bg-[#060607] hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.10] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
+                  >
+                    {room.settings.moderationEnabled ? (
+                      <>
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#F5F5F7]" strokeWidth={1.5} />
+                        <span>Ручная модерация</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldOff className="w-3.5 h-3.5 text-[#7C7C85]" strokeWidth={1.5} />
+                        <span>Автодобавление</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </main>
 
       <AddTrackModal
