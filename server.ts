@@ -938,7 +938,7 @@ async function startServer(): Promise<void> {
   // Bulk-submit multiple tracks (from public playlist import or pasted list)
   app.post('/api/rooms/:code/tracks/bulk', async (req, res) => {
     const ip = getClientIp(req);
-    if (isRateLimited(`bulk:${ip}`, 10, 60_000)) {
+    if (isRateLimited(`bulk:${ip}`, 30, 60_000)) {
       res.status(429).json({ error: 'Слишком много массовых добавлений. Подождите немного.' });
       return;
     }

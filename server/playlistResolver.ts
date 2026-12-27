@@ -810,12 +810,19 @@ async function resolveSoundCloudPlaylist(parsed: URL): Promise<ResolvedPlaylistR
         if (missingIds.length > 0) {
           const clientId = await extractSoundCloudClientId(html, hydration);
           if (clientId) {
-            try {
+            // SoundCloud api-v2 /tracks?ids= rejects requests with >50 IDs (HTTP 400),
+            // so hydrate missing IDs in chunks of 45 in parallel waves.
+            const SC_BATCH = 45;
+            const chunks: string[][] = [];
+            for (let i = 0; i < missingIds.length; i += SC_BATCH) {
+              chunks.push(missingIds.slice(i, i + SC_BATCH));
+            }
+            const fetchBatch = async (idsChunk: string[]) => {
               const controller = new AbortController();
               const timeout = setTimeout(() => controller.abort(), PLAYLIST_FETCH_TIMEOUT_MS);
               try {
                 const apiRes = await fetch(
-                  `https://api-v2.soundcloud.com/tracks?ids=${encodeURIComponent(missingIds.join(','))}&client_id=${encodeURIComponent(clientId)}`,
+                  `https://api-v2.soundcloud.com/tracks?ids=${encodeURIComponent(idsChunk.join(','))}&client_id=${encodeURIComponent(clientId)}`,
                   {
                     headers: {
                       Accept: 'application/json',
@@ -839,11 +846,15 @@ async function resolveSoundCloudPlaylist(parsed: URL): Promise<ResolvedPlaylistR
                     }
                   }
                 }
+              } catch {
+                // ignore single batch error so other batches still hydrate
               } finally {
                 clearTimeout(timeout);
               }
-            } catch {
-              // Fall through to noscript HTML merge below
+            };
+            // Run up to 3 chunks concurrently
+            for (let i = 0; i < chunks.length; i += 3) {
+              await Promise.all(chunks.slice(i, i + 3).map(fetchBatch));
             }
           }
         }
