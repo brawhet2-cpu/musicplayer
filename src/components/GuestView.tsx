@@ -204,9 +204,16 @@ export function GuestView({
 
   const timeoutLabel = formatTimeoutShort(room.settings.guestTimeoutSec);
 
+  const timerStarted =
+    guestSession?.timerStarted ?? (sessionExpiresAt > 0 && room.settings.guestTimeoutFromFirstTrack === false);
+
   // Configurable guest auto-kick countdown timer
   useEffect(() => {
     if (sessionExpiredReason) return;
+    if (!timerStarted || sessionExpiresAt <= 0) {
+      setSecondsLeft(room.settings.guestTimeoutSec);
+      return;
+    }
 
     const tick = () => {
       const remaining = Math.max(0, Math.ceil((sessionExpiresAt - Date.now()) / 1000));
@@ -219,7 +226,7 @@ export function GuestView({
     tick();
     const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
-  }, [sessionExpiresAt, sessionExpiredReason]);
+  }, [sessionExpiresAt, sessionExpiredReason, timerStarted, room.settings.guestTimeoutSec]);
 
   useEffect(() => {
     if (inputMode !== 'link' || sessionExpiredReason) return;
@@ -533,10 +540,10 @@ export function GuestView({
           </div>
           <span
             className={`font-mono tabular-nums ${
-              secondsLeft <= 30 ? 'text-[#F5F5F7] font-medium' : 'text-[#7C7C85]'
+              timerStarted && secondsLeft <= 30 ? 'text-[#F5F5F7] font-medium' : 'text-[#7C7C85]'
             }`}
           >
-            Сессия: {formatTime(secondsLeft)}
+            {timerStarted ? `Сессия: ${formatTime(secondsLeft)}` : `Сессия: ${timeoutLabel} (с 1-го трека)`}
           </span>
         </div>
 

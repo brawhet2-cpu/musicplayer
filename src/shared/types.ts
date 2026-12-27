@@ -239,6 +239,8 @@ export interface RoomSettings {
   /** 0 = unlimited; 1..50 = max tracks a guest can submit in one session */
   maxTracksPerGuestSession: number;
   guestTimeoutSec: number;
+  /** When true, guest session countdown starts only after they submit their first track */
+  guestTimeoutFromFirstTrack?: boolean;
   /** 0 = vote-to-skip disabled; 1..50 = votes required to smoothly crossfade-skip current track */
   skipVotesRequired: number;
   /** Prevent guests from submitting tracks already playing, queued, or pending */
@@ -254,6 +256,8 @@ export interface GuestSessionInfo {
   maxTracks: number;
   remainingTracks: number | null;
   expired: boolean;
+  /** False while waiting for the guest's first track when guestTimeoutFromFirstTrack is enabled */
+  timerStarted?: boolean;
 }
 
 export interface PlaybackTelemetry {
@@ -512,6 +516,7 @@ export type ServerWsMessage =
       tracksSubmitted?: number;
       maxTracks?: number;
       remainingTracks?: number | null;
+      timerStarted?: boolean;
     }
   | { type: 'session:expired'; reason: string }
   | { type: 'error'; message: string };

@@ -362,7 +362,7 @@ export function HostPlayer({
   };
 
   return (
-    <section className="rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] overflow-hidden relative">
+    <section className="shrink-0 rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] overflow-hidden relative">
       {renderLocalEngineMounts()}
       {!track ? (
         <div className="p-5 sm:p-6 space-y-4">

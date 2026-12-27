@@ -11,8 +11,8 @@ import {
   validateExternalMusicUrl,
 } from './linkResolver.ts';
 
-const PLAYLIST_FETCH_TIMEOUT_MS = 6500;
-const MAX_PLAYLIST_TRACKS = 40;
+const PLAYLIST_FETCH_TIMEOUT_MS = 9500;
+const MAX_PLAYLIST_TRACKS = 300;
 
 const SHORTLINK_HOSTS = new Set([
   'on.soundcloud.com',
@@ -100,7 +100,7 @@ function makeCandidateId(seed: string, idx: number): string {
 async function fetchTextSafe(
   url: string,
   extraHeaders: Record<string, string> = {},
-  maxChars = 900_000
+  maxChars = 2_800_000
 ): Promise<string | null> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), PLAYLIST_FETCH_TIMEOUT_MS);
@@ -259,7 +259,7 @@ function collectObjectsByKey(
   root: unknown,
   targetKey: string,
   out: Array<Record<string, unknown>>,
-  limit = 60
+  limit = 340
 ): void {
   if (!root || typeof root !== 'object' || out.length >= limit) return;
   if (Array.isArray(root)) {

@@ -451,6 +451,7 @@ export async function updateRoomSettings(
     moderationEnabled?: boolean;
     allowGuestNotes?: boolean;
     guestTimeoutSec?: number;
+    guestTimeoutFromFirstTrack?: boolean;
     maxTracksPerGuestSession?: number;
     skipVotesRequired?: number;
     preventDuplicates?: boolean;

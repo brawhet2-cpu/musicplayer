@@ -293,6 +293,24 @@ function scheduleGuestAutoKickForClient(meta: SocketMeta, roomCode: string): voi
     return;
   }
 
+  if (session && session.timerStarted === false) {
+    meta.expiresAt = null;
+    if (meta.ws.readyState === WebSocket.OPEN) {
+      meta.ws.send(
+        JSON.stringify({
+          type: 'session:info',
+          expiresAt: 0,
+          timeoutSec,
+          tracksSubmitted: session.tracksSubmitted,
+          maxTracks: session.maxTracks,
+          remainingTracks: session.remainingTracks,
+          timerStarted: false,
+        } satisfies ServerWsMessage)
+      );
+    }
+    return;
+  }
+
   const expiresAt = session ? session.expiresAt : Date.now() + timeoutMs;
   const remainingMs = Math.max(1500, expiresAt - Date.now());
   meta.expiresAt = expiresAt;
@@ -306,6 +324,7 @@ function scheduleGuestAutoKickForClient(meta: SocketMeta, roomCode: string): voi
         tracksSubmitted: session?.tracksSubmitted ?? 0,
         maxTracks: session?.maxTracks ?? 0,
         remainingTracks: session?.remainingTracks ?? null,
+        timerStarted: true,
       } satisfies ServerWsMessage)
     );
   }
@@ -333,14 +352,6 @@ function pushGuestSessionInfoForKey(roomCode: string, guestKey: string): void {
   const normalized = store.normalizeCode(roomCode);
   const session = store.getOrCreateGuestSession(normalized, guestKey, { allowCreate: false });
   if (!session) return;
-  const payload = JSON.stringify({
-    type: 'session:info',
-    expiresAt: session.expiresAt,
-    timeoutSec: session.timeoutSec,
-    tracksSubmitted: session.tracksSubmitted,
-    maxTracks: session.maxTracks,
-    remainingTracks: session.remainingTracks,
-  } satisfies ServerWsMessage);
 
   for (const client of clients) {
     if (
@@ -349,7 +360,21 @@ function pushGuestSessionInfoForKey(roomCode: string, guestKey: string): void {
       client.role === 'guest' &&
       client.guestSessionKey === guestKey
     ) {
-      client.ws.send(payload);
+      if (session.timerStarted !== false && !client.kickTimer) {
+        scheduleGuestAutoKickForClient(client, normalized);
+      } else {
+        client.ws.send(
+          JSON.stringify({
+            type: 'session:info',
+            expiresAt: session.expiresAt,
+            timeoutSec: session.timeoutSec,
+            tracksSubmitted: session.tracksSubmitted,
+            maxTracks: session.maxTracks,
+            remainingTracks: session.remainingTracks,
+            timerStarted: session.timerStarted,
+          } satisfies ServerWsMessage)
+        );
+      }
     }
   }
 }
@@ -947,7 +972,7 @@ async function startServer(): Promise<void> {
       ? undefined
       : resolveGuestSessionKey(req, res, guestClientId);
 
-    let maxBatch = 40;
+    let maxBatch = isHostDirect ? 60 : 40;
     if (!isHostDirect && guestSessionKey) {
       const currentSession = store.getOrCreateGuestSession(code, guestSessionKey, {
         allowCreate: true,
@@ -1358,6 +1383,10 @@ async function startServer(): Promise<void> {
           typeof req.body?.allowGuestNotes === 'boolean' ? req.body.allowGuestNotes : undefined,
         guestTimeoutSec:
           typeof req.body?.guestTimeoutSec === 'number' ? req.body.guestTimeoutSec : undefined,
+        guestTimeoutFromFirstTrack:
+          typeof req.body?.guestTimeoutFromFirstTrack === 'boolean'
+            ? req.body.guestTimeoutFromFirstTrack
+            : undefined,
         maxTracksPerGuestSession:
           typeof req.body?.maxTracksPerGuestSession === 'number'
             ? req.body.maxTracksPerGuestSession

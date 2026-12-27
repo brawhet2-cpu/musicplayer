@@ -300,8 +300,10 @@ export default function App() {
       tracksSubmitted?: number;
       maxTracks?: number;
       remainingTracks?: number | null;
+      timerStarted?: boolean;
     }) => {
       setGuestSessionExpiresAt(info.expiresAt);
+      const timerStarted = info.timerStarted ?? info.expiresAt > 0;
       setGuestSession((prev) => ({
         startedAt: prev?.startedAt ?? Date.now(),
         expiresAt: info.expiresAt,
@@ -310,7 +312,8 @@ export default function App() {
         maxTracks: info.maxTracks ?? prev?.maxTracks ?? 0,
         remainingTracks:
           info.remainingTracks !== undefined ? info.remainingTracks : prev?.remainingTracks ?? null,
-        expired: info.expiresAt <= Date.now(),
+        expired: timerStarted && info.expiresAt <= Date.now(),
+        timerStarted,
       }));
     },
     []

@@ -39,6 +39,7 @@ interface UseRoomSocketOptions {
     tracksSubmitted?: number;
     maxTracks?: number;
     remainingTracks?: number | null;
+    timerStarted?: boolean;
   }) => void;
   onSessionExpired?: (reason: string) => void;
 }
@@ -183,6 +184,7 @@ export function useRoomSocket({
               tracksSubmitted: data.tracksSubmitted,
               maxTracks: data.maxTracks,
               remainingTracks: data.remainingTracks,
+              timerStarted: data.timerStarted,
             });
           } else if (data.type === 'session:expired') {
             expired = true;

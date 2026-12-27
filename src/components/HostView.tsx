@@ -362,6 +362,13 @@ export function HostView({
     );
   };
 
+  const handleToggleGuestTimeoutFromFirstTrack = () => {
+    const next = !(room.settings.guestTimeoutFromFirstTrack ?? true);
+    runHostAction('timeout-first-track', () =>
+      updateRoomSettings(room.code, { guestTimeoutFromFirstTrack: next }, hostToken)
+    );
+  };
+
   const handleChangeGuestTrackLimit = (limit: number) => {
     const safeLimit = Math.max(0, Math.min(50, Math.round(limit)));
     setGuestLimitInput(String(safeLimit));
@@ -886,7 +893,7 @@ export function HostView({
             />
 
             {/* Crossfade + BPM / Beat Sync Settings directly under Player */}
-            <section className="rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4">
+            <section className="shrink-0 rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4">
               <ScreenLayoutStudio
                 mode="music"
                 layout={room.screenLayout ?? DEFAULT_SCREEN_LAYOUT}
@@ -899,7 +906,7 @@ export function HostView({
 
           {/* Right: Second Screen (TV) Pairing + Quick Screen Toggles */}
           <aside className="lg:col-span-4 flex flex-col gap-3 min-h-0 overflow-y-auto">
-            <div className="rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
+            <div className="shrink-0 rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Monitor className="w-4 h-4 text-[#F5F5F7]" strokeWidth={1.5} />
@@ -962,7 +969,7 @@ export function HostView({
             </div>
 
             {/* Quick Screen Visibility Toggles */}
-            <div className="rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
+            <div className="shrink-0 rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#F5F5F7]">Элементы на Экране</span>
                 <button
@@ -1934,49 +1941,74 @@ export function HostView({
               </div>
 
               {/* 4. Session Timeout & Moderation Policy */}
-              <div className="rounded-2xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="space-y-2">
-                  <h3 className="text-sm font-semibold text-[#F5F5F7]">Время сессии гостя</h3>
-                  <div className="flex flex-wrap gap-1.5">
-                    {TIMEOUT_PRESETS.map((preset) => {
-                      const active = room.settings.guestTimeoutSec === preset.sec;
-                      return (
-                        <button
-                          key={preset.sec}
-                          type="button"
-                          onClick={() => handleChangeGuestTimeout(preset.sec)}
-                          className={`h-8 px-3 rounded-xl border text-xs font-mono tabular-nums transition-colors whitespace-nowrap ${
-                            active
-                              ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
-                              : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      );
-                    })}
+              <div className="shrink-0 rounded-2xl bg-[#131316] border border-[#F5F5F7]/[0.08] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-semibold text-[#F5F5F7]">Время сессии гостя</h3>
+                    <div className="flex flex-wrap gap-1.5">
+                      {TIMEOUT_PRESETS.map((preset) => {
+                        const active = room.settings.guestTimeoutSec === preset.sec;
+                        return (
+                          <button
+                            key={preset.sec}
+                            type="button"
+                            onClick={() => handleChangeGuestTimeout(preset.sec)}
+                            className={`h-8 px-3 rounded-xl border text-xs font-mono tabular-nums transition-colors whitespace-nowrap ${
+                              active
+                                ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7] font-semibold'
+                                : 'bg-[#060607] hover:bg-[#1C1C20] border-[#F5F5F7]/[0.08] text-[#A6A6AE] hover:text-[#F5F5F7]'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-semibold text-[#F5F5F7]">Приём заявок</h3>
+                    <button
+                      type="button"
+                      onClick={handleToggleModeration}
+                      disabled={busyId === 'moderation-toggle'}
+                      className="h-8 inline-flex items-center gap-2 px-3.5 rounded-xl bg-[#060607] hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.10] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
+                    >
+                      {room.settings.moderationEnabled ? (
+                        <>
+                          <ShieldCheck className="w-3.5 h-3.5 text-[#F5F5F7]" strokeWidth={1.5} />
+                          <span>Ручная модерация</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShieldOff className="w-3.5 h-3.5 text-[#7C7C85]" strokeWidth={1.5} />
+                          <span>Автодобавление</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <h3 className="text-sm font-semibold text-[#F5F5F7]">Приём заявок</h3>
+                <div className="pt-2.5 border-t border-[#F5F5F7]/[0.06] flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-medium text-[#F5F5F7]">
+                      Отсчитывать время с 1-го добавленного трека
+                    </p>
+                    <p className="text-[11px] text-[#7C7C85]">
+                      Пока гость выбирает первую песню, таймер сессии не тикает
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={handleToggleModeration}
-                    disabled={busyId === 'moderation-toggle'}
-                    className="h-8 inline-flex items-center gap-2 px-3.5 rounded-xl bg-[#060607] hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.10] text-xs font-medium text-[#F5F5F7] transition-colors whitespace-nowrap"
+                    disabled={busyId === 'timeout-first-track'}
+                    onClick={handleToggleGuestTimeoutFromFirstTrack}
+                    className={`h-8 px-3.5 rounded-xl border text-xs font-semibold transition-colors shrink-0 ${
+                      room.settings.guestTimeoutFromFirstTrack !== false
+                        ? 'bg-[#F5F5F7] text-[#0B0B0D] border-[#F5F5F7]'
+                        : 'bg-[#060607] border-[#F5F5F7]/[0.1] text-[#A6A6AE]'
+                    }`}
                   >
-                    {room.settings.moderationEnabled ? (
-                      <>
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#F5F5F7]" strokeWidth={1.5} />
-                        <span>Ручная модерация</span>
-                      </>
-                    ) : (
-                      <>
-                        <ShieldOff className="w-3.5 h-3.5 text-[#7C7C85]" strokeWidth={1.5} />
-                        <span>Автодобавление</span>
-                      </>
-                    )}
+                    {room.settings.guestTimeoutFromFirstTrack !== false ? 'Вкл.' : 'Выкл.'}
                   </button>
                 </div>
               </div>

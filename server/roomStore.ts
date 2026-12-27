@@ -99,9 +99,9 @@ interface StoredRoom {
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MAX_ROOMS = 80;
-const MAX_HISTORY = 50;
-const MAX_QUEUE_SIZE = 100;
-const MAX_PENDING_SIZE = 100;
+const MAX_HISTORY = 100;
+const MAX_QUEUE_SIZE = 300;
+const MAX_PENDING_SIZE = 300;
 const DEFAULT_MAX_PENDING_PER_GUEST = 40;
 const MAX_STORED_GUEST_SESSIONS_PER_ROOM = 300;
 const GUEST_SESSION_GC_MS = 24 * 60 * 60 * 1000;
@@ -134,7 +134,7 @@ function sanitizeGuestSessions(raw: unknown): Record<string, StoredGuestSession>
         Number.isFinite(s.startedAt) &&
         typeof s.expiresAt === 'number' &&
         Number.isFinite(s.expiresAt) &&
-        now - s.expiresAt < GUEST_SESSION_GC_MS
+        (s.expiresAt === 0 || now - s.expiresAt < GUEST_SESSION_GC_MS)
       );
     })
     .slice(-MAX_STORED_GUEST_SESSIONS_PER_ROOM);
@@ -474,6 +474,7 @@ export class RoomStore {
               guestTimeoutSec: clampGuestTimeout(
                 rawRoom.settings?.guestTimeoutSec ?? DEFAULT_GUEST_TIMEOUT_SEC
               ),
+              guestTimeoutFromFirstTrack: rawRoom.settings?.guestTimeoutFromFirstTrack ?? true,
               skipVotesRequired: clampSkipVotesRequired(
                 rawRoom.settings?.skipVotesRequired,
                 DEFAULT_SKIP_VOTES_REQUIRED
@@ -688,6 +689,7 @@ export class RoomStore {
         maxPendingPerGuest: DEFAULT_MAX_PENDING_PER_GUEST,
         maxTracksPerGuestSession: DEFAULT_MAX_TRACKS_PER_GUEST_SESSION,
         guestTimeoutSec: DEFAULT_GUEST_TIMEOUT_SEC,
+        guestTimeoutFromFirstTrack: true,
         skipVotesRequired: DEFAULT_SKIP_VOTES_REQUIRED,
         preventDuplicates: true,
         crossfade: {
@@ -720,7 +722,8 @@ export class RoomStore {
     session: StoredGuestSession,
     now = Date.now()
   ): GuestSessionInfo {
-    const expired = session.expiresAt <= now;
+    const timerStarted = session.expiresAt > 0;
+    const expired = timerStarted && session.expiresAt <= now;
     const maxTracks = room.settings.maxTracksPerGuestSession;
     const remainingTracks =
       maxTracks > 0 ? Math.max(0, maxTracks - session.tracksSubmitted) : null;
@@ -732,6 +735,7 @@ export class RoomStore {
       maxTracks,
       remainingTracks: expired ? 0 : remainingTracks,
       expired,
+      timerStarted,
     };
   }
 
@@ -752,16 +756,18 @@ export class RoomStore {
 
     const now = Date.now();
     const timeoutMs = room.settings.guestTimeoutSec * 1000;
+    const deferUntilFirstTrack = room.settings.guestTimeoutFromFirstTrack !== false;
     const existing = room.guestSessions[safeKey];
 
     if (existing) {
-      if (existing.expiresAt > now) {
+      const stillActive = existing.expiresAt === 0 || existing.expiresAt > now;
+      if (stillActive) {
         return this.formatGuestSessionInfo(room, existing, now);
       }
       if (options.renewIfExpired) {
         const fresh: StoredGuestSession = {
           startedAt: now,
-          expiresAt: now + timeoutMs,
+          expiresAt: deferUntilFirstTrack ? 0 : now + timeoutMs,
           tracksSubmitted: 0,
         };
         room.guestSessions[safeKey] = fresh;
@@ -787,7 +793,7 @@ export class RoomStore {
 
     const created: StoredGuestSession = {
       startedAt: now,
-      expiresAt: now + timeoutMs,
+      expiresAt: deferUntilFirstTrack ? 0 : now + timeoutMs,
       tracksSubmitted: 0,
     };
     room.guestSessions[safeKey] = created;
@@ -800,7 +806,7 @@ export class RoomStore {
     if (!room) throw new Error('Комната не найдена.');
     const now = Date.now();
     for (const [k, session] of Object.entries(room.guestSessions)) {
-      if (session.expiresAt > now) {
+      if (session.expiresAt === 0 || session.expiresAt > now) {
         session.tracksSubmitted = 0;
       } else {
         delete room.guestSessions[k];
@@ -929,6 +935,11 @@ export class RoomStore {
       const storedSession = room.guestSessions[sessionKey];
       if (storedSession) {
         storedSession.tracksSubmitted += 1;
+        // Start the countdown on the guest's very first submitted track
+        if (storedSession.expiresAt === 0) {
+          storedSession.startedAt = now;
+          storedSession.expiresAt = now + room.settings.guestTimeoutSec * 1000;
+        }
         guestSession = this.formatGuestSessionInfo(room, storedSession, now);
       }
     }
@@ -1215,6 +1226,7 @@ export class RoomStore {
       moderationEnabled?: boolean;
       allowGuestNotes?: boolean;
       guestTimeoutSec?: number;
+      guestTimeoutFromFirstTrack?: boolean;
       maxTracksPerGuestSession?: number;
       skipVotesRequired?: number;
       preventDuplicates?: boolean;
@@ -1261,6 +1273,23 @@ export class RoomStore {
         for (const session of Object.values(room.guestSessions)) {
           if (session.expiresAt > now) {
             session.expiresAt = Math.max(now + 1500, session.startedAt + nextTimeout * 1000);
+          }
+        }
+        guestTimeoutChanged = true;
+      }
+    }
+    if (typeof patch.guestTimeoutFromFirstTrack === 'boolean') {
+      const prev = room.settings.guestTimeoutFromFirstTrack !== false;
+      if (patch.guestTimeoutFromFirstTrack !== prev) {
+        room.settings.guestTimeoutFromFirstTrack = patch.guestTimeoutFromFirstTrack;
+        const now = Date.now();
+        const timeoutMs = room.settings.guestTimeoutSec * 1000;
+        for (const session of Object.values(room.guestSessions)) {
+          if (!patch.guestTimeoutFromFirstTrack && session.expiresAt === 0) {
+            session.startedAt = now;
+            session.expiresAt = now + timeoutMs;
+          } else if (patch.guestTimeoutFromFirstTrack && session.tracksSubmitted === 0) {
+            session.expiresAt = 0;
           }
         }
         guestTimeoutChanged = true;

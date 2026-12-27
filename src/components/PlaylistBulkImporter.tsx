@@ -56,7 +56,7 @@ export function PlaylistBulkImporter({
   initialPlaylistUrl = '',
   onAdded,
 }: PlaylistBulkImporterProps) {
-  const safeLimit = Math.max(0, Math.min(40, maxSelectable));
+  const safeLimit = Math.max(0, Math.min(300, maxSelectable));
   const quotaExhausted = safeLimit <= 0;
 
   const [subMode, setSubMode] = useState<'url' | 'list'>('url');
@@ -68,6 +68,9 @@ export function PlaylistBulkImporter({
 
   const [bulkText, setBulkText] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(
+    null
+  );
   const [error, setError] = useState<string | null>(null);
 
   const loadPlaylist = async (targetUrl: string) => {
@@ -166,29 +169,50 @@ export function PlaylistBulkImporter({
     }
 
     setSubmitting(true);
+    setImportProgress({ done: 0, total: chosen.length });
     setError(null);
+    const CHUNK_SIZE = 25;
+    let totalAdded = 0;
+    let totalSkipped = 0;
+    let lastRoom: PublicRoomState | null = null;
+    let lastGuestSession: GuestSessionInfo | undefined;
+    let requiresMod = !isHost && moderationEnabled;
+
     try {
-      const res = await submitTracksBulk(
-        roomCode,
-        {
-          items: chosen,
-          submittedBy,
-          guestClientId,
-        },
-        hostToken
-      );
+      for (let i = 0; i < chosen.length; i += CHUNK_SIZE) {
+        const chunk = chosen.slice(i, i + CHUNK_SIZE);
+        const res = await submitTracksBulk(
+          roomCode,
+          {
+            items: chunk,
+            submittedBy,
+            guestClientId,
+          },
+          hostToken
+        );
+        totalAdded += res.addedCount;
+        totalSkipped += res.skippedCount;
+        lastRoom = res.room;
+        lastGuestSession = res.guestSession;
+        requiresMod = res.requiresModeration;
+        setImportProgress({ done: Math.min(chosen.length, i + chunk.length), total: chosen.length });
+      }
 
-      const skippedPart =
-        res.skippedCount > 0 ? ` (пропущено: ${res.skippedCount})` : '';
-      const summary = res.requiresModeration
-        ? `Отправлено на модерацию: ${res.addedCount}${skippedPart}.`
-        : `Добавлено треков в эфир: ${res.addedCount}${skippedPart}.`;
-
-      onAdded(res.room, summary, res.guestSession);
+      if (lastRoom) {
+        const skippedPart = totalSkipped > 0 ? ` (пропущено: ${totalSkipped})` : '';
+        const summary = requiresMod
+          ? `Отправлено на модерацию: ${totalAdded}${skippedPart}.`
+          : `Добавлено в очередь: ${totalAdded}${skippedPart}.`;
+        onAdded(lastRoom, summary, lastGuestSession);
+      }
     } catch (err) {
+      if (lastRoom && totalAdded > 0) {
+        onAdded(lastRoom, `Успели добавить: ${totalAdded}. Остальные не загрузились.`, lastGuestSession);
+      }
       setError(err instanceof Error ? err.message : 'Не удалось добавить выбранные треки.');
     } finally {
       setSubmitting(false);
+      setImportProgress(null);
     }
   };
 
@@ -323,28 +347,46 @@ export function PlaylistBulkImporter({
 
           {playlist && tracks.length > 0 && !loadingPlaylist ? (
             <div className="rounded-2xl bg-[#060607] border border-[#F5F5F7]/[0.08] overflow-hidden">
-              {/* Playlist Header */}
-              <div className="p-4 border-b border-[#F5F5F7]/[0.08] flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
+              {/* Playlist Header + Primary Action Always Visible at Top */}
+              <div className="p-3.5 border-b border-[#F5F5F7]/[0.08] flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <TrackCover
                     src={playlist.coverUrl}
                     alt={playlist.title}
-                    className="w-11 h-11 rounded-xl shrink-0"
+                    className="w-10 h-10 rounded-xl shrink-0"
                   />
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-[#F5F5F7] truncate">
                       {playlist.title}
                     </p>
                     <p className="text-xs text-[#A6A6AE] truncate">
-                      {playlist.providerLabel} · найдено {tracks.length}
-                      {tracks.length > safeLimit ? ` · лимит за раз: ${safeLimit}` : ''}
+                      {playlist.providerLabel} · найдено {tracks.length} ·{' '}
+                      {!isHost && moderationEnabled ? 'пойдут на модерацию' : 'пойдут сразу в очередь'}
                     </p>
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  disabled={submitting || selectedIds.size === 0 || quotaExhausted}
+                  onClick={handleSubmitPlaylist}
+                  className="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] disabled:opacity-45 text-[#0B0B0D] font-semibold text-xs transition-colors whitespace-nowrap shrink-0"
+                >
+                  {submitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.75} />
+                  ) : (
+                    <Plus className="w-4 h-4" strokeWidth={2} />
+                  )}
+                  {submitting && importProgress
+                    ? `Добавляем ${importProgress.done}/${importProgress.total}...`
+                    : quotaExhausted
+                      ? 'Лимит исчерпан'
+                      : `${actionVerb} (${selectedIds.size})`}
+                </button>
               </div>
 
               {/* Quick Selection Controls */}
-              <div className="px-4 py-2.5 border-b border-[#F5F5F7]/[0.06] flex flex-wrap items-center justify-between gap-2 bg-[#0B0B0D]">
+              <div className="px-4 py-2 border-b border-[#F5F5F7]/[0.06] flex flex-wrap items-center justify-between gap-2 bg-[#0B0B0D]">
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
@@ -374,8 +416,8 @@ export function PlaylistBulkImporter({
                 </button>
               </div>
 
-              {/* Scrollable Track Checklist */}
-              <ul className="max-h-60 overflow-y-auto divide-y divide-[#F5F5F7]/[0.06]">
+              {/* Large Scrollable Track Checklist */}
+              <ul className="h-[38vh] min-h-[260px] max-h-[420px] overflow-y-auto divide-y divide-[#F5F5F7]/[0.06]">
                 {tracks.map((item) => {
                   const checked = selectedIds.has(item.id);
                   return (
@@ -421,28 +463,44 @@ export function PlaylistBulkImporter({
                 })}
               </ul>
 
-              {/* Sticky Submit Footer */}
-              <div className="p-3 border-t border-[#F5F5F7]/[0.08] bg-[#0B0B0D] flex items-center justify-between gap-3">
-                <span className="text-xs text-[#A6A6AE]">
-                  Выбрано: <strong className="text-[#F5F5F7] font-mono font-medium">{selectedIds.size}</strong>
-                </span>
-                <button
-                  type="button"
-                  disabled={submitting || selectedIds.size === 0 || quotaExhausted}
-                  onClick={handleSubmitPlaylist}
-                  className="inline-flex items-center gap-2 h-9 px-4 rounded-2xl bg-[#F5F5F7] hover:bg-[#FFFFFF] disabled:opacity-45 text-[#0B0B0D] font-semibold text-xs transition-colors whitespace-nowrap"
-                >
-                  {submitting ? (
-                    <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
-                  ) : (
-                    <Plus className="w-4 h-4" strokeWidth={1.5} />
-                  )}
-                  {submitting
-                    ? 'Подбираем полные треки'
-                    : quotaExhausted
-                      ? 'Лимит исчерпан'
-                      : `${actionVerb} (${selectedIds.size})`}
-                </button>
+              {/* Sticky Submit Footer with Live Progress */}
+              <div className="p-3 border-t border-[#F5F5F7]/[0.08] bg-[#0B0B0D] space-y-2">
+                {submitting && importProgress ? (
+                  <div className="h-1.5 w-full rounded-full bg-[#F5F5F7]/[0.10] overflow-hidden">
+                    <div
+                      className="h-full w-full bg-[#4CC38A] rounded-full origin-left transition-transform duration-200"
+                      style={{
+                        transform: `scaleX(${Math.max(0.05, importProgress.done / Math.max(1, importProgress.total))})`,
+                      }}
+                    />
+                  </div>
+                ) : null}
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs text-[#A6A6AE]">
+                    Выбрано:{' '}
+                    <strong className="text-[#F5F5F7] font-mono font-medium">
+                      {selectedIds.size}
+                    </strong>{' '}
+                    · {!isHost && moderationEnabled ? 'на модерацию' : 'в очередь'}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={submitting || selectedIds.size === 0 || quotaExhausted}
+                    onClick={handleSubmitPlaylist}
+                    className="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#FFFFFF] disabled:opacity-45 text-[#0B0B0D] font-semibold text-xs transition-colors whitespace-nowrap"
+                  >
+                    {submitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
+                    ) : (
+                      <Plus className="w-4 h-4" strokeWidth={1.75} />
+                    )}
+                    {submitting && importProgress
+                      ? `Добавляем ${importProgress.done}/${importProgress.total}...`
+                      : quotaExhausted
+                        ? 'Лимит исчерпан'
+                        : `${actionVerb} (${selectedIds.size})`}
+                  </button>
+                </div>
               </div>
             </div>
           ) : !loadingPlaylist ? (

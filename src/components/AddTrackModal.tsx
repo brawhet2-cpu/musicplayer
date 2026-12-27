@@ -236,7 +236,7 @@ export function AddTrackModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.12] p-6 space-y-5 max-h-[90vh] overflow-y-auto"
+        className={`w-full ${inputMode === 'playlist' ? 'max-w-2xl' : 'max-w-xl'} rounded-3xl bg-[#131316] border border-[#F5F5F7]/[0.12] p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
@@ -620,7 +620,7 @@ export function AddTrackModal({
               hostToken={hostToken}
               guestClientId="host"
               submittedBy="Модератор"
-              maxSelectable={40}
+              maxSelectable={300}
               isHost={true}
               initialPlaylistUrl={handoffPlaylistUrl}
               onAdded={(nextRoom, summary) => {
