@@ -1300,18 +1300,46 @@ export async function resolveBulkCandidateToTrack(input: {
     };
   }
 
-  // Path 3: playlist entry with title + artist from Spotify / Deezer / Apple / Yandex / SoundCloud
+  // Fast path 2b: SoundCloud playlist track already has its exact SoundCloud URL -> play natively (instant & exact track!)
+  const safeDirectUrl = safeHttpsUrl(input.url);
+  if (input.provider === 'soundcloud' && safeDirectUrl) {
+    const scEmbedUrl = `https://w.soundcloud.com/player/?url=${encodeURIComponent(
+      safeDirectUrl
+    )}&color=%232dd4bf&auto_play=true&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&visual=false`;
+    return {
+      url: safeDirectUrl,
+      provider: 'soundcloud',
+      providerLabel: sanitizeText(input.providerLabel, 'SoundCloud', 40),
+      title: sanitizeText(input.title, 'Трек SoundCloud', 160),
+      artist: sanitizeText(input.artist, 'SoundCloud', 100),
+      durationText: input.durationText ? sanitizeText(input.durationText, '', 16) || null : null,
+      thumbnailUrl: safeHttpsUrl(input.thumbnailUrl),
+      embedUrl: scEmbedUrl,
+      videoId: null,
+      fallbackVideoIds: [],
+      audioUrl: null,
+      autoAdvanceSupported: true,
+    };
+  }
+
+  // Path 3: playlist entry with title + artist from Spotify / Deezer / Apple / Yandex
   const cleanTitle = sanitizeText(input.title, '', 160);
   const cleanArtist = sanitizeText(input.artist, '', 100);
   if (cleanTitle) {
+    const isGenericArtist = ['Spotify', 'Deezer', 'Apple Music', 'Яндекс Музыка', 'SoundCloud'].includes(
+      cleanArtist
+    );
     const query =
       cleanArtist &&
-      !['Spotify', 'Deezer', 'Apple Music', 'Яндекс Музыка', 'SoundCloud'].includes(cleanArtist) &&
+      !isGenericArtist &&
       !cleanTitle.toLowerCase().includes(cleanArtist.toLowerCase())
         ? `${cleanArtist} ${cleanTitle}`
         : cleanTitle;
 
-    const ytMatch = await findFullLengthYouTubeMatch(query);
+    const ytMatch = await findFullLengthYouTubeMatch(query, {
+      title: cleanTitle,
+      artist: isGenericArtist ? undefined : cleanArtist,
+    });
     if (ytMatch) {
       return {
         url: safeHttpsUrl(input.url) ?? `https://www.youtube.com/watch?v=${ytMatch.videoId}`,
@@ -1331,15 +1359,6 @@ export async function resolveBulkCandidateToTrack(input: {
       };
     }
 
-    // Fallback for SoundCloud playlist track if YT match didn't return
-    const safeUrl = safeHttpsUrl(input.url);
-    if (safeUrl && input.provider === 'soundcloud') {
-      try {
-        return await resolveTrackMetadata(safeUrl);
-      } catch {
-        return null;
-      }
-    }
     return null;
   }
 

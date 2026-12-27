@@ -134,6 +134,21 @@ async function queryLrcLib(params: Record<string, string>): Promise<LrcLibRecord
   return Array.isArray(data) ? (data as LrcLibRecord[]) : [];
 }
 
+function normalizeLyricsMatch(raw: string): string {
+  return cleanMusicNoise(raw)
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^a-z0-9а-я]+/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function lyricsTokens(raw: string): string[] {
+  return normalizeLyricsMatch(raw)
+    .split(' ')
+    .filter((t) => t.length >= 2);
+}
+
 function scoreCandidate(
   item: LrcLibRecord,
   targetTitle: string,
@@ -152,18 +167,54 @@ function scoreCandidate(
     return -1000;
   }
 
-  const candTitle = (item.trackName ?? '').toLowerCase();
-  const candArtist = (item.artistName ?? '').toLowerCase();
-  const tTitle = targetTitle.toLowerCase();
-  const tArtist = targetArtist.toLowerCase();
+  const candTitle = normalizeLyricsMatch(item.trackName ?? '');
+  const candArtist = normalizeLyricsMatch(item.artistName ?? '');
+  const tTitle = normalizeLyricsMatch(targetTitle);
+  const tArtist = normalizeLyricsMatch(targetArtist);
 
-  if (tTitle && candTitle.includes(tTitle)) score += 30;
-  if (tTitle && tTitle.includes(candTitle) && candTitle.length >= 3) score += 20;
-  if (tArtist && (candArtist.includes(tArtist) || tArtist.includes(candArtist))) score += 25;
+  // Strict title verification: prevent unrelated songs from ever matching
+  if (tTitle) {
+    const tTokens = lyricsTokens(targetTitle);
+    const titleDirect =
+      candTitle === tTitle ||
+      candTitle.includes(tTitle) ||
+      (candTitle.length >= 3 && tTitle.includes(candTitle));
+    if (titleDirect) {
+      score += candTitle === tTitle ? 55 : 35;
+    } else if (tTokens.length > 0) {
+      const matched = tTokens.filter((tok) => candTitle.includes(tok)).length;
+      const ratio = matched / tTokens.length;
+      if (ratio < 0.6) {
+        return -1000;
+      }
+      score += Math.round(ratio * 35);
+    } else {
+      return -1000;
+    }
+  }
+
+  // Strict artist verification when artist is known
+  if (tArtist) {
+    const aTokens = lyricsTokens(targetArtist);
+    const artistHay = `${candArtist} ${candTitle}`;
+    const artistDirect =
+      candArtist === tArtist ||
+      candArtist.includes(tArtist) ||
+      (candArtist.length >= 3 && tArtist.includes(candArtist));
+    if (artistDirect) {
+      score += 40;
+    } else if (aTokens.length > 0) {
+      const matched = aTokens.filter((tok) => artistHay.includes(tok)).length;
+      if (matched === 0) {
+        return -1000;
+      }
+      score += Math.round((matched / aTokens.length) * 30);
+    }
+  }
 
   // Penalize remixes / karaoke / instrumental variants unless requested
-  if (/(remix|mix\)|club|slowed|reverb|sped up|nightcore|acoustic|live)/i.test(candTitle)) {
-    if (!/(remix|mix|slowed|reverb|acoustic|live)/i.test(tTitle)) {
+  if (/(remix|mix\)|club|slowed|reverb|sped up|nightcore|acoustic|live)/i.test(item.trackName ?? '')) {
+    if (!/(remix|mix|slowed|reverb|acoustic|live)/i.test(targetTitle)) {
       score -= 18;
     }
   }
@@ -224,8 +275,7 @@ export async function fetchSyncedLyrics(options: {
   if (searchArtist && searchTitle) {
     attempts.push({ track_name: searchTitle, artist_name: searchArtist });
     attempts.push({ q: `${searchArtist} ${searchTitle}` });
-  }
-  if (searchTitle) {
+  } else if (searchTitle) {
     attempts.push({ q: searchTitle });
   }
 
@@ -241,9 +291,11 @@ export async function fetchSyncedLyrics(options: {
           allCandidates.push(rec);
         }
       }
-      // Stop early once we have a high-confidence synced match
+      // Stop early once we have a verified, high-confidence synced match
       const hasGreatSynced = allCandidates.some((rec) => {
         if (!rec.syncedLyrics) return false;
+        const sc = scoreCandidate(rec, searchTitle, searchArtist, durationSec);
+        if (sc < 140) return false;
         if (!durationSec || !rec.duration) return true;
         return Math.abs(rec.duration - durationSec) <= 12;
       });
@@ -253,7 +305,12 @@ export async function fetchSyncedLyrics(options: {
     }
   }
 
-  if (allCandidates.length === 0) {
+  const validCandidates = allCandidates
+    .map((rec) => ({ rec, score: scoreCandidate(rec, searchTitle, searchArtist, durationSec) }))
+    .filter((entry) => entry.score >= 30)
+    .sort((a, b) => b.score - a.score);
+
+  if (validCandidates.length === 0) {
     const empty: TrackLyricsResponse = {
       found: false,
       synced: false,
@@ -265,13 +322,7 @@ export async function fetchSyncedLyrics(options: {
     return empty;
   }
 
-  allCandidates.sort(
-    (a, b) =>
-      scoreCandidate(b, searchTitle, searchArtist, durationSec) -
-      scoreCandidate(a, searchTitle, searchArtist, durationSec)
-  );
-
-  const best = allCandidates[0];
+  const best = validCandidates[0].rec;
   const syncedLines = best.syncedLyrics ? parseLrc(best.syncedLyrics) : [];
   const plainLines = best.plainLyrics ? parsePlainLyrics(best.plainLyrics) : [];
 

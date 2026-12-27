@@ -19,6 +19,7 @@
         "center": true,
         "resizable": true,
         "backgroundColor": "#0B0B0D",
+        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required",
         "url": "https://musicplayer-t6hz.onrender.com/"
       }
     ],

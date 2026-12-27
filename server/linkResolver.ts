@@ -504,8 +504,77 @@ export async function searchYouTubeFullTracks(
  * Finds primary + backup full-length YouTube video IDs for any song query
  * so tracks from Russian platforms / Spotify / Apple play in FULL (not 30s).
  */
+function normalizeForMatch(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/\[[^\]]*\]|\([^)]*(?:official|video|audio|lyrics|clip|клип|премьера|hd|4k|hq|feat\.?|ft\.?|prod\.?)[^)]*\)/gi, ' ')
+    .replace(/[^a-z0-9а-я]+/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractMatchTokens(raw: string): string[] {
+  const stopWords = new Set(['official', 'audio', 'video', 'music', 'lyrics', 'feat', 'ft', 'prod', 'hd', '4k', 'hq', 'the', 'and', 'with']);
+  return normalizeForMatch(raw)
+    .split(' ')
+    .filter((t) => t.length >= 2 && !stopWords.has(t));
+}
+
+function scoreYouTubeMatch(
+  cand: { title: string; artist: string },
+  expectedTitle?: string,
+  expectedArtist?: string
+): number {
+  const hay = normalizeForMatch(`${cand.title} ${cand.artist}`);
+  const titleNorm = expectedTitle ? normalizeForMatch(expectedTitle) : '';
+  const artistNorm = expectedArtist ? normalizeForMatch(expectedArtist) : '';
+
+  let score = 0;
+
+  if (titleNorm) {
+    const titleTokens = extractMatchTokens(expectedTitle!);
+    if (hay.includes(titleNorm)) {
+      score += 80;
+    } else if (titleTokens.length > 0) {
+      const matched = titleTokens.filter((t) => hay.includes(t)).length;
+      const ratio = matched / titleTokens.length;
+      if (ratio < 0.5) {
+        // Wrong song (e.g. "Скинни" instead of "Карри") -> reject!
+        return -1000;
+      }
+      score += Math.round(ratio * 60);
+    }
+  }
+
+  if (artistNorm) {
+    const artistTokens = extractMatchTokens(expectedArtist!);
+    if (hay.includes(artistNorm)) {
+      score += 40;
+    } else if (artistTokens.length > 0) {
+      const matched = artistTokens.filter((t) => hay.includes(t)).length;
+      if (matched === 0) {
+        score -= 35;
+      } else {
+        score += Math.round((matched / artistTokens.length) * 30);
+      }
+    }
+  }
+
+  const candTitleLower = cand.title.toLowerCase();
+  const expTitleLower = (expectedTitle ?? '').toLowerCase();
+  if (/(remix|slowed|reverb|sped up|nightcore|cover|karaoke|караоке|live|концерт|реакция|разбор)/i.test(candTitleLower)) {
+    if (!/(remix|slowed|reverb|sped up|nightcore|cover|karaoke|караоке|live)/i.test(expTitleLower)) {
+      score -= 25;
+    }
+  }
+
+  return score;
+}
+
 export async function findFullLengthYouTubeMatch(
-  query: string
+  query: string,
+  expected?: { title?: string; artist?: string }
 ): Promise<{
   videoId: string;
   fallbackVideoIds: string[];
@@ -517,16 +586,37 @@ export async function findFullLengthYouTubeMatch(
   const clean = query.trim();
   if (clean.length < 2) return null;
 
-  let candidates = await searchYouTubeFullTracks(`${clean} official audio`, 5);
+  let candidates = await searchYouTubeFullTracks(`${clean} official audio`, 6);
   if (candidates.length === 0) {
-    candidates = await searchYouTubeFullTracks(`${clean} песня`, 5);
+    candidates = await searchYouTubeFullTracks(`${clean} песня`, 6);
   }
   if (candidates.length === 0) {
-    candidates = await searchYouTubeFullTracks(clean, 5);
+    candidates = await searchYouTubeFullTracks(clean, 6);
   }
   if (candidates.length === 0) return null;
 
-  const [primary, ...backups] = candidates;
+  let ordered = candidates;
+  if (expected?.title || expected?.artist) {
+    const scored = candidates
+      .map((c) => ({ c, score: scoreYouTubeMatch(c, expected.title, expected.artist) }))
+      .filter((x) => x.score > -500)
+      .sort((a, b) => b.score - a.score);
+
+    // If first search ("official audio") had no matching song title, retry plain query once
+    if (scored.length === 0) {
+      const plainCandidates = await searchYouTubeFullTracks(clean, 6);
+      const plainScored = plainCandidates
+        .map((c) => ({ c, score: scoreYouTubeMatch(c, expected.title, expected.artist) }))
+        .filter((x) => x.score > -500)
+        .sort((a, b) => b.score - a.score);
+      if (plainScored.length === 0) return null;
+      ordered = plainScored.map((x) => x.c);
+    } else {
+      ordered = scored.map((x) => x.c);
+    }
+  }
+
+  const [primary, ...backups] = ordered;
   return {
     videoId: primary.videoId,
     fallbackVideoIds: backups.map((b) => b.videoId),

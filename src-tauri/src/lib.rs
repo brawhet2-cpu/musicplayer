@@ -134,7 +134,8 @@ async fn open_screen_window(
         .inner_size(1280.0, 720.0)
         .min_inner_size(800.0, 500.0)
         .resizable(true)
-        .focused(true);
+        .focused(true)
+        .additional_browser_args("--autoplay-policy=no-user-gesture-required");
 
     if let Some(ref mon) = target_monitor {
         let pos = mon.position();
