@@ -94,7 +94,29 @@ function loadYouTubeApi(): Promise<void> {
   return ytApiPromise;
 }
 
+function setScAutoPlay(embedUrl: string, autoPlay: boolean): string {
+  try {
+    const u = new URL(embedUrl);
+    u.searchParams.set('auto_play', autoPlay ? 'true' : 'false');
+    return u.toString();
+  } catch {
+    return embedUrl;
+  }
+}
+
+interface ScDeckSlotState {
+  trackId: string | null;
+  src: string | null;
+}
+
+interface ScDeckRuntime {
+  widget: ScWidgetInstance | null;
+  ready: boolean;
+  trackId: string | null;
+  durationSec: number;
+}
 let scApiPromise: Promise<void> | null = null;
+
 function loadSoundCloudApi(): Promise<void> {
   if (window.SC?.Widget) return Promise.resolve();
   if (scApiPromise) return scApiPromise;
@@ -253,6 +275,18 @@ export function useGaplessPlayer({
   const audioPreloadRef = useRef<HTMLAudioElement | null>(null);
   const scIframeRef = useRef<HTMLIFrameElement | null>(null);
   const scWidgetRef = useRef<ScWidgetInstance | null>(null);
+  const scDeckAIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const scDeckBIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [scDecks, setScDecks] = useState<Record<DeckKey, ScDeckSlotState>>({
+    A: { trackId: null, src: null },
+    B: { trackId: null, src: null },
+  });
+  const activeScDeckRef = useRef<DeckKey>('A');
+  const scDeckRuntimeRef = useRef<Record<DeckKey, ScDeckRuntime>>({
+    A: { widget: null, ready: false, trackId: null, durationSec: 0 },
+    B: { widget: null, ready: false, trackId: null, durationSec: 0 },
+  });
+  const scCrossfadeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const decksRef = useRef<Record<DeckKey, DeckSlot>>({
     A: { player: null, ready: false, videoId: null, trackId: null, warming: false, warmed: false, warmTimer: null },
@@ -1260,59 +1294,219 @@ export function useGaplessPlayer({
     };
   }, [cancelCrossfade]);
 
-  // 3. SoundCloud Widget Engine
+  // 3. Dual-Deck SoundCloud Widget Engine (Deck A + Deck B preloading & crossfade)
+  // 3a. Assign current & next SoundCloud tracks to Deck A / Deck B
   useEffect(() => {
     if (!enabled || !track || engineMode !== 'soundcloud' || !track.embedUrl) {
+      if (scCrossfadeTimerRef.current) {
+        clearInterval(scCrossfadeTimerRef.current);
+        scCrossfadeTimerRef.current = null;
+      }
       scWidgetRef.current = null;
+      setScDecks((prev) =>
+        prev.A.src || prev.B.src
+          ? { A: { trackId: null, src: null }, B: { trackId: null, src: null } }
+          : prev
+      );
       return;
     }
 
+    const curTrackId = track.id;
+    const curEmbed = track.embedUrl;
+    const nextScEmbed =
+      nextTrack &&
+      nextTrack.id !== curTrackId &&
+      nextTrack.provider === 'soundcloud' &&
+      !nextTrack.videoId &&
+      nextTrack.embedUrl &&
+      isSafeHttpUrl(nextTrack.embedUrl)
+        ? nextTrack.embedUrl
+        : null;
+    const nextScTrackId = nextScEmbed && nextTrack ? nextTrack.id : null;
+
+    setScDecks((prev) => {
+      // Check if curTrackId is already preloaded in A or B
+      let activeKey: DeckKey = activeScDeckRef.current;
+      if (prev.A.trackId === curTrackId) {
+        activeKey = 'A';
+      } else if (prev.B.trackId === curTrackId) {
+        activeKey = 'B';
+      }
+      activeScDeckRef.current = activeKey;
+      const standbyKey: DeckKey = activeKey === 'A' ? 'B' : 'A';
+
+      const nextA = { ...prev.A };
+      const nextB = { ...prev.B };
+      const activeSlot = activeKey === 'A' ? nextA : nextB;
+      const standbySlot = standbyKey === 'A' ? nextA : nextB;
+
+      if (activeSlot.trackId !== curTrackId) {
+        activeSlot.trackId = curTrackId;
+        activeSlot.src = setScAutoPlay(curEmbed, true);
+      }
+
+      if (nextScTrackId && nextScEmbed) {
+        if (standbySlot.trackId !== nextScTrackId) {
+          standbySlot.trackId = nextScTrackId;
+          standbySlot.src = setScAutoPlay(nextScEmbed, false);
+        }
+      } else if (standbySlot.trackId !== null && standbySlot.trackId !== curTrackId) {
+        standbySlot.trackId = null;
+        standbySlot.src = null;
+      }
+
+      if (
+        nextA.trackId === prev.A.trackId &&
+        nextA.src === prev.A.src &&
+        nextB.trackId === prev.B.trackId &&
+        nextB.src === prev.B.src
+      ) {
+        return prev;
+      }
+      return { A: nextA, B: nextB };
+    });
+  }, [enabled, track?.id, track?.embedUrl, nextTrack?.id, nextTrack?.embedUrl, nextTrack?.provider, nextTrack?.videoId, engineMode]);
+
+  // 3b. Bind Standby SoundCloud Deck for background preloading
+  const standbyScKey: DeckKey = activeScDeckRef.current === 'A' ? 'B' : 'A';
+  const standbyScSlot = scDecks[standbyScKey];
+  useEffect(() => {
+    if (!enabled || engineMode !== 'soundcloud' || !standbyScSlot.trackId || !standbyScSlot.src) {
+      return;
+    }
+    const deckKey = standbyScKey;
+    const preTrackId = standbyScSlot.trackId;
     let cancelled = false;
-    let pollInterval: ReturnType<typeof setInterval> | null = null;
-    const activeTrackId = track.id;
+
+    scDeckRuntimeRef.current[deckKey] = {
+      widget: null,
+      ready: false,
+      trackId: preTrackId,
+      durationSec: 0,
+    };
+
+    const iframeEl = deckKey === 'A' ? scDeckAIframeRef.current : scDeckBIframeRef.current;
+    if (!iframeEl) return;
 
     loadSoundCloudApi().then(() => {
-      if (cancelled || !scIframeRef.current || !window.SC?.Widget) return;
-      const widget = window.SC.Widget(scIframeRef.current);
-      scWidgetRef.current = widget;
+      const currentIframe = deckKey === 'A' ? scDeckAIframeRef.current : scDeckBIframeRef.current;
+      if (cancelled || !currentIframe || !window.SC?.Widget) return;
+      const widget = window.SC.Widget(currentIframe);
+      scDeckRuntimeRef.current[deckKey].widget = widget;
 
       widget.bind(window.SC.Widget.Events.READY, () => {
         if (cancelled) return;
-        widget.setVolume(mutedRef.current ? 0 : volumeRef.current);
+        widget.setVolume(0);
+        widget.pause();
         widget.getDuration((ms) => {
-          if (cancelled || activeTrackId !== latestTrackRef.current?.id || !Number.isFinite(ms)) return;
-          const sec = ms / 1000;
-          if (sec > 0 && sec <= 35 && !searchedExtraBackupsRef.current) {
-            searchedExtraBackupsRef.current = true;
-            widget.pause();
-            setSearchingBackup(true);
-            const q = `${track.artist && track.artist !== 'SoundCloud' ? track.artist : ''} ${track.title}`.trim();
-            searchTracks(q, 'youtube')
-              .then(({ tracks }) => {
-                if (cancelled) return;
-                const fullIds = tracks.map((t) => t.videoId).filter((id): id is string => Boolean(id));
-                if (fullIds.length > 0) {
-                  setVideoCandidateState({ trackId: activeTrackId, list: fullIds, idx: 0 });
-                } else {
-                  if (isValidDuration(sec)) setDuration(sec);
-                  widget.play();
-                }
-              })
-              .catch(() => {
-                if (!cancelled) {
-                  if (isValidDuration(sec)) setDuration(sec);
-                  widget.play();
-                }
-              })
-              .finally(() => {
-                if (!cancelled) setSearchingBackup(false);
-              });
-            return;
-          }
-          if (isValidDuration(sec)) setDuration(sec);
-          widget.play();
+          if (cancelled) return;
+          const sec = Number.isFinite(ms) ? ms / 1000 : 0;
+          scDeckRuntimeRef.current[deckKey].durationSec = sec;
+          scDeckRuntimeRef.current[deckKey].ready = true;
+          setPreloadedTrackId(preTrackId);
         });
       });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, engineMode, standbyScKey, standbyScSlot.trackId, standbyScSlot.src]);
+
+  // 3c. Bind Active SoundCloud Deck + Seamless Crossfade into Standby Deck
+  const activeScKey: DeckKey = activeScDeckRef.current;
+  const activeScSlot = scDecks[activeScKey];
+  useEffect(() => {
+    if (
+      !enabled ||
+      !track ||
+      engineMode !== 'soundcloud' ||
+      !activeScSlot.trackId ||
+      activeScSlot.trackId !== track.id ||
+      !activeScSlot.src
+    ) {
+      return;
+    }
+
+    const deckKey = activeScKey;
+    const otherKey: DeckKey = deckKey === 'A' ? 'B' : 'A';
+    const activeTrackId = track.id;
+    let cancelled = false;
+    let pollInterval: ReturnType<typeof setInterval> | null = null;
+    let scCrossfadeStarted = false;
+
+    const activateReadyWidget = (widget: ScWidgetInstance) => {
+      if (cancelled) return;
+      scWidgetRef.current = widget;
+      scDeckRuntimeRef.current[deckKey].widget = widget;
+      scDeckRuntimeRef.current[deckKey].ready = true;
+      scDeckRuntimeRef.current[deckKey].trackId = activeTrackId;
+
+      widget.setVolume(mutedRef.current ? 0 : volumeRef.current);
+      widget.getDuration((ms) => {
+        if (cancelled || activeTrackId !== latestTrackRef.current?.id || !Number.isFinite(ms)) return;
+        const sec = ms / 1000;
+        scDeckRuntimeRef.current[deckKey].durationSec = sec;
+        if (sec > 0 && sec <= 35 && !searchedExtraBackupsRef.current) {
+          searchedExtraBackupsRef.current = true;
+          widget.pause();
+          setSearchingBackup(true);
+          const q = `${track.artist && track.artist !== 'SoundCloud' ? track.artist : ''} ${track.title}`.trim();
+          searchTracks(q, 'youtube')
+            .then(({ tracks }) => {
+              if (cancelled) return;
+              const fullIds = tracks.map((t) => t.videoId).filter((id): id is string => Boolean(id));
+              if (fullIds.length > 0) {
+                setVideoCandidateState({ trackId: activeTrackId, list: fullIds, idx: 0 });
+              } else {
+                if (isValidDuration(sec)) setDuration(sec);
+                widget.play();
+              }
+            })
+            .catch(() => {
+              if (!cancelled) {
+                if (isValidDuration(sec)) setDuration(sec);
+                widget.play();
+              }
+            })
+            .finally(() => {
+              if (!cancelled) setSearchingBackup(false);
+            });
+          return;
+        }
+        if (isValidDuration(sec)) setDuration(sec);
+        widget.play();
+      });
+    };
+
+    loadSoundCloudApi().then(() => {
+      const iframeEl = deckKey === 'A' ? scDeckAIframeRef.current : scDeckBIframeRef.current;
+      if (cancelled || !iframeEl || !window.SC?.Widget) return;
+
+      const existingRt = scDeckRuntimeRef.current[deckKey];
+      const alreadyReady = Boolean(existingRt.ready && existingRt.trackId === activeTrackId && existingRt.widget);
+      const widget = alreadyReady && existingRt.widget ? existingRt.widget : window.SC.Widget(iframeEl);
+      scWidgetRef.current = widget;
+      scDeckRuntimeRef.current[deckKey].widget = widget;
+
+      // Ensure standby deck isn't audibly playing if we switched manually
+      const otherRt = scDeckRuntimeRef.current[otherKey];
+      if (otherRt.widget && otherRt.trackId !== activeTrackId) {
+        try {
+          otherRt.widget.setVolume(0);
+          otherRt.widget.pause();
+        } catch {
+          // ignore
+        }
+      }
+
+      if (alreadyReady) {
+        activateReadyWidget(widget);
+      } else {
+        widget.bind(window.SC.Widget.Events.READY, () => {
+          activateReadyWidget(widget);
+        });
+      }
 
       widget.bind(window.SC.Widget.Events.PLAY, () => {
         if (!cancelled) {
@@ -1322,13 +1516,13 @@ export function useGaplessPlayer({
         }
       });
       widget.bind(window.SC.Widget.Events.PAUSE, () => {
-        if (!cancelled) {
+        if (!cancelled && !scCrossfadeStarted) {
           setIsPlaying(false);
           setIsBuffering(false);
         }
       });
       widget.bind(window.SC.Widget.Events.FINISH, () => {
-        if (!cancelled) {
+        if (!cancelled && !scCrossfadeStarted) {
           setIsPlaying(false);
           handleEngineFinished(activeTrackId);
         }
@@ -1338,12 +1532,82 @@ export function useGaplessPlayer({
         if (cancelled || !scWidgetRef.current || activeTrackId !== latestTrackRef.current?.id) return;
         scWidgetRef.current.getPosition((ms) => {
           if (
-            !cancelled &&
-            activeTrackId === latestTrackRef.current?.id &&
-            Number.isFinite(ms) &&
-            ms >= 0
+            cancelled ||
+            activeTrackId !== latestTrackRef.current?.id ||
+            !Number.isFinite(ms) ||
+            ms < 0
           ) {
-            setCurrentTime(ms / 1000);
+            return;
+          }
+          const posSec = ms / 1000;
+          setCurrentTime(posSec);
+
+          // Check seamless SC -> SC crossfade into preloaded standby deck
+          const next = nextTrackRef.current;
+          const standbyRt = scDeckRuntimeRef.current[otherKey];
+          const dur =
+            scDeckRuntimeRef.current[deckKey].durationSec ||
+            parseDurationTextSec(latestTrackRef.current?.durationText);
+          if (
+            !scCrossfadeStarted &&
+            !repeatOneRef.current &&
+            next &&
+            standbyRt.ready &&
+            standbyRt.widget &&
+            standbyRt.trackId === next.id &&
+            isValidDuration(dur) &&
+            dur > 12 &&
+            posSec > 2
+          ) {
+            const remaining = dur - posSec;
+            const cf = crossfadeRef.current;
+            const triggerSec = cf.enabled ? Math.max(2, Math.min(cf.durationSec, dur * 0.25)) : 0.45;
+            if (remaining <= triggerSec && remaining > 0.05) {
+              scCrossfadeStarted = true;
+              const durationMs = cf.enabled ? Math.round(Math.min(triggerSec, remaining) * 1000) : 250;
+              const startedAt = Date.now();
+              const incoming = standbyRt.widget;
+              const outgoing = widget;
+
+              try {
+                incoming.setVolume(cf.enabled ? 1 : mutedRef.current ? 0 : volumeRef.current);
+                incoming.seekTo(0);
+                incoming.play();
+              } catch {
+                // ignore
+              }
+              setIsCrossfading(cf.enabled);
+
+              if (scCrossfadeTimerRef.current) clearInterval(scCrossfadeTimerRef.current);
+              scCrossfadeTimerRef.current = setInterval(() => {
+                const p = Math.min(1, (Date.now() - startedAt) / Math.max(150, durationMs));
+                const maxVol = mutedRef.current ? 0 : volumeRef.current;
+                try {
+                  outgoing.setVolume(Math.max(0, Math.round(maxVol * Math.cos(p * Math.PI * 0.5))));
+                  incoming.setVolume(Math.min(100, Math.round(maxVol * Math.sin(p * Math.PI * 0.5))));
+                } catch {
+                  // ignore
+                }
+                if (p >= 1) {
+                  if (scCrossfadeTimerRef.current) {
+                    clearInterval(scCrossfadeTimerRef.current);
+                    scCrossfadeTimerRef.current = null;
+                  }
+                  setIsCrossfading(false);
+                  try {
+                    outgoing.setVolume(0);
+                    outgoing.pause();
+                  } catch {
+                    // ignore
+                  }
+                  activeScDeckRef.current = otherKey;
+                  scWidgetRef.current = incoming;
+                  seamlesslyPlayingTrackIdRef.current = next.id;
+                  endedTriggeredForRef.current = activeTrackId;
+                  onEndedRef.current(activeTrackId);
+                }
+              }, 60);
+            }
           }
         });
       }, 200);
@@ -1352,19 +1616,23 @@ export function useGaplessPlayer({
     return () => {
       cancelled = true;
       if (pollInterval) clearInterval(pollInterval);
-      if (scWidgetRef.current && window.SC?.Widget) {
+      if (scCrossfadeTimerRef.current) {
+        clearInterval(scCrossfadeTimerRef.current);
+        scCrossfadeTimerRef.current = null;
+      }
+      const rt = scDeckRuntimeRef.current[deckKey];
+      if (rt.widget && window.SC?.Widget) {
         try {
-          scWidgetRef.current.unbind(window.SC.Widget.Events.READY);
-          scWidgetRef.current.unbind(window.SC.Widget.Events.PLAY);
-          scWidgetRef.current.unbind(window.SC.Widget.Events.PAUSE);
-          scWidgetRef.current.unbind(window.SC.Widget.Events.FINISH);
+          rt.widget.unbind(window.SC.Widget.Events.READY);
+          rt.widget.unbind(window.SC.Widget.Events.PLAY);
+          rt.widget.unbind(window.SC.Widget.Events.PAUSE);
+          rt.widget.unbind(window.SC.Widget.Events.FINISH);
         } catch {
           // ignore
         }
-        scWidgetRef.current = null;
       }
     };
-  }, [enabled, track?.id, track?.embedUrl, engineMode, handleEngineFinished]);
+  }, [enabled, track?.id, activeScKey, activeScSlot.trackId, activeScSlot.src, engineMode, handleEngineFinished]);
 
   // 4. Direct HTML5 Audio Engine + Crossfade Ramp Support
   useEffect(() => {
@@ -1835,6 +2103,9 @@ export function useGaplessPlayer({
     audioRef,
     audioPreloadRef,
     scIframeRef,
+    scDeckAIframeRef,
+    scDeckBIframeRef,
+    scDecks,
 
     // Setters & controls
     setVolume,

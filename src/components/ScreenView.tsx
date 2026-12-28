@@ -1092,11 +1092,28 @@ export function ScreenView({
         />
       ) : null}
 
-      {player.engineMode === 'soundcloud' && track?.embedUrl && isSafeHttpUrl(track.embedUrl) ? (
+      {player.engineMode === 'soundcloud' &&
+      player.scDecks.A.src &&
+      isSafeHttpUrl(player.scDecks.A.src) ? (
         <iframe
-          ref={player.scIframeRef}
-          title={track.title}
-          src={track.embedUrl}
+          key={`sc-a-${player.scDecks.A.trackId}-${player.scDecks.A.src}`}
+          ref={player.scDeckAIframeRef}
+          title="SoundCloud Deck A"
+          src={player.scDecks.A.src}
+          width="320"
+          height="166"
+          allow="autoplay"
+          className="fixed -left-[9999px] top-0 w-[320px] h-[166px] pointer-events-none border-0"
+        />
+      ) : null}
+      {player.engineMode === 'soundcloud' &&
+      player.scDecks.B.src &&
+      isSafeHttpUrl(player.scDecks.B.src) ? (
+        <iframe
+          key={`sc-b-${player.scDecks.B.trackId}-${player.scDecks.B.src}`}
+          ref={player.scDeckBIframeRef}
+          title="SoundCloud Deck B"
+          src={player.scDecks.B.src}
           width="320"
           height="166"
           allow="autoplay"

@@ -345,12 +345,27 @@ export function HostPlayer({
         ) : null}
 
         {localPlayer.engineMode === 'soundcloud' &&
-        track?.embedUrl &&
-        isSafeHttpUrl(track.embedUrl) ? (
+        localPlayer.scDecks.A.src &&
+        isSafeHttpUrl(localPlayer.scDecks.A.src) ? (
           <iframe
-            ref={localPlayer.scIframeRef}
-            title={track.title}
-            src={track.embedUrl}
+            key={`sc-a-${localPlayer.scDecks.A.trackId}-${localPlayer.scDecks.A.src}`}
+            ref={localPlayer.scDeckAIframeRef}
+            title="SoundCloud Deck A"
+            src={localPlayer.scDecks.A.src}
+            width="320"
+            height="166"
+            allow="autoplay"
+            className="fixed -left-[9999px] top-0 w-[320px] h-[166px] pointer-events-none border-0"
+          />
+        ) : null}
+        {localPlayer.engineMode === 'soundcloud' &&
+        localPlayer.scDecks.B.src &&
+        isSafeHttpUrl(localPlayer.scDecks.B.src) ? (
+          <iframe
+            key={`sc-b-${localPlayer.scDecks.B.trackId}-${localPlayer.scDecks.B.src}`}
+            ref={localPlayer.scDeckBIframeRef}
+            title="SoundCloud Deck B"
+            src={localPlayer.scDecks.B.src}
             width="320"
             height="166"
             allow="autoplay"
