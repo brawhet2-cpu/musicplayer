@@ -354,8 +354,8 @@ export function ScreenEffectsCanvas({
       const rect = canvas.getBoundingClientRect();
       width = Math.max(1, Math.round(rect.width));
       height = Math.max(1, Math.round(rect.height));
-      // Strictly cap DPR at 1.25 to keep GPU fill-rate ultra-low on 4K TVs & Retina displays
-      dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+      // Strictly cap DPR at 1.0 for ambient particle canvas to slash GPU fill-rate on laptops & 4K TVs
+      dpr = 1;
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -432,8 +432,8 @@ export function ScreenEffectsCanvas({
       return sprite;
     };
 
-    // Smooth ~40fps ceiling keeps ambient particles fluid while slashing CPU/GPU usage
-    const MIN_FRAME_MS = compact ? 32 : 24;
+    // Smooth ~30fps ceiling keeps ambient particles fluid while slashing CPU/GPU usage
+    const MIN_FRAME_MS = compact ? 42 : 33;
 
     const drawFrame = (dt: number) => {
       const cfg = configRef.current;

@@ -176,8 +176,8 @@ export function useBeatPulse({
       rafId = requestAnimationFrame(tick);
 
       if (document.hidden) return;
-      // Cap updates at ~30fps (~33ms) for buttery visuals with minimal browser overhead
-      if (nowMs - lastFrameMs < 32) return;
+      // Cap updates at ~24fps (~42ms) to avoid excessive style recalcs on integrated laptop GPUs
+      if (nowMs - lastFrameMs < 42) return;
       lastFrameMs = nowMs;
 
       const targetEl = rootRef.current;

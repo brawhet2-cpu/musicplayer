@@ -1128,7 +1128,7 @@ export function ScreenView({
       room.skipVote.required > 0 &&
       (room.skipVote.votes > 0 || room.skipVote.triggeredAt) ? (
         <div
-          className="fixed top-4 left-4 z-30 flex items-center gap-2.5 px-3.5 py-2 rounded-full border backdrop-blur-md shadow-lg"
+          className="fixed top-4 left-4 z-30 flex items-center gap-2.5 px-3.5 py-2 rounded-full border shadow-lg"
           style={{
             backgroundColor: 'rgba(11, 11, 13, 0.78)',
             borderColor: room.skipVote.triggeredAt ? globalTheme.accent : 'rgba(245, 245, 247, 0.16)',
@@ -1168,7 +1168,7 @@ export function ScreenView({
                   exit={{ opacity: 0 }}
                   transition={{ duration: 2.9, ease: [0.22, 1, 0.36, 1] }}
                   style={{ left: `${leftPct}%` }}
-                  className="absolute bottom-6 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0B0B0D]/75 border border-[#F5F5F7]/[0.14] backdrop-blur-md shadow-lg"
+                  className="absolute bottom-6 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0B0B0D]/90 border border-[#F5F5F7]/[0.14] shadow-lg"
                 >
                   <span className="text-xl leading-none">{rx.emoji}</span>
                   {rx.senderName ? (
@@ -1200,7 +1200,7 @@ export function ScreenView({
             className="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-30 max-w-[92vw]"
           >
             <div
-              className="flex items-center gap-3 px-4 py-2.5 rounded-full border backdrop-blur-md shadow-2xl"
+              className="flex items-center gap-3 px-4 py-2.5 rounded-full border shadow-2xl"
               style={{
                 backgroundColor: 'rgba(11, 11, 13, 0.86)',
                 borderColor: globalTheme.accent,
@@ -1247,7 +1247,7 @@ export function ScreenView({
                 ? beatPulse.liveMicError
                 : 'Живой бит через микрофон'
             }
-            className={`inline-flex items-center justify-center w-9 h-9 rounded-full border backdrop-blur-md transition-colors ${
+            className={`inline-flex items-center justify-center w-9 h-9 rounded-full border transition-colors ${
               beatPulse.liveMicStatus === 'active'
                 ? 'border-[#F5F5F7]/55 bg-[#F5F5F7]/20 text-[#FFFFFF]'
                 : beatPulse.liveMicStatus === 'error'
@@ -1268,7 +1268,7 @@ export function ScreenView({
           onClick={toggleBrowserFullscreen}
           aria-label={isBrowserFullscreen ? 'Обычный вид' : 'На весь экран'}
           title={isBrowserFullscreen ? 'Обычный вид' : 'На весь экран'}
-          className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#0B0B0D]/70 hover:bg-[#1C1C20]/90 border border-[#F5F5F7]/[0.12] text-[#F5F5F7]/85 backdrop-blur-md transition-colors"
+          className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#0B0B0D]/90 hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.12] text-[#F5F5F7]/85 transition-colors"
         >
           {isBrowserFullscreen ? (
             <Minimize className="w-4 h-4" strokeWidth={1.5} />
@@ -1282,7 +1282,7 @@ export function ScreenView({
           onClick={onLeaveScreen}
           aria-label="Выйти из режима экрана"
           title="Выйти"
-          className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#0B0B0D]/70 hover:bg-[#1C1C20]/90 border border-[#F5F5F7]/[0.12] text-[#A6A6AE] hover:text-[#F5F5F7] backdrop-blur-md transition-colors"
+          className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#0B0B0D]/90 hover:bg-[#1C1C20] border border-[#F5F5F7]/[0.12] text-[#A6A6AE] hover:text-[#F5F5F7] transition-colors"
         >
           <LogOut className="w-4 h-4" strokeWidth={1.5} />
         </button>

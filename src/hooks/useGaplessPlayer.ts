@@ -1135,12 +1135,13 @@ export function useGaplessPlayer({
         // Only update displayed time/duration once the active video has actually loaded (playing/paused/buffering/ended)
         if (st === 1 || st === 2 || st === 3 || st === 0) {
           if (isValidDuration(dur)) {
-            setDuration(dur);
+            setDuration((prev) => (Math.abs(prev - dur) >= 0.5 ? dur : prev));
             if (Number.isFinite(ct) && ct >= 0) {
-              setCurrentTime(Math.min(ct, dur));
+              const clamped = Math.min(ct, dur);
+              setCurrentTime((prev) => (Math.abs(prev - clamped) >= 0.25 ? clamped : prev));
             }
           } else if (Number.isFinite(ct) && ct >= 0 && st === 1) {
-            setCurrentTime(ct);
+            setCurrentTime((prev) => (Math.abs(prev - ct) >= 0.25 ? ct : prev));
           }
         }
 
@@ -1919,13 +1920,17 @@ export function useGaplessPlayer({
     }
   }, [enabled, track?.id, isPlaying, isBuffering, volume, muted, preloadedTrackId, isCrossfading, autoplayBlocked]);
 
+  const lastSentTelemetryKeyRef = useRef<string>('');
   useEffect(() => {
     if (!enabled) return;
     const timer = setInterval(() => {
-      if (telemetrySnapshotRef.current && onTelemetryRef.current) {
-        onTelemetryRef.current(telemetrySnapshotRef.current);
-      }
-    }, 500);
+      const snap = telemetrySnapshotRef.current;
+      if (!snap || !onTelemetryRef.current) return;
+      const key = `${snap.trackId}|${snap.isPlaying}|${snap.isBuffering}|${Math.round(snap.currentTime * 2)}|${Math.round(snap.duration)}|${snap.volume}|${snap.muted}|${snap.isCrossfading}`;
+      if (key === lastSentTelemetryKeyRef.current) return;
+      lastSentTelemetryKeyRef.current = key;
+      onTelemetryRef.current(snap);
+    }, 800);
     return () => clearInterval(timer);
   }, [enabled]);
 

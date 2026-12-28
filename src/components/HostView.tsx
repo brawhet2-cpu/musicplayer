@@ -727,7 +727,7 @@ export function HostView({
       ) : null}
 
       {/* Top Navigation Bar: 5 Clearly Separated Group Buttons */}
-      <header className="sticky top-0 z-30 bg-[#0B0B0D]/90 backdrop-blur-md border-b border-[#F5F5F7]/[0.08]">
+      <header className="sticky top-0 z-30 bg-[#0B0B0D]/95 border-b border-[#F5F5F7]/[0.08]">
         <div className="max-w-[1680px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           {/* Left: Brand + Inline Room Name & Status */}
           <div className="flex items-center gap-3 min-w-0 shrink-0">
@@ -2284,11 +2284,10 @@ function ModerationRow({
 
   return (
     <motion.li
-      layout
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      exit={{ opacity: 0, y: -6 }}
+      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
       className="px-5 py-4 hover:bg-[#1C1C20]/30 transition-colors duration-150"
     >
       <div className="flex flex-col lg:flex-row lg:items-center gap-4">

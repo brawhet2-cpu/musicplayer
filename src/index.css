@@ -143,9 +143,8 @@
   width: min(74vw, 860px);
   height: min(74vw, 860px);
   border-radius: 9999px;
-  background: radial-gradient(circle at center, var(--ambient-primary) 0%, transparent 64%);
-  filter: blur(64px);
-  opacity: 0.28;
+  background: radial-gradient(circle at center, var(--ambient-primary) 0%, transparent 70%);
+  opacity: 0.26;
   will-change: transform;
   animation: clubAmbientDriftA 22s ease-in-out infinite;
 }
@@ -157,9 +156,8 @@
   width: min(68vw, 760px);
   height: min(68vw, 760px);
   border-radius: 9999px;
-  background: radial-gradient(circle at center, var(--ambient-secondary) 0%, transparent 66%);
-  filter: blur(64px);
-  opacity: 0.24;
+  background: radial-gradient(circle at center, var(--ambient-secondary) 0%, transparent 70%);
+  opacity: 0.22;
   will-change: transform;
   animation: clubAmbientDriftB 28s ease-in-out infinite;
 }
