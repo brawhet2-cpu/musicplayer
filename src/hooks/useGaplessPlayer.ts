@@ -198,6 +198,7 @@ function isYtSlotAlive(slot: DeckSlot, mountEl: HTMLDivElement | null): boolean 
     if (iframe) {
       if (!iframe.isConnected) return false;
       if (mountEl && !mountEl.contains(iframe)) return false;
+      if (!iframe.src || !iframe.src.includes('youtube.com/embed')) return false;
     }
     return true;
   } catch {
@@ -834,21 +835,20 @@ export function useGaplessPlayer({
               e.target.setVolume(volumeRef.current);
               if (mutedRef.current) e.target.mute();
               else e.target.unMute();
-              if (autoplay) {
-                e.target.playVideo();
-                setTimeout(() => {
-                  if (activeDeckRef.current !== deckKey || !enabledRef.current) return;
-                  try {
-                    const st = e.target.getPlayerState();
-                    if (st !== 1 && st !== 3) {
-                      setIsBuffering(false);
-                      setAutoplayBlocked(true);
-                    }
-                  } catch {
-                    // ignore
+              // Always play if this deck is currently active (even if it started loading as standby!)
+              e.target.playVideo();
+              setTimeout(() => {
+                if (activeDeckRef.current !== deckKey || !enabledRef.current) return;
+                try {
+                  const st = e.target.getPlayerState();
+                  if (st !== 1 && st !== 3) {
+                    setIsBuffering(false);
+                    setAutoplayBlocked(true);
                   }
-                }, 1800);
-              }
+                } catch {
+                  // ignore
+                }
+              }, 2200);
             } else {
               // Standby deck: warm buffer silently at volume 0
               slot.warming = true;
@@ -1026,7 +1026,7 @@ export function useGaplessPlayer({
     const otherMount = otherKey === 'A' ? deckAMountRef.current : deckBMountRef.current;
 
     // GAPLESS INSTANT SWAP: standby deck already warm-preloaded this exact videoId (e.g. Moderator clicked Next)!
-    if (isYtSlotAlive(otherSlot, otherMount) && otherSlot.videoId === activeVideoId) {
+    if (isYtSlotAlive(otherSlot, otherMount) && otherSlot.videoId === activeVideoId && otherSlot.warmed) {
       if (otherSlot.warmTimer) {
         clearTimeout(otherSlot.warmTimer);
         otherSlot.warmTimer = null;
@@ -1055,10 +1055,24 @@ export function useGaplessPlayer({
         } catch {
           pos = 0;
         }
-        if (!otherSlot.warmed || pos > 0.6) {
+        if (pos > 0.6) {
           otherSlot.player!.seekTo(0, true);
         }
         otherSlot.player!.playVideo();
+        // Watchdog: if swapped deck didn't start playing within 2.5s, force loadVideoById
+        const swappedTrackId = track.id;
+        const swappedVideoId = activeVideoId;
+        setTimeout(() => {
+          if (activeDeckRef.current !== otherKey || latestTrackRef.current?.id !== swappedTrackId) return;
+          try {
+            const st = otherSlot.player?.getPlayerState();
+            if (st !== 1 && st !== 3) {
+              otherSlot.player?.loadVideoById(swappedVideoId, 0);
+            }
+          } catch {
+            // ignore
+          }
+        }, 2500);
       } catch {
         otherSlot.player!.loadVideoById(activeVideoId, 0);
       }
@@ -1437,16 +1451,15 @@ export function useGaplessPlayer({
     const activeTrackId = track.id;
     let cancelled = false;
     let pollInterval: ReturnType<typeof setInterval> | null = null;
-    let readyFallbackTimer: ReturnType<typeof setTimeout> | null = null;
-    let activatedOnce = false;
+    let playRetryTimer: ReturnType<typeof setTimeout> | null = null;
+    let isPlayingNow = false;
     let scCrossfadeStarted = false;
 
     const activateReadyWidget = (widget: ScWidgetInstance) => {
-      if (cancelled || activatedOnce) return;
-      activatedOnce = true;
-      if (readyFallbackTimer) {
-        clearTimeout(readyFallbackTimer);
-        readyFallbackTimer = null;
+      if (cancelled) return;
+      if (playRetryTimer) {
+        clearTimeout(playRetryTimer);
+        playRetryTimer = null;
       }
       scWidgetRef.current = widget;
       scDeckRuntimeRef.current[deckKey].widget = widget;
@@ -1519,16 +1532,22 @@ export function useGaplessPlayer({
         widget.bind(window.SC.Widget.Events.READY, () => {
           activateReadyWidget(widget);
         });
-        // Safety fallback in case READY fired before bind() completed
-        readyFallbackTimer = setTimeout(() => {
-          if (!cancelled && !activatedOnce) {
-            activateReadyWidget(widget);
+        // Gentle retry if READY fired before bind() — NEVER blocks real READY event!
+        playRetryTimer = setTimeout(() => {
+          if (!cancelled && !isPlayingNow) {
+            try {
+              widget.setVolume(mutedRef.current ? 0 : volumeRef.current);
+              widget.play();
+            } catch {
+              // ignore
+            }
           }
-        }, 1600);
+        }, 4500);
       }
 
       widget.bind(window.SC.Widget.Events.PLAY, () => {
         if (!cancelled) {
+          isPlayingNow = true;
           setIsPlaying(true);
           setIsBuffering(false);
           setAutoplayBlocked(false);
@@ -1636,7 +1655,7 @@ export function useGaplessPlayer({
     return () => {
       cancelled = true;
       if (pollInterval) clearInterval(pollInterval);
-      if (readyFallbackTimer) clearTimeout(readyFallbackTimer);
+      if (playRetryTimer) clearTimeout(playRetryTimer);
       if (scCrossfadeTimerRef.current) {
         clearInterval(scCrossfadeTimerRef.current);
         scCrossfadeTimerRef.current = null;
