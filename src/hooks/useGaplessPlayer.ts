@@ -925,6 +925,8 @@ export function useGaplessPlayer({
           onError: () => {
             if (!enabledRef.current || activeDeckRef.current !== deckKey) return;
             setIsPlaying(false);
+            // Force fresh YT.Player on next candidate (loadVideoById on an Error-150 iframe can stay stuck)
+            slot.ready = false;
             const curTrack = latestTrackRef.current;
             const st = candidateStateRef.current;
             const list = st.trackId === curTrack?.id ? st.list : curTrack?.videoId ? [curTrack.videoId] : [];
@@ -1385,7 +1387,7 @@ export function useGaplessPlayer({
     });
   }, [enabled, track?.id, track?.embedUrl, nextTrack?.id, nextTrack?.embedUrl, nextTrack?.provider, nextTrack?.videoId, engineMode, isPlaying]);
 
-  // 3b. Bind Standby SoundCloud Deck for background preloading
+  // 3b. Bind Standby SoundCloud Deck for REAL silent audio warm-buffering
   const standbyScKey: DeckKey = activeScDeck === 'A' ? 'B' : 'A';
   const standbyScSlot = scDecks[standbyScKey];
   useEffect(() => {
@@ -1395,6 +1397,9 @@ export function useGaplessPlayer({
     const deckKey = standbyScKey;
     const preTrackId = standbyScSlot.trackId;
     let cancelled = false;
+    let warmDone = false;
+    let warmTimer: ReturnType<typeof setTimeout> | null = null;
+    let boundWidget: ScWidgetInstance | null = null;
 
     scDeckRuntimeRef.current[deckKey] = {
       widget: null,
@@ -1410,24 +1415,66 @@ export function useGaplessPlayer({
       const currentIframe = deckKey === 'A' ? scDeckAIframeRef.current : scDeckBIframeRef.current;
       if (cancelled || !currentIframe || !window.SC?.Widget) return;
       const widget = window.SC.Widget(currentIframe);
+      boundWidget = widget;
       scDeckRuntimeRef.current[deckKey].widget = widget;
 
-      widget.bind(window.SC.Widget.Events.READY, () => {
-        if (cancelled) return;
-        widget.setVolume(0);
-        widget.pause();
+      const finishWarmup = () => {
+        if (cancelled || warmDone) return;
+        // If this deck was already promoted to active before warmup finished, do NOT pause it!
+        if (activeScDeckRef.current === deckKey) return;
+        warmDone = true;
+        try {
+          widget.setVolume(0);
+          widget.pause();
+          widget.seekTo(0);
+          widget.unbind(window.SC!.Widget.Events.PLAY);
+        } catch {
+          // ignore
+        }
         scDeckRuntimeRef.current[deckKey].ready = true;
         setPreloadedTrackId(preTrackId);
+      };
+
+      widget.bind(window.SC.Widget.Events.PLAY, () => {
+        if (cancelled || warmDone || activeScDeckRef.current === deckKey) return;
+        try {
+          widget.setVolume(0);
+        } catch {
+          // ignore
+        }
+        // Let 320ms of real audio buffer into RAM, then park cleanly at 0:00
+        if (warmTimer) clearTimeout(warmTimer);
+        warmTimer = setTimeout(finishWarmup, 320);
+      });
+
+      widget.bind(window.SC.Widget.Events.READY, () => {
+        if (cancelled || activeScDeckRef.current === deckKey) return;
         widget.getDuration((ms) => {
           if (cancelled) return;
           const sec = Number.isFinite(ms) ? ms / 1000 : 0;
           scDeckRuntimeRef.current[deckKey].durationSec = sec;
         });
+        // Trigger real silent HLS/MP3 buffering at volume 0 (SoundCloud does NOT fetch audio on READY alone!)
+        try {
+          widget.setVolume(0);
+          widget.play();
+        } catch {
+          // ignore
+        }
       });
     });
 
     return () => {
       cancelled = true;
+      if (warmTimer) clearTimeout(warmTimer);
+      if (boundWidget && window.SC?.Widget) {
+        try {
+          boundWidget.unbind(window.SC.Widget.Events.READY);
+          boundWidget.unbind(window.SC.Widget.Events.PLAY);
+        } catch {
+          // ignore
+        }
+      }
     };
   }, [enabled, engineMode, standbyScKey, standbyScSlot.trackId, standbyScSlot.src]);
 
