@@ -281,6 +281,7 @@ export function useGaplessPlayer({
     A: { trackId: null, src: null },
     B: { trackId: null, src: null },
   });
+  const [activeScDeck, setActiveScDeck] = useState<DeckKey>('A');
   const activeScDeckRef = useRef<DeckKey>('A');
   const scDeckRuntimeRef = useRef<Record<DeckKey, ScDeckRuntime>>({
     A: { widget: null, ready: false, trackId: null, durationSec: 0 },
@@ -1334,6 +1335,7 @@ export function useGaplessPlayer({
         activeKey = 'B';
       }
       activeScDeckRef.current = activeKey;
+      setActiveScDeck(activeKey);
       const standbyKey: DeckKey = activeKey === 'A' ? 'B' : 'A';
 
       const nextA = { ...prev.A };
@@ -1346,12 +1348,13 @@ export function useGaplessPlayer({
         activeSlot.src = setScAutoPlay(curEmbed, true);
       }
 
-      if (nextScTrackId && nextScEmbed) {
+      // Only mount standby preload iframe AFTER main track is already playing (so 100% bandwidth goes to main track first!)
+      if (nextScTrackId && nextScEmbed && isPlaying) {
         if (standbySlot.trackId !== nextScTrackId) {
           standbySlot.trackId = nextScTrackId;
           standbySlot.src = setScAutoPlay(nextScEmbed, false);
         }
-      } else if (standbySlot.trackId !== null && standbySlot.trackId !== curTrackId) {
+      } else if (!nextScTrackId && standbySlot.trackId !== null && standbySlot.trackId !== curTrackId) {
         standbySlot.trackId = null;
         standbySlot.src = null;
       }
@@ -1366,10 +1369,10 @@ export function useGaplessPlayer({
       }
       return { A: nextA, B: nextB };
     });
-  }, [enabled, track?.id, track?.embedUrl, nextTrack?.id, nextTrack?.embedUrl, nextTrack?.provider, nextTrack?.videoId, engineMode]);
+  }, [enabled, track?.id, track?.embedUrl, nextTrack?.id, nextTrack?.embedUrl, nextTrack?.provider, nextTrack?.videoId, engineMode, isPlaying]);
 
   // 3b. Bind Standby SoundCloud Deck for background preloading
-  const standbyScKey: DeckKey = activeScDeckRef.current === 'A' ? 'B' : 'A';
+  const standbyScKey: DeckKey = activeScDeck === 'A' ? 'B' : 'A';
   const standbyScSlot = scDecks[standbyScKey];
   useEffect(() => {
     if (!enabled || engineMode !== 'soundcloud' || !standbyScSlot.trackId || !standbyScSlot.src) {
@@ -1399,12 +1402,12 @@ export function useGaplessPlayer({
         if (cancelled) return;
         widget.setVolume(0);
         widget.pause();
+        scDeckRuntimeRef.current[deckKey].ready = true;
+        setPreloadedTrackId(preTrackId);
         widget.getDuration((ms) => {
           if (cancelled) return;
           const sec = Number.isFinite(ms) ? ms / 1000 : 0;
           scDeckRuntimeRef.current[deckKey].durationSec = sec;
-          scDeckRuntimeRef.current[deckKey].ready = true;
-          setPreloadedTrackId(preTrackId);
         });
       });
     });
@@ -1415,7 +1418,7 @@ export function useGaplessPlayer({
   }, [enabled, engineMode, standbyScKey, standbyScSlot.trackId, standbyScSlot.src]);
 
   // 3c. Bind Active SoundCloud Deck + Seamless Crossfade into Standby Deck
-  const activeScKey: DeckKey = activeScDeckRef.current;
+  const activeScKey: DeckKey = activeScDeck;
   const activeScSlot = scDecks[activeScKey];
   useEffect(() => {
     if (
@@ -1434,16 +1437,26 @@ export function useGaplessPlayer({
     const activeTrackId = track.id;
     let cancelled = false;
     let pollInterval: ReturnType<typeof setInterval> | null = null;
+    let readyFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    let activatedOnce = false;
     let scCrossfadeStarted = false;
 
     const activateReadyWidget = (widget: ScWidgetInstance) => {
-      if (cancelled) return;
+      if (cancelled || activatedOnce) return;
+      activatedOnce = true;
+      if (readyFallbackTimer) {
+        clearTimeout(readyFallbackTimer);
+        readyFallbackTimer = null;
+      }
       scWidgetRef.current = widget;
       scDeckRuntimeRef.current[deckKey].widget = widget;
       scDeckRuntimeRef.current[deckKey].ready = true;
       scDeckRuntimeRef.current[deckKey].trackId = activeTrackId;
 
+      // Start playback immediately without waiting for getDuration callback
       widget.setVolume(mutedRef.current ? 0 : volumeRef.current);
+      widget.play();
+
       widget.getDuration((ms) => {
         if (cancelled || activeTrackId !== latestTrackRef.current?.id || !Number.isFinite(ms)) return;
         const sec = ms / 1000;
@@ -1476,7 +1489,6 @@ export function useGaplessPlayer({
           return;
         }
         if (isValidDuration(sec)) setDuration(sec);
-        widget.play();
       });
     };
 
@@ -1507,6 +1519,12 @@ export function useGaplessPlayer({
         widget.bind(window.SC.Widget.Events.READY, () => {
           activateReadyWidget(widget);
         });
+        // Safety fallback in case READY fired before bind() completed
+        readyFallbackTimer = setTimeout(() => {
+          if (!cancelled && !activatedOnce) {
+            activateReadyWidget(widget);
+          }
+        }, 1600);
       }
 
       widget.bind(window.SC.Widget.Events.PLAY, () => {
@@ -1602,6 +1620,7 @@ export function useGaplessPlayer({
                     // ignore
                   }
                   activeScDeckRef.current = otherKey;
+                  setActiveScDeck(otherKey);
                   scWidgetRef.current = incoming;
                   seamlesslyPlayingTrackIdRef.current = next.id;
                   endedTriggeredForRef.current = activeTrackId;
@@ -1617,6 +1636,7 @@ export function useGaplessPlayer({
     return () => {
       cancelled = true;
       if (pollInterval) clearInterval(pollInterval);
+      if (readyFallbackTimer) clearTimeout(readyFallbackTimer);
       if (scCrossfadeTimerRef.current) {
         clearInterval(scCrossfadeTimerRef.current);
         scCrossfadeTimerRef.current = null;
